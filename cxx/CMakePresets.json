@@ -21,6 +21,14 @@
       }
     },
     {
+      "name": "analysis",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/_build/analysis",
+      "cacheVariables": {
+        "TMUX_CXX_ANALYZE": "ON"
+      }
+    },
+    {
       "name": "release",
       "inherits": "dev",
       "binaryDir": "${sourceDir}/_build/release",
@@ -55,6 +63,11 @@
     }
   ],
   "buildPresets": [
+    {
+      "name": "analysis",
+      "configurePreset": "analysis",
+      "jobs": 4
+    },
     {
       "name": "dev",
       "configurePreset": "dev",

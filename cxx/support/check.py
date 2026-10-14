@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import signal
 import subprocess
 import time
@@ -94,17 +95,32 @@ def native() -> None:
 
 
 def analysis() -> None:
-    """Check compiled authored C++ units and prove analyzer diagnostics remain fatal."""
+    """Analyze authored compile edges, preserving completed work and rejecting missing coverage."""
+    build = ROOT / "_build/analysis"
+    analyzer = ROOT / "_build/tools/llvm/bin/clang-tidy"
+    run([str(ROOT / ".venv/bin/cmake"), "--preset", "analysis"])
     expected = {path.resolve() for path in native_sources() if path.suffix == ".cpp"}
     # This isolated negative executable intentionally leaks and accesses outside an allocation.
     expected.remove(ROOT / "tests/cpp/sanitizer_probe.cpp")
     # Installed consumers are analyzed below but compile against the installed package elsewhere.
     expected.difference_update(path.resolve() for path in installed_consumer_sources())
-    expected.add(ROOT / "_build/dev/generated/exposure.cpp")
-    records = json.loads((ROOT / "_build/dev/compile_commands.json").read_text())
+    expected.add(build / "generated/exposure.cpp")
+    records = json.loads((build / "compile_commands.json").read_text())
     compiled = {Path(record["file"]).resolve() for record in records}
     if not expected or expected - compiled:
         raise RuntimeError("native analysis requires every authored C++ translation unit")
+    commands = ROOT / "_build/reports/analysis-commands.log"
+    run([str(ROOT / ".venv/bin/ninja"), "-C", str(build), "-t", "commands"], report=commands)
+    analyzed = set()
+    for command in commands.read_text().splitlines():
+        arguments = shlex.split(command)
+        if not any(argument.startswith(f"--tidy={analyzer};") for argument in arguments):
+            continue
+        for argument in arguments:
+            if argument.startswith("--source="):
+                analyzed.add((build / argument.removeprefix("--source=")).resolve())
+    if expected - analyzed:
+        raise RuntimeError("native analysis requires a clang-tidy compile edge for every unit")
     probe = ROOT / "_build/probes/analysis/rejected.cpp"
     probe.parent.mkdir(parents=True, exist_ok=True)
     probe.write_text(
@@ -113,7 +129,7 @@ def analysis() -> None:
     )
     run(
         [
-            str(ROOT / "_build/tools/llvm/bin/clang-tidy"),
+            str(analyzer),
             "--quiet",
             "--config-file=.clang-tidy",
             str(probe),
@@ -124,26 +140,13 @@ def analysis() -> None:
         report=ROOT / "_build/reports/analysis-negative.log",
     )
     run(
-        [
-            str(PYTHON),
-            "_build/tools/llvm/bin/run-clang-tidy",
-            "-clang-tidy-binary",
-            str(ROOT / "_build/tools/llvm/bin/clang-tidy"),
-            "-quiet",
-            "-config-file",
-            str(ROOT / ".clang-tidy"),
-            "-p",
-            "_build/dev",
-            "-j",
-            "4",
-            *(str(path) for path in sorted(expected)),
-        ],
+        [str(ROOT / ".venv/bin/cmake"), "--build", "--preset", "analysis"],
         report=ROOT / "_build/reports/analysis.log",
     )
     for source in installed_consumer_sources():
         run(
             [
-                str(ROOT / "_build/tools/llvm/bin/clang-tidy"),
+                str(analyzer),
                 "--quiet",
                 "--config-file=.clang-tidy",
                 str(source),

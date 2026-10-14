@@ -12,6 +12,7 @@ if(TMUX_CXX_STANDARD LESS 23)
 endif()
 set(TMUX_CXX_STDLIB "libstdc++" CACHE STRING "C++ standard library")
 option(TMUX_CXX_SANITIZE "Instrument every native target with ASan and UBSan" OFF)
+option(TMUX_CXX_ANALYZE "Run locked clang-tidy before compiling authored C++" OFF)
 option(TMUX_CXX_BUILD_PYTHON_BINDING "Build the nanobind Python adapter" ON)
 option(TMUX_CXX_BUILD_NODE_BINDING "Build the Node-API JavaScript adapter" ON)
 set(TMUX_CXX_NODE_ROOT "${CMAKE_SOURCE_DIR}/_build/tools/node_current" CACHE PATH "Locked Node distribution")
@@ -84,10 +85,32 @@ if(NOT TMUX_CXX_REQUIRED_CONTINUATION)
   message(FATAL_ERROR "The selected standard library must provide C++23 std::move_only_function")
 endif()
 
-# Apply coherent C++23, warning, runtime, and instrumentation settings to one native target.
+# Apply coherent C++23, warning, runtime, instrumentation, and optional analysis settings.
 function(tmux_cxx_target target)
+  cmake_parse_arguments(settings "SKIP_ANALYSIS" "" "" ${ARGN})
+  if(settings_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR "Unknown native target settings: ${settings_UNPARSED_ARGUMENTS}")
+  endif()
   set_target_properties(${target} PROPERTIES CXX_STANDARD ${TMUX_CXX_STANDARD}
-    CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO POSITION_INDEPENDENT_CODE YES)
+    CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO POSITION_INDEPENDENT_CODE YES
+    CXX_SCAN_FOR_MODULES OFF)
+  if(TMUX_CXX_ANALYZE AND NOT settings_SKIP_ANALYSIS)
+    set(analyzer "${CMAKE_SOURCE_DIR}/_build/tools/llvm/bin/clang-tidy")
+    if(NOT EXISTS "${analyzer}")
+      message(FATAL_ERROR "Locked clang-tidy is required; run bootstrap --provision")
+    endif()
+    set_property(TARGET ${target} PROPERTY CXX_CLANG_TIDY
+      "${analyzer};--quiet;--config-file=${CMAKE_SOURCE_DIR}/.clang-tidy;-p;${CMAKE_BINARY_DIR}")
+    get_target_property(target_sources ${target} SOURCES)
+    foreach(source IN LISTS target_sources)
+      if(source MATCHES "\\.cpp$")
+        set_property(SOURCE "${source}" APPEND PROPERTY OBJECT_DEPENDS
+          "${CMAKE_SOURCE_DIR}/.clang-tidy"
+          "${CMAKE_SOURCE_DIR}/support/toolchain.lock.toml"
+          "${analyzer}" "${CMAKE_CXX_COMPILER}")
+      endif()
+    endforeach()
+  endif()
   target_compile_features(${target} PUBLIC cxx_std_23)
   target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror=return-type
     -Werror=sign-compare)
@@ -516,8 +539,8 @@ if(BUILD_TESTING)
   set(INSTALL_GTEST OFF CACHE BOOL "Keep test dependencies out of installed products" FORCE)
   set(BUILD_GMOCK OFF CACHE BOOL "Use a single native test framework" FORCE)
   add_subdirectory(_build/tools/googletest _build/googletest EXCLUDE_FROM_ALL)
-  tmux_cxx_target(gtest)
-  tmux_cxx_target(gtest_main)
+  tmux_cxx_target(gtest SKIP_ANALYSIS)
+  tmux_cxx_target(gtest_main SKIP_ANALYSIS)
   include(GoogleTest)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
     tests/cpp/window_layout_test.cpp
@@ -553,7 +576,7 @@ if(BUILD_TESTING)
   target_include_directories(server_test PRIVATE src)
   tmux_cxx_target(server_test)
   add_executable(sanitizer_probe tests/cpp/sanitizer_probe.cpp)
-  tmux_cxx_target(sanitizer_probe)
+  tmux_cxx_target(sanitizer_probe SKIP_ANALYSIS)
   add_executable(stock_server_client_test tests/cpp/stock_server_client_test.cpp)
   target_link_libraries(stock_server_client_test PRIVATE tmux_cxx_connection)
   tmux_cxx_target(stock_server_client_test)

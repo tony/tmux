@@ -243,11 +243,21 @@ def compiler_flags_cache_probe() -> None:
             if owned(Path(record["file"]))
         ]
     )
-    record = next(record for record in records if "@" in record["command"])
-    response = next(
-        argument[1:] for argument in shlex.split(record["command"]) if argument.startswith("@")
-    )
-    response_path = Path(record["directory"]) / response
+    record = next((record for record in records if "@" in record["command"]), None)
+    cache = ROOT / "_build/reports/compiler-inventory.json"
+    original_cache = cache.read_bytes() if cache.exists() else None
+    if record is None:
+        response_path = ROOT / "_build/docs/probes/compiler-flags.rsp"
+        response_path.parent.mkdir(parents=True, exist_ok=True)
+        response_path.write_text("")
+        record = dict(records[0])
+        record["command"] += " " + shlex.quote("@" + str(response_path))
+        records[0] = record
+    else:
+        response = next(
+            argument[1:] for argument in shlex.split(record["command"]) if argument.startswith("@")
+        )
+        response_path = Path(record["directory"]) / response
     cached_inventory(records)
     original_read = Path.read_text
 
@@ -277,6 +287,8 @@ def compiler_flags_cache_probe() -> None:
             raise RuntimeError(
                 "compiler inventory reused cached coverage after response flags changed"
             )
+    if original_cache is not None:
+        cache.write_bytes(original_cache)
 
 
 def main() -> None:
