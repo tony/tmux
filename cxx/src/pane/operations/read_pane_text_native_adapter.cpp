@@ -8,7 +8,7 @@ namespace tmux_cxx {
 Result<PaneTextSnapshot> ServerConnection::read_pane_text(PaneId pane) {
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(pane.value);
-    auto reply = channel_->invoke_operation(ReadPaneText::description, std::move(arguments));
+    auto reply = invoke_operation(ReadPaneText::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

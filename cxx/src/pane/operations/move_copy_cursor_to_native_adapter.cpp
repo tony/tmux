@@ -11,7 +11,7 @@ Result<void> ServerConnection::move_copy_cursor_to(PaneId pane, CopyCursorDestin
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(pane.value);
     arguments.u32(std::to_underlying(destination));
-    auto reply = channel_->invoke_operation(MoveCopyCursorTo::description, std::move(arguments));
+    auto reply = invoke_operation(MoveCopyCursorTo::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

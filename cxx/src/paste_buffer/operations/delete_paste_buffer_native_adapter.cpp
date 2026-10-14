@@ -7,7 +7,7 @@ namespace tmux_cxx {
 Result<void> ServerConnection::delete_paste_buffer(std::string name) try {
     protocol::native::NativePayloadWriter arguments;
     arguments.string(name);
-    auto reply = channel_->invoke_operation(DeletePasteBuffer::description, std::move(arguments));
+    auto reply = invoke_operation(DeletePasteBuffer::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

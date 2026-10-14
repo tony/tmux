@@ -8,7 +8,7 @@ Result<void> ServerConnection::send_pane_input(PaneId pane, std::string bytes) t
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(pane.value);
     arguments.string(bytes);
-    auto reply = channel_->invoke_operation(SendPaneInput::description, std::move(arguments));
+    auto reply = invoke_operation(SendPaneInput::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

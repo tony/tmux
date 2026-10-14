@@ -19,7 +19,7 @@ Result<void> ServerConnection::set_window_option(WindowOptionTarget target, std:
     }
     arguments.string(name);
     arguments.string(value);
-    auto reply = channel_->invoke_operation(SetWindowOption::description, std::move(arguments));
+    auto reply = invoke_operation(SetWindowOption::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

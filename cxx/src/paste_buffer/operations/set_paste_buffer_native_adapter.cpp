@@ -8,7 +8,7 @@ Result<void> ServerConnection::set_paste_buffer(std::string name, std::string by
     protocol::native::NativePayloadWriter arguments;
     arguments.string(name);
     arguments.string(bytes);
-    auto reply = channel_->invoke_operation(SetPasteBuffer::description, std::move(arguments));
+    auto reply = invoke_operation(SetPasteBuffer::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

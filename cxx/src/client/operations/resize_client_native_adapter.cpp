@@ -7,7 +7,7 @@ namespace tmux_cxx {
 Result<ClientSnapshot> ServerConnection::resize_client(ClientId client) {
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(client.value);
-    auto reply = channel_->invoke_operation(ResizeClient::description, std::move(arguments));
+    auto reply = invoke_operation(ResizeClient::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

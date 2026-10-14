@@ -938,7 +938,7 @@ class ServerConnection:
 
     def close(self) -> None:
         """
-        Stop admission for this connection and streams sharing its native channel.
+        Close this facade's request admission while preserving persistent sessions.
         """
 
     def __enter__(self) -> ServerConnection:

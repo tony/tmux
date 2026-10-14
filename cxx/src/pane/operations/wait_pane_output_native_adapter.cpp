@@ -10,7 +10,7 @@ Result<std::string> ServerConnection::wait_pane_output(PaneId pane, std::string 
     arguments.u64(pane.value);
     arguments.string(needle);
     arguments.u32(timeout_ms);
-    auto reply = channel_->invoke_operation(WaitPaneOutput::description, std::move(arguments));
+    auto reply = invoke_operation(WaitPaneOutput::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

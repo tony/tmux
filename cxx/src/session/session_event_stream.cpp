@@ -22,7 +22,7 @@ struct SessionEventStream::State {
     SessionEventCursor cursor;                ///< Next committed record expected by this stream.
     std::vector<SessionEventRecord> buffered; ///< Received records awaiting individual delivery.
     std::size_t buffered_index = 0;           ///< Next buffered record to deliver.
-    std::mutex next_mutex;                    ///< Serialize consumption of the owned cursor.
+    std::mutex next_mutex;                    ///< Admit one nonblocking read of the owned cursor.
     std::stop_source cancellation;            ///< Interrupt this stream's admitted native wait.
     std::atomic<bool> closed = false;         ///< Reject work after explicit or scoped closure.
 };
@@ -50,14 +50,26 @@ SessionObservation SessionEventStream::initial() const {
     return state_->initial;
 }
 
-Result<std::optional<SessionEventStreamItem>> SessionEventStream::next(std::uint32_t timeout_ms) {
+Result<std::optional<SessionEventStreamItem>>
+SessionEventStream::next(std::uint32_t timeout_ms, std::shared_ptr<NativeRequestScope> scope) {
     if (!state_) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::closed, "session event stream has been moved"});
     }
-    std::unique_lock next_lock(state_->next_mutex);
     if (state_->closed.load()) {
         return std::unexpected(TmuxError{TmuxErrorCode::closed, "session event stream is closed"});
+    }
+    if (scope && scope->stop_token().stop_requested()) {
+        return std::unexpected(TmuxError{TmuxErrorCode::cancelled, "native request was cancelled"});
+    }
+    if (scope && std::chrono::steady_clock::now() >= scope->deadline()) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::timeout, "native request deadline expired"});
+    }
+    std::unique_lock next_lock(state_->next_mutex, std::try_to_lock);
+    if (!next_lock.owns_lock()) {
+        return std::unexpected(TmuxError{TmuxErrorCode::backpressure,
+                                         "session event stream already has a pending read"});
     }
     if (state_->buffered_index < state_->buffered.size()) {
         return std::optional<SessionEventStreamItem>{
@@ -66,7 +78,10 @@ Result<std::optional<SessionEventStreamItem>> SessionEventStream::next(std::uint
     state_->buffered.clear();
     state_->buffered_index = 0;
 
-    ServerConnection connection(state_->channel);
+    if (!scope) {
+        scope = std::make_shared<NativeRequestScope>();
+    }
+    ServerConnection connection(state_->channel, std::move(scope));
     auto event_batch = connection.wait_session_events_until_cancelled(
         state_->cursor, timeout_ms, state_->cancellation.get_token());
     if (!event_batch && event_batch.error().code == TmuxErrorCode::observation_gap) {

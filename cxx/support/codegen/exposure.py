@@ -468,7 +468,8 @@ def compiled_contract(exposure: Exposure) -> str:
             f"static_assert(std::is_same_v<decltype(&{stream.type}::initial), "
             f"{KINDS[stream.initial][0]}({stream.type}::*)() const>);",
             f"static_assert(std::is_same_v<decltype(&{stream.type}::next), "
-            f"Result<std::optional<{stream.item}>>({stream.type}::*)(std::uint32_t)>);",
+            f"Result<std::optional<{stream.item}>>({stream.type}::*)(std::uint32_t, "
+            "std::shared_ptr<NativeRequestScope>)>);",
             f"static_assert(std::is_same_v<decltype(&{stream.type}::close), "
             f"void({stream.type}::*)() noexcept>);",
         ]

@@ -500,6 +500,6 @@ export class ServerConnection {
   copyMode(pane: bigint): Promise<CopyModeSnapshot>;
   /** Establish an atomic session baseline and an independently cancellable event stream. */
   subscribeSessions(): Promise<SessionEventStream>;
-  /** Stop admission for this connection and streams sharing its native channel. */
+  /** Close this facade's request admission while preserving persistent sessions. */
   close(): void;
 }

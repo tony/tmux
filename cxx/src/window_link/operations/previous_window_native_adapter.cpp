@@ -8,7 +8,7 @@ namespace tmux_cxx {
 Result<SessionSnapshot> ServerConnection::previous_window(SessionId session) {
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(session.value);
-    auto reply = channel_->invoke_operation(PreviousWindow::description, std::move(arguments));
+    auto reply = invoke_operation(PreviousWindow::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

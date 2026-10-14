@@ -10,7 +10,7 @@ Result<WindowLinkSnapshot> ServerConnection::link_window(WindowId window_id, Ses
     arguments.u64(window_id.value);
     arguments.u64(session.value);
     arguments.u32(index);
-    auto reply = channel_->invoke_operation(LinkWindow::description, std::move(arguments));
+    auto reply = invoke_operation(LinkWindow::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

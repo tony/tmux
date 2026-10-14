@@ -7,7 +7,7 @@ namespace tmux_cxx {
 Result<void> ServerConnection::unlink_window(WindowLinkId window_link) {
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(window_link.value);
-    auto reply = channel_->invoke_operation(UnlinkWindow::description, std::move(arguments));
+    auto reply = invoke_operation(UnlinkWindow::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

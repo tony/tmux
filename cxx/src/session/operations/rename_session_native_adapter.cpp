@@ -8,7 +8,7 @@ Result<void> ServerConnection::rename_session(SessionId session, std::string nam
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(session.value);
     arguments.string(name);
-    auto reply = channel_->invoke_operation(RenameSession::description, std::move(arguments));
+    auto reply = invoke_operation(RenameSession::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

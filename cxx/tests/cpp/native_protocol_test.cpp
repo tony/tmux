@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <future>
 #include <gtest/gtest.h>
+#include <poll.h>
 #include <semaphore>
 #include <stop_token>
 #include <string>
@@ -35,6 +36,29 @@ struct OwnedSocketPath {
     std::string value; ///< Unique native endpoint owned by this test.
 };
 } // namespace
+/** @brief Preserve positive submillisecond deadlines while rejecting expired or cancelled socket
+ * readiness. */
+TEST(NativeProtocol, SocketReadinessPreservesSubmillisecondDeadline) {
+    std::array<int, 2> descriptors{};
+    ASSERT_EQ(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, descriptors.data()), 0);
+    posix::OwnedFd reader(descriptors[0]);
+    posix::OwnedFd writer(descriptors[1]);
+    const std::uint8_t byte = 1;
+    ASSERT_EQ(::send(writer.get(), &byte, sizeof(byte), MSG_NOSIGNAL), 1);
+    EXPECT_TRUE(await_native_request_socket(
+        reader.get(), POLLIN, native::Clock::now() + std::chrono::microseconds(900), {}));
+    const auto expired = await_native_request_socket(
+        reader.get(), POLLIN, native::Clock::now() - std::chrono::nanoseconds(1), {});
+    ASSERT_FALSE(expired);
+    EXPECT_EQ(expired.error().code, TmuxErrorCode::timeout);
+    std::stop_source cancelled;
+    cancelled.request_stop();
+    const auto stopped = await_native_request_socket(
+        reader.get(), POLLIN, native::Clock::now() - std::chrono::nanoseconds(1),
+        cancelled.get_token());
+    ASSERT_FALSE(stopped);
+    EXPECT_EQ(stopped.error().code, TmuxErrorCode::cancelled);
+}
 /** @brief Native envelopes own successful bytes and retain declared failures with validated server
  * ownership. */
 TEST(NativeProtocol, ReplyEnvelopePreservesResultOwnership) {

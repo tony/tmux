@@ -14,7 +14,7 @@ Result<PaneSnapshot> ServerConnection::split_pane(PaneId pane, PaneSplitOrientat
     if (zoom_new_pane) {
         arguments.u16(1);
     }
-    auto reply = channel_->invoke_operation(
+    auto reply = invoke_operation(
         SplitPane::description, std::move(arguments), {},
         zoom_new_pane ? protocol::native::capability_mask(protocol::native::Capability::pane_zoom)
                       : 0);

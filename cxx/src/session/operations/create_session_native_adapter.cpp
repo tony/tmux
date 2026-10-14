@@ -9,7 +9,7 @@ Result<SessionSnapshot> ServerConnection::create_session(std::string name,
     protocol::native::NativePayloadWriter arguments;
     arguments.string(name);
     arguments.string(command);
-    auto reply = channel_->invoke_operation(CreateSession::description, std::move(arguments));
+    auto reply = invoke_operation(CreateSession::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

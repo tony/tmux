@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tmux_cxx/client/client_snapshot.hpp>
+#include <tmux_cxx/connection/native_request_scope.hpp>
 #include <tmux_cxx/pane/copy_cursor_destination.hpp>
 #include <tmux_cxx/pane/copy_cursor_direction.hpp>
 #include <tmux_cxx/pane/copy_mode_snapshot.hpp>
@@ -11,6 +12,7 @@
 #include <tmux_cxx/pane/resize_direction.hpp>
 #include <tmux_cxx/pane/split_orientation.hpp>
 #include <tmux_cxx/paste_buffer/paste_buffer_snapshot.hpp>
+#include <tmux_cxx/protocol/native/operation.hpp>
 #include <tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp>
 #include <tmux_cxx/session/session_event.hpp>
 #include <tmux_cxx/session/session_event_stream.hpp>
@@ -30,6 +32,9 @@
 
 namespace tmux_cxx {
 class NativeServerChannel;
+namespace protocol::native {
+class NativePayloadWriter;
+}
 /** @brief Control a persistent C++ server through shared native admission without owning sessions.
  */
 class ServerConnection {
@@ -42,6 +47,13 @@ class ServerConnection {
     ServerConnection(const ServerConnection &) = delete;
     /** @brief Prevent replacing request-admission state through copy assignment. */
     ServerConnection &operator=(const ServerConnection &) = delete;
+    /** @brief Bind existing connection methods to one independently cancellable request scope.
+     *
+     * @pre Fresh scope per logical submission; negotiation and gap recovery share its deadline. */
+    std::unique_ptr<ServerConnection>
+    scoped_request(std::shared_ptr<NativeRequestScope> scope) const;
+    /** @brief Copy the pinned server identity without sending a request. */
+    std::string observed_server_instance();
     /** @brief Create a persistent PTY-backed session with a valid UTF-8 name on the connected
      * server.
      *
@@ -191,12 +203,20 @@ class ServerConnection {
     /** @brief Await a nonempty byte pattern with a deadline of 1..750 milliseconds. */
     Result<std::string> wait_pane_output(PaneId pane, std::string needle,
                                          std::uint32_t timeout_ms = 500);
-    /** @brief Stop admission for this connection and streams sharing its native channel. */
+    /** @brief Close this facade's request admission while preserving persistent sessions.
+     *
+     * Scoped views cancel their request; ordinary connections close shared channel admission. */
     void close();
 
   private:
     /** @brief Share an existing native channel with one session-event stream. */
-    explicit ServerConnection(std::shared_ptr<NativeServerChannel> channel);
+    explicit ServerConnection(std::shared_ptr<NativeServerChannel> channel,
+                              std::shared_ptr<NativeRequestScope> scope = {});
+    /** @brief Forward existing native adapters under this facade's retained request scope. */
+    Result<protocol::Bytes> invoke_operation(protocol::native::OperationDescription operation,
+                                             protocol::native::NativePayloadWriter arguments,
+                                             std::stop_token stop_token = {},
+                                             std::uint64_t additional_capabilities = 0);
     /** @brief Observe sessions unless the caller cancels its scoped native request. */
     Result<SessionObservation> observe_sessions_until_cancelled(std::stop_token stop_token);
     /** @brief Await session events unless the caller cancels its scoped native request. */
@@ -206,5 +226,7 @@ class ServerConnection {
     friend class SessionEventStream;
     std::shared_ptr<NativeServerChannel>
         channel_; ///< Shared native admission, negotiation, and observed server identity.
+    std::shared_ptr<NativeRequestScope>
+        request_scope_; ///< Optional per-submission cancellation and deadline.
 };
 } // namespace tmux_cxx

@@ -9,7 +9,7 @@ Result<WindowSnapshot> ServerConnection::rename_window(WindowId window, std::str
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(window.value);
     arguments.string(name);
-    auto reply = channel_->invoke_operation(RenameWindow::description, std::move(arguments));
+    auto reply = invoke_operation(RenameWindow::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

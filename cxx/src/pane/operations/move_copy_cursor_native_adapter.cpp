@@ -13,7 +13,7 @@ Result<void> ServerConnection::move_copy_cursor(PaneId pane, CopyCursorDirection
     arguments.u64(pane.value);
     arguments.u32(std::to_underlying(direction));
     arguments.u32(count);
-    auto reply = channel_->invoke_operation(MoveCopyCursor::description, std::move(arguments));
+    auto reply = invoke_operation(MoveCopyCursor::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

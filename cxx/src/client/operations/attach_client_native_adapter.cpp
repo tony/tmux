@@ -8,7 +8,7 @@ Result<ClientSnapshot> ServerConnection::attach_client(ClientId client, SessionI
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(client.value);
     arguments.u64(session.value);
-    auto reply = channel_->invoke_operation(AttachClient::description, std::move(arguments));
+    auto reply = invoke_operation(AttachClient::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

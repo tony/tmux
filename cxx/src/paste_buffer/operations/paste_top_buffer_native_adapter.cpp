@@ -5,7 +5,7 @@ namespace tmux_cxx {
 Result<void> ServerConnection::paste_top_buffer(PaneId pane) {
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(pane.value);
-    auto reply = channel_->invoke_operation(PasteTopBuffer::description, std::move(arguments));
+    auto reply = invoke_operation(PasteTopBuffer::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

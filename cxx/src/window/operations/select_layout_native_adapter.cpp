@@ -16,7 +16,7 @@ Result<WindowSnapshot> ServerConnection::select_layout(WindowId window, WindowLa
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(window.value);
     arguments.u16(std::to_underlying(preset));
-    auto reply = channel_->invoke_operation(SelectLayout::description, std::move(arguments));
+    auto reply = invoke_operation(SelectLayout::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

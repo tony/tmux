@@ -10,7 +10,7 @@ Result<void> ServerConnection::begin_copy_selection(PaneId pane) {
     }
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(pane.value);
-    auto reply = channel_->invoke_operation(BeginCopySelection::description, std::move(arguments));
+    auto reply = invoke_operation(BeginCopySelection::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

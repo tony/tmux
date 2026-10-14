@@ -1,5 +1,6 @@
 #pragma once
 
+#include <tmux_cxx/connection/native_request_scope.hpp>
 #include <tmux_cxx/session/session_event.hpp>
 #include <tmux_cxx/session/session_observation.hpp>
 #include <tmux_cxx/tmux_error.hpp>
@@ -40,8 +41,11 @@ class SessionEventStream {
 
     /** @brief Copy the atomic session baseline established when this stream was created. */
     SessionObservation initial() const;
-    /** @brief Return one event, gap recovery, or no item after a 1..750 millisecond wait. */
-    Result<std::optional<SessionEventStreamItem>> next(std::uint32_t timeout_ms = 500);
+    /** @brief Return one event, gap recovery, or no item after a 1..750 millisecond wait.
+     *
+     * Concurrent reads return effect-free backpressure without waiting for cursor ownership. */
+    Result<std::optional<SessionEventStreamItem>>
+    next(std::uint32_t timeout_ms = 500, std::shared_ptr<NativeRequestScope> scope = {});
     /** @brief Cancel an admitted wait and reject later reads while preserving server state. */
     void close() noexcept;
 

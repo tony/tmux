@@ -10,7 +10,7 @@ Result<PaneSnapshot> ServerConnection::select_pane(PaneId pane, bool preserve_zo
     if (preserve_zoom) {
         arguments.u16(1);
     }
-    auto reply = channel_->invoke_operation(
+    auto reply = invoke_operation(
         SelectPane::description, std::move(arguments), {},
         preserve_zoom ? protocol::native::capability_mask(protocol::native::Capability::pane_zoom)
                       : 0);

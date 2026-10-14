@@ -13,7 +13,7 @@ Result<void> ServerConnection::scroll_copy_mode(PaneId pane, CopyScrollMotion mo
     arguments.u64(pane.value);
     arguments.u32(std::to_underlying(motion));
     arguments.u32(count);
-    auto reply = channel_->invoke_operation(ScrollCopyMode::description, std::move(arguments));
+    auto reply = invoke_operation(ScrollCopyMode::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

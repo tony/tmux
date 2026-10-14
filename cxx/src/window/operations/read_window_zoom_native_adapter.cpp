@@ -6,7 +6,7 @@ namespace tmux_cxx {
 Result<WindowZoomSnapshot> ServerConnection::window_zoom(WindowId window) {
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(window.value);
-    auto reply = channel_->invoke_operation(ReadWindowZoom::description, std::move(arguments));
+    auto reply = invoke_operation(ReadWindowZoom::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

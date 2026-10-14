@@ -7,7 +7,7 @@ namespace tmux_cxx {
 Result<std::vector<PaneSnapshot>> ServerConnection::panes(WindowId window) {
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(window.value);
-    auto reply = channel_->invoke_operation(ListPanes::description, std::move(arguments));
+    auto reply = invoke_operation(ListPanes::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

@@ -9,8 +9,7 @@ Result<protocol::tmux::StockConnectionCompatibility>
 ServerConnection::stock_client_compatibility(ClientId client) {
     protocol::native::NativePayloadWriter request;
     request.u64(client.value);
-    auto reply =
-        channel_->invoke_operation(ReadStockClientCompatibility::description, std::move(request));
+    auto reply = invoke_operation(ReadStockClientCompatibility::description, std::move(request));
     if (!reply) {
         return std::unexpected(reply.error());
     }

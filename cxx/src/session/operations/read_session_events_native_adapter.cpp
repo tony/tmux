@@ -9,7 +9,7 @@ Result<SessionEventBatch> ServerConnection::read_session_events(SessionEventCurs
     protocol::native::NativePayloadWriter arguments;
     arguments.string(cursor.server_instance);
     arguments.u64(cursor.next_sequence);
-    auto reply = channel_->invoke_operation(ReadSessionEvents::description, std::move(arguments));
+    auto reply = invoke_operation(ReadSessionEvents::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

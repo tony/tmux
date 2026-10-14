@@ -10,7 +10,7 @@ ServerConnection::add_paste_buffer(std::string bytes) try {
     protocol::native::NativePayloadWriter arguments;
     const auto byte_count = bytes.size();
     arguments.string(bytes);
-    auto reply = channel_->invoke_operation(AddPasteBuffer::description, std::move(arguments));
+    auto reply = invoke_operation(AddPasteBuffer::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

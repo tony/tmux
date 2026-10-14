@@ -11,7 +11,7 @@ Result<WindowLinkSnapshot> ServerConnection::create_window(SessionId session, st
     arguments.u32(index);
     arguments.string(name);
     arguments.string(command);
-    auto reply = channel_->invoke_operation(CreateWindow::description, std::move(arguments));
+    auto reply = invoke_operation(CreateWindow::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

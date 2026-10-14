@@ -26,7 +26,8 @@ class NativeServerChannel {
     Result<protocol::native::Bytes>
     invoke_operation(protocol::native::OperationDescription operation,
                      protocol::native::NativePayloadWriter arguments,
-                     std::stop_token stop_token = {}, std::uint64_t additional_capabilities = 0);
+                     std::stop_token stop_token = {}, std::uint64_t additional_capabilities = 0,
+                     NativeRequestScope *scope = nullptr);
     /** @brief Attach the requested operation and pinned server identity to a local failure. */
     TmuxError operation_error(protocol::native::OperationDescription operation, TmuxErrorCode code,
                               std::string message);
@@ -41,7 +42,8 @@ class NativeServerChannel {
     Result<protocol::native::Bytes>
     exchange_operation(protocol::native::OperationDescription operation,
                        protocol::native::NativePayloadWriter arguments,
-                       protocol::native::Clock::time_point deadline, std::stop_token stop_token);
+                       protocol::native::Clock::time_point deadline, std::stop_token stop_token,
+                       NativeRequestScope *scope = nullptr);
 
     NativeRequestTransport request_transport; ///< Fresh sockets for bounded native requests.
     std::atomic<bool> request_admission_closed =

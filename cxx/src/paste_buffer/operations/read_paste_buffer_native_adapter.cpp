@@ -7,7 +7,7 @@ namespace tmux_cxx {
 Result<std::string> ServerConnection::read_paste_buffer(std::string name) try {
     protocol::native::NativePayloadWriter arguments;
     arguments.string(name);
-    auto reply = channel_->invoke_operation(ReadPasteBuffer::description, std::move(arguments));
+    auto reply = invoke_operation(ReadPasteBuffer::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

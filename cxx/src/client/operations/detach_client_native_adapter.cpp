@@ -7,7 +7,7 @@ namespace tmux_cxx {
 Result<ClientSnapshot> ServerConnection::detach_client(ClientId client) {
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(client.value);
-    auto reply = channel_->invoke_operation(DetachClient::description, std::move(arguments));
+    auto reply = invoke_operation(DetachClient::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

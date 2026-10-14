@@ -5,7 +5,7 @@
 
 namespace tmux_cxx {
 Result<std::vector<ClientSnapshot>> ServerConnection::clients() {
-    auto reply = channel_->invoke_operation(ListClients::description, {});
+    auto reply = invoke_operation(ListClients::description, {});
     if (!reply) {
         return std::unexpected(reply.error());
     }

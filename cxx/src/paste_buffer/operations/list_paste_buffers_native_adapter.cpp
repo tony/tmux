@@ -8,8 +8,8 @@
 
 namespace tmux_cxx {
 Result<std::vector<PasteBufferSnapshot>> ServerConnection::paste_buffers() {
-    auto reply = channel_->invoke_operation(ListPasteBuffers::description,
-                                            protocol::native::NativePayloadWriter{});
+    auto reply =
+        invoke_operation(ListPasteBuffers::description, protocol::native::NativePayloadWriter{});
     if (!reply) {
         return std::unexpected(reply.error());
     }

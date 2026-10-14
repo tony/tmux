@@ -141,6 +141,7 @@ add_library(tmux_cxx_connection STATIC
   src/protocol/native/reply_envelope.cpp
   src/protocol/native/session_event_codec.cpp
   src/connection/server_connection.cpp src/connection/stock_server_connection.cpp
+  src/connection/native_request_scope.cpp
   src/connection/stock_server_operation_catalog.cpp
   src/connection/stock_server_operation_registry.cpp
   src/connection/native_server_channel.cpp
@@ -365,6 +366,7 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
     DEPENDS api/exposure.toml support/codegen/exposure.py
       support/codegen/binding_documentation.py
       include/tmux_cxx/connection/server_connection.hpp
+      include/tmux_cxx/connection/native_request_scope.hpp
       include/tmux_cxx/client/client_snapshot.hpp
       include/tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp
       include/tmux_cxx/session/session_event_stream.hpp
@@ -488,6 +490,7 @@ if(BUILD_TESTING)
     tests/cpp/window_zoom_test.cpp
     tests/cpp/window_zoom_commands_test.cpp
     tests/cpp/native_request_capabilities_test.cpp
+    tests/cpp/native_request_scope_test.cpp
     tests/cpp/window_layout_commands_test.cpp
     tests/cpp/command_registry_test.cpp tests/cpp/control_command_line_test.cpp
     tests/cpp/session_target_test.cpp

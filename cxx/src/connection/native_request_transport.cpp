@@ -4,9 +4,13 @@
 #include "platform/posix/owned_fd.hpp"
 #include "protocol/native/framing.hpp"
 
+#include <tmux_cxx/connection/native_request_scope.hpp>
+
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstring>
+#include <ctime>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -18,30 +22,39 @@ namespace {
 TmuxError cancellation_error() {
     return {TmuxErrorCode::cancelled, "native request was cancelled"};
 }
+} // namespace
 
-/** @brief Await socket readiness until cancellation or the request's absolute deadline. */
-Result<void> await_socket(int socket_fd, short events, protocol::native::Clock::time_point deadline,
-                          std::stop_token stop_token) {
+Result<void> await_native_request_socket(int socket_fd, short events,
+                                         protocol::native::Clock::time_point deadline,
+                                         std::stop_token stop_token) {
     for (;;) {
         if (stop_token.stop_requested()) {
             return std::unexpected(cancellation_error());
         }
-        auto remaining_time = std::chrono::duration_cast<std::chrono::milliseconds>(
-            deadline - protocol::native::Clock::now());
-        if (remaining_time.count() <= 0) {
+        const auto remaining_time = deadline - protocol::native::Clock::now();
+        if (remaining_time <= protocol::native::Clock::duration::zero()) {
             return std::unexpected(
                 TmuxError{TmuxErrorCode::timeout, "native request deadline expired"});
         }
+        const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(remaining_time);
+        const auto nanoseconds =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(remaining_time - seconds);
+        const timespec timeout{static_cast<time_t>(seconds.count()),
+                               static_cast<long>(nanoseconds.count())};
         pollfd poll_request{socket_fd, events, 0};
-        auto poll_result = ::poll(&poll_request, 1, static_cast<int>(remaining_time.count()));
+        const auto poll_result = ::ppoll(&poll_request, 1, &timeout, nullptr);
         if (stop_token.stop_requested()) {
             return std::unexpected(cancellation_error());
+        }
+        if (protocol::native::Clock::now() >= deadline) {
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::timeout, "native request deadline expired"});
         }
         if (poll_result < 0 && errno == EINTR) {
             continue;
         }
         if (poll_result < 0) {
-            return std::unexpected(posix::errno_error("poll native request socket"));
+            return std::unexpected(posix::errno_error("ppoll native request socket"));
         }
         if (poll_result > 0 && (poll_request.revents & events) != 0) {
             return {};
@@ -52,6 +65,7 @@ Result<void> await_socket(int socket_fd, short events, protocol::native::Clock::
     }
 }
 
+namespace {
 /** @brief Open one nonblocking native request socket before installing cancellation. */
 Result<posix::OwnedFd> open_socket() {
     posix::OwnedFd socket_fd(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
@@ -85,7 +99,7 @@ Result<void> connect_socket(int socket_fd, const std::string &native_socket_path
     if (errno != EINPROGRESS) {
         return std::unexpected(posix::errno_error("connect native request socket"));
     }
-    auto connection_ready = await_socket(socket_fd, POLLOUT, deadline, stop_token);
+    auto connection_ready = await_native_request_socket(socket_fd, POLLOUT, deadline, stop_token);
     if (!connection_ready) {
         return std::unexpected(connection_ready.error());
     }
@@ -111,6 +125,10 @@ Result<void> send_frame(int socket_fd, std::span<const std::uint8_t> request_fra
         if (stop_token.stop_requested()) {
             return std::unexpected(cancellation_error());
         }
+        if (protocol::native::Clock::now() >= deadline) {
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::timeout, "native request deadline expired"});
+        }
         auto written_bytes = ::send(socket_fd, request_frame.data() + sent_bytes,
                                     request_frame.size() - sent_bytes, MSG_NOSIGNAL);
         if (written_bytes > 0) {
@@ -121,7 +139,8 @@ Result<void> send_frame(int socket_fd, std::span<const std::uint8_t> request_fra
             continue;
         }
         if (written_bytes < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            auto write_ready = await_socket(socket_fd, POLLOUT, deadline, stop_token);
+            auto write_ready =
+                await_native_request_socket(socket_fd, POLLOUT, deadline, stop_token);
             if (!write_ready) {
                 return std::unexpected(write_ready.error());
             }
@@ -147,7 +166,7 @@ Result<protocol::native::Bytes> receive_frame(int socket_fd,
     std::array<std::uint8_t, 8192> receive_chunk{};
     std::size_t expected_frame_size = protocol::native::header_size;
     while (reply_frame.size() < expected_frame_size) {
-        auto read_ready = await_socket(socket_fd, POLLIN, deadline, stop_token);
+        auto read_ready = await_native_request_socket(socket_fd, POLLIN, deadline, stop_token);
         if (!read_ready) {
             return std::unexpected(read_ready.error());
         }
@@ -183,7 +202,8 @@ NativeRequestTransport::NativeRequestTransport(std::string server_socket_path)
 
 Result<protocol::native::Bytes> NativeRequestTransport::request(
     protocol::native::OperationId operation, std::span<const std::uint8_t> payload,
-    protocol::native::Clock::time_point deadline, std::stop_token stop_token) const {
+    protocol::native::Clock::time_point deadline, std::stop_token stop_token,
+    NativeRequestScope *scope, protocol::native::OperationEffect effect) const {
     if (stop_token.stop_requested()) {
         return std::unexpected(cancellation_error());
     }
@@ -208,6 +228,9 @@ Result<protocol::native::Bytes> NativeRequestTransport::request(
     auto request_frame = protocol::native::frame(operation, payload);
     if (auto sent = send_frame(socket_fd->get(), request_frame, deadline, stop_token); !sent) {
         return std::unexpected(sent.error());
+    }
+    if (scope != nullptr && effect != protocol::native::OperationEffect::query) {
+        scope->mark_possible();
     }
     auto reply_frame = receive_frame(socket_fd->get(), deadline, stop_token);
     if (!reply_frame) {

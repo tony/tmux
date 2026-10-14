@@ -15,7 +15,7 @@ ServerConnection::copy_selection(PaneId pane, CopySelectionDisposition dispositi
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(pane.value);
     arguments.u32(std::to_underlying(disposition));
-    auto reply = channel_->invoke_operation(CopySelection::description, std::move(arguments));
+    auto reply = invoke_operation(CopySelection::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

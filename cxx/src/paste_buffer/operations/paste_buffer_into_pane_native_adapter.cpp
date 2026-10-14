@@ -8,7 +8,7 @@ Result<void> ServerConnection::paste_buffer_into_pane(std::string name, PaneId p
     protocol::native::NativePayloadWriter arguments;
     arguments.string(name);
     arguments.u64(pane.value);
-    auto reply = channel_->invoke_operation(PasteBufferIntoPane::description, std::move(arguments));
+    auto reply = invoke_operation(PasteBufferIntoPane::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

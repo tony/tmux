@@ -16,7 +16,7 @@ Result<WindowOptionsSnapshot> ServerConnection::window_options(WindowOptionTarge
     if (window != nullptr) {
         arguments.u64(window->value);
     }
-    auto reply = channel_->invoke_operation(ReadWindowOptions::description, std::move(arguments));
+    auto reply = invoke_operation(ReadWindowOptions::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }

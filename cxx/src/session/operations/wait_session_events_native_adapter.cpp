@@ -19,8 +19,7 @@ Result<SessionEventBatch> ServerConnection::wait_session_events_until_cancelled(
     arguments.string(cursor.server_instance);
     arguments.u64(cursor.next_sequence);
     arguments.u32(timeout_ms);
-    auto reply = channel_->invoke_operation(WaitSessionEvents::description, std::move(arguments),
-                                            stop_token);
+    auto reply = invoke_operation(WaitSessionEvents::description, std::move(arguments), stop_token);
     if (!reply) {
         return std::unexpected(reply.error());
     }

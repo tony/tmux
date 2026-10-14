@@ -10,7 +10,7 @@ Result<SessionObservation> ServerConnection::observe_sessions() {
 
 Result<SessionObservation>
 ServerConnection::observe_sessions_until_cancelled(std::stop_token stop_token) {
-    auto reply = channel_->invoke_operation(ObserveSessions::description, {}, stop_token);
+    auto reply = invoke_operation(ObserveSessions::description, {}, stop_token);
     if (!reply) {
         return std::unexpected(reply.error());
     }

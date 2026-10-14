@@ -16,7 +16,7 @@ Result<PaneSnapshot> ServerConnection::resize_pane(PaneId pane, PaneResizeDirect
     arguments.u64(pane.value);
     arguments.u16(std::to_underlying(direction));
     arguments.u32(cells);
-    auto reply = channel_->invoke_operation(ResizePane::description, std::move(arguments));
+    auto reply = invoke_operation(ResizePane::description, std::move(arguments));
     if (!reply) {
         return std::unexpected(reply.error());
     }
