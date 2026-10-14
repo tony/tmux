@@ -476,9 +476,9 @@ identical terminal reflows, retained history, copy selection, or signal
 sequences. See [pane zoom usage](../README.md#pane-zoom) and
 [source provenance](attribution.md).
 
-`AsyncServerConnection` now generates 53 typed operation coroutines and
+`AsyncServerConnection` now generates 56 typed operation coroutines and
 one session subscription factory from compiled Python signatures. Each
-submission owns a C++ `NativeRequestScope`; all 53 native adapters forward
+submission owns a C++ `NativeRequestScope`; all 56 native adapters forward
 through the connection's shared scoped invocation boundary. C++ retains
 cancellation, admission-time deadlines, identity validation, and conservative
 effects. Python bounds queued, active, and undelivered work and separates
@@ -495,7 +495,7 @@ worker retirement. Installed consumers and the full configured gates
 remain required evidence for each checkpoint; broader runtime/platform
 claims require their own checks.
 
-Node's existing `ServerConnection` now retains 53 typed promise operations
+Node's existing `ServerConnection` now retains 56 typed promise operations
 and a subscription factory with generated final `RequestOptions`.
 [Typed admission](../bindings/node/addon.cpp) derives arity, facade result
 types, and pending-wait classification from generated operation contracts.
@@ -530,8 +530,11 @@ parity.
 [node-async-cleanup]: https://nodejs.org/api/n-api.html#napi_add_async_cleanup_hook
 [node-abort-listener]: https://nodejs.org/api/events.html#eventsaddabortlistenersignal-listener
 
-Stock read commands and typed format fields remain ahead of command queues,
-configuration, and hooks. Keep parsing, live target resolution, ordering,
+Stock window/pane reads and printed display messages now use entity-owned
+immutable format catalogs, compiled grammar, and captured typed queries.
+Session reads share that context. See [stock reads](../README.md#stock-reads)
+for supported syntax, observations, bounds, and adaptations. Command queues,
+configuration, and hooks remain open. Keep parsing, live target resolution, ordering,
 waiting continuations, and frozen lookup separate. Reconnection, broader
 entity observations, discovery, platform evidence, and benchmarks remain
 required; these slices do not replace the complete objective.

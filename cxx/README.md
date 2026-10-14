@@ -4,9 +4,78 @@ A C++23 tmux implementation in development. One C++ daemon owns persistent sessi
 
 The current implementation supports creating, listing, renaming, and deleting sessions; creating and renaming windows, selecting session-owned window memberships, and linking and unlinking windows; splitting, resizing, selecting, listing, and zooming panes; sending or observing pane bytes and interpreted text; frozen copy-mode navigation and character selection; and creating, listing, reading, deleting, and pasting named or automatic buffers. Each window owns its pane layout, each pane retains its PTY, terminal parser, screen, and bounded history, and the server owns paste buffers independently of panes and clients. Session deletion preserves windows linked into other sessions. Connection disposal preserves sessions. Pane deletion schedules child termination and reaping without blocking other requests.
 
-Stock tmux 3.4 and 3.7 clients can use the declared command subset, including `has-session`, `kill-session`, `new-window`, `rename-window`, `select-window`, `next-window`, `previous-window`, `split-window`, `resize-pane`, `select-pane`, `copy-mode`, `send-keys -X`, `set-buffer`, `paste-buffer`, and `delete-buffer`, plus attach, detach, resize, and input. `set-buffer data` creates an automatic buffer; default paste skips named buffers and requires an exact pane target. Stock `list-buffers`, delete-after, custom separators, raw paste, bracketed paste, and richer copy modes remain open. Ordinary-client redraw composes the visible panes, basic ASCII borders, and the active-pane cursor from copied state. A zoomed window displays one fullscreen pane while retaining every hidden pane and program. Capability-sensitive border glyphs and styles, configurable mode styling, control-mode format subscriptions, and broader command compatibility remain unfinished. A profile-selected C++ adapter can query session names from owned tmux 3.4 and 3.7 servers. The retained terminal component establishes tested parser behavior, not complete terminal fidelity. [GOAL.md](GOAL.md) retains the complete objective; [the implementation plan](docs/implementation.md) tracks its milestones.
+Stock tmux 3.4 and 3.7 clients can use the declared command subset, including `has-session`, `kill-session`, `new-window`, `rename-window`, `select-window`, `next-window`, `previous-window`, `list-windows`, `list-panes`, `display-message`, `split-window`, `resize-pane`, `select-pane`, `copy-mode`, `send-keys -X`, `set-buffer`, `paste-buffer`, and `delete-buffer`, plus attach, detach, resize, and input. `set-buffer data` creates an automatic buffer; default paste skips named buffers and requires an exact pane target. Stock `list-buffers`, delete-after, custom separators, raw paste, bracketed paste, and richer copy modes remain open. Ordinary-client redraw composes the visible panes, basic ASCII borders, and the active-pane cursor from copied state. A zoomed window displays one fullscreen pane while retaining every hidden pane and program. Capability-sensitive border glyphs and styles, configurable mode styling, control-mode format subscriptions, and broader command compatibility remain unfinished. A profile-selected C++ adapter can query session names from owned tmux 3.4 and 3.7 servers. The retained terminal component establishes tested parser behavior, not complete terminal fidelity. [GOAL.md](GOAL.md) retains the complete objective; [the implementation plan](docs/implementation.md) tracks its milestones.
 
 Single `-C` clients from tmux 3.4 and 3.7 can run an initial registered command and later newline-delimited registered commands with matching `%begin`, `%end`, and `%error` guards. Attached control clients can switch sessions, receive selection changes, observe new raw bytes from linked panes, and receive committed session catalog and rename notifications. Attachment and switching establish fresh per-pane output baselines, so earlier raw bytes are not replayed. The adapter bounds command lines, argument count, commands per readiness turn, queued output, pane output, and a 4096-record metadata journal. Echo-disabled `-CC`, `no-output`, `pause-after`, and `wait-exit` are rejected during identification before command effects. Command groups, configuration grammar, asynchronous commands, other notifications, pause/continue, control-mode format subscriptions, and control-client gap resynchronization remain unsupported. The named `unattached_control_channel_stays_open` quirk exposes the deliberate user-facing difference from stock tmux: an unattached limited client stays open after its initial command.
+
+## Stock reads
+
+`list-windows` (`lsw`) enumerates session-owned memberships, preserving a
+shared window's distinct indices. `list-panes` (`lsp`) preserves logical
+pane order through layout changes and zoom. Reads preserve server metadata
+and selection.
+
+| Command | Supported flags |
+|---|---|
+| `list-windows` / `lsw` | `-a`, `-t`, `-F`, `-f` |
+| `list-panes` / `lsp` | `-a`, `-s`, `-t`, `-F`, `-f` |
+| `display-message` / `display` | `-p`, `-a`, `-l`, `-t`, `-F`, one message |
+
+Set `TMUX_CXX_SOCKET` to a running daemon's owned socket, then inspect
+membership-qualified pane identities:
+
+```console
+$ tmux \
+    -S "$TMUX_CXX_SOCKET" \
+    list-panes \
+    -a \
+    -F '#{session_name}:#{window_index}.#{pane_index} #{pane_id}'
+```
+
+`-a` traverses all session memberships; for panes it overrides `-s`.
+Explicit targets accept `session:index[.pane_index]`, exact session names or
+`$session`, and unambiguous `@window` or `%pane` identities. Omitted targets
+use the attached session or the sole session. Ambiguous unattached or linked
+contexts require qualification. Missing display targets produce empty
+entity context; missing list targets fail. Activity-based default selection,
+patterns, relative targets, and configurable base indices remain open.
+
+Formats use captured session, membership, window, and pane values.
+`display-message -a` lists available fields as `name=value`; `-p -l` preserves
+literal message text. Fields include names and identities, membership
+indices and current/previous flags, attached-client and pane counts, saved
+and visible layouts, pane geometry and inclusive edges, history limits,
+and completed-program status. Unknown fields expand empty. Supported grammar
+includes `##`, `#,`, `#}`, short aliases, nested modern condition/value pairs
+with optional fallback, and `==`, `!=`, `&&`, `||`. Substituted names remain
+literal. Expression input is bounded to 64 KiB, nesting to 32 fields, and
+command output to 1 MiB. Jobs, other modifiers, options/environment lookup,
+format subscriptions, repeated flags, and nonprinting status messages remain
+unsupported. `list-sessions` retains name-only default output and optional
+`-F`.
+
+| Native observation | Ownership and result |
+|---|---|
+| `window_layout` / `windowLayout` | `WindowLayoutSnapshot`: complete saved layout, visible layout, shared window revision |
+| `pane_status` / `paneStatus` | `PaneStatusSnapshot`: primary history size/limit, measured storage bytes, completed-program status, terminal freshness |
+| `session_window_selection` / `sessionWindowSelection` | `SessionWindowSelectionSnapshot`: current and optional previous membership, session revision |
+
+These are native operations 55–57. All snapshots carry `server_instance`
+(`serverInstance` in Node). Node uses bigints for identities, revisions,
+and storage bytes. Previous membership history belongs to each session;
+closing its current membership restores a surviving previous selection.
+`PaneStatusSnapshot.dead` requires both PTY closure and collected child status;
+neither transition alone establishes death.
+
+Two named compatibility adaptations expose deliberate differences.
+`pane_history_bytes_use_terminal_storage` measures live libvterm allocation
+requests plus retained C++ history-cell capacity, including parser and
+primary/alternate screens. It excludes accounting headers, deque storage,
+and allocator overhead; stock tmux uses different grid accounting.
+`format_line_uses_enumeration_ordinal` follows tmux 3.4's zero-based prefilter
+ordinal, reset per session for window lists and per window for pane lists.
+Tmux 3.7 returns prefilter counts for those lists. `line` remains absent from
+display context. Wire evidence does not identify the remote release.
 
 ## Build and check
 
@@ -376,7 +445,7 @@ cancellation. Async context exit drains automatically and preserves sessions.
 
 ## Node promise operations
 
-`ServerConnection` exposes 53 typed operations and `subscribeSessions()`
+`ServerConnection` exposes 56 typed operations and `subscribeSessions()`
 as promises. Set `TMUX_CXX_SOCKET` to a running C++ daemon on a socket you
 own. Save this example as an `.mjs` file and run it with Node.
 

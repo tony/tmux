@@ -113,3 +113,18 @@ derived implementation. The 3.4 source characterizes the older vi cursor and
 escape-time differences. Default copy key tables reference `key-bindings.c`
 at those pinned revisions; typed adapters invoke the shared pane operations.
 These are read-only source references, without upstream build inputs.
+
+Stock read scopes, default row templates, and format semantics reference
+`cmd-list-sessions.c`, `cmd-list-windows.c`, `cmd-list-panes.c`,
+`cmd-display-message.c`, and `format.c` at the pinned tmux 3.7 revision
+`81f88f8517c9fc5371b56cf117530c6b477c96ac` and tmux 3.4 revision
+`9ae69c3795ab5ef6b4d760f6398cd9281151f632`. The C++ format tree, typed field
+catalogs, and command adapters are independently implemented. Exact default
+row templates reproduce public command output. Layout serialization in
+`src/window/layout.cpp` follows `layout-custom.c` at the 3.7 revision and
+retains the existing copyright and permission notice. Session previous
+membership semantics reference `session.c`; history metric differences
+reference `grid.c` and are declared adaptations. Native storage accounting
+uses libvterm's public `VTermBuilder` allocator interface; it does not patch
+or depend on private library layouts. Upstream sources remain read-only
+references and never enter production targets.

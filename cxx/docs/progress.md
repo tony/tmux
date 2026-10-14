@@ -1903,3 +1903,81 @@ MCP, benchmarks, and the complete architectural sweep remain required.
 The check runner's timeout-output persistence needs a separate follow-up
 so an interrupted gate cannot leave an older report in place.
 All changes stay inside `cxx/`. Nothing was pushed, tagged, or published.
+
+
+## 2026-10-14: Typed observations and stock read formats
+
+`05805b600` adds the native observations and typed products;
+`c91bd7787` registers stock readers and immutable format catalogs.
+
+Native operations 55–57 add `ReadWindowLayout`, `ReadPaneStatus`, and
+`ReadSessionWindowSelection`. Both bindings expose all three snapshots;
+Python sync/async and Node promise interfaces now have 56 typed operation
+methods. Existing snapshot payloads and the native v1 error envelope stay
+unchanged. Installed consumers exercise these queries against shared state.
+
+Window layouts serialize the complete saved partition and currently visible
+partition with tmux checksums. Native decoding validates bounded cell grammar
+and complete consumption as well as ownership, identity, and revision.
+Pane status measures live libvterm allocation requests and retained history
+cell capacity through its public allocator interface. PTY closure and
+collected child status are separate prerequisites for `dead`; terminal
+freshness advances when the final prerequisite arrives. Session-owned
+selection history restores a surviving previous membership on closure and
+remains independent across sessions linking the same shared window.
+
+Registered `list-windows`/`lsw`, `list-panes`/`lsp`, and printed
+`display-message`/`display` use typed query dependencies, captured target
+context, immutable entity field catalogs, and compiled format grammar.
+`list-sessions` shares that context. The obsolete snapshot-only formatter
+was removed; session counts come from actual memberships and clients.
+Rows preserve membership context and logical pane order through zoom.
+Substituted names remain literal. Unknown fields expand empty; malformed
+formats and unsupported jobs reject before effects, including empty listings.
+
+The compatibility report declares two named adaptations:
+`pane_history_bytes_use_terminal_storage` describes the measured native
+storage metric, and `format_line_uses_enumeration_ordinal` retains tmux
+3.4's prefilter ordinals instead of 3.7's window/pane counts. Display context
+has no `line`. Modern conditional pairs, supported operators, output bounds,
+strict duplicate flags, ambiguous target errors, and unsupported status
+messages are declared limits. [Stock reads](../README.md#stock-reads) contains
+usage and API contracts; [source attribution](attribution.md) records pinned
+3.4/3.7 references. Wire evidence still does not identify a client release.
+
+Controlled failures preceded fixes for missing query types/headers, escaped
+and malformed formats, undeclared adaptations, checksum-valid malformed
+layout replies, and unchanged unknown conditional expressions. A compiler
+probe accepts typed field metadata and rejects duplicate spellings. The
+format fuzzer checks deterministic expansion/error classification and bounded
+output, alongside the existing protocol and terminal fuzzers.
+
+| Gate | Result | Whole-command time | Evidence |
+|---|---|---:|---|
+| Final mid: native, bindings, types, formatting, generation, integration | PASS | 10.14 s | `_build/stock-reads-final-mid.log` |
+| Clang C++23, GCC C++23, Clang C++26 builds and full CTest | PASS; 216 checks per preset, including 190 native cases | 50.32 s | `_build/stock-reads-final-matrix.json` |
+| Final ASan/UBSan/LeakSanitizer and controlled negatives | PASS | 32.22 s | `_build/stock-reads-final-sanitizers.log` |
+| Strict Doxygen HTML/XML, compiler/language coverage and negatives | PASS; no Doxygen warnings, 1696 callables | 100.81 s | `_build/stock-reads-documentation.log` |
+| Clang-tidy and controlled negative | PASS | 255.80 s | `_build/stock-reads-analysis.log` |
+| Four instrumented fuzz targets, 8000 runs | PASS | 7.27 s | `_build/stock-reads-fuzzing.log` |
+| Offline installed Python/Node consumers and source distributions | PASS | 86.87 s | `_build/stock-reads-packages.log` |
+| Fresh standalone source build/install and external C++ consumer | PASS | 92.07 s | `_build/stock-reads-standalone.log` |
+| Development rebuild without changed inputs | PASS; no work | 0.11 s | `_build/stock-reads-noop.log` |
+
+The mid loop fits its 30-second budget and narrowly misses the 10-second
+stretch. Documentation, analysis, packages, and standalone fit the default
+outer budget while missing its stretch. Independent review found and fixed
+layout-decoder acceptance and unknown-condition truth behavior; it checked
+allocator lifetime, completed-program evidence, session membership history,
+typed exposure, and installed consumers. Both stock fixtures load and pass
+their declared subsets after the host tmux rebuild to 3.6; neither needed a
+rebuild. They retain their locked identities and isolated legacy runtime.
+
+This completes the read/format slice, not full tmux parity. Command queues,
+configuration, hooks, broader control/reverse operations, additional terminal
+and ownership contracts, MCP discovery, platform evidence, benchmarks, and
+the complete objective remain open. The check runner's timeout-report issue
+remains a separate follow-up: redirect a requested report before launch and
+prove partial stdout/stderr replaces stale success using an owned child,
+readiness barrier, bounded deadline, and reaping. No sleep or drain thread is
+needed. All changes remain inside `cxx/`; nothing was pushed or published.
