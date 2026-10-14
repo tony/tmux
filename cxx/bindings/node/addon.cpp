@@ -66,7 +66,7 @@ using NodeOperationValue = std::variant<
     std::vector<tmux_cxx::WindowLinkSnapshot>, tmux_cxx::PaneSnapshot,
     std::vector<tmux_cxx::PaneSnapshot>, tmux_cxx::PaneTextSnapshot, tmux_cxx::SessionEventBatch,
     std::optional<tmux_cxx::PasteBufferSnapshot>, std::vector<tmux_cxx::PasteBufferSnapshot>,
-    tmux_cxx::WindowOptionsSnapshot, tmux_cxx::CopyModeSnapshot,
+    tmux_cxx::WindowOptionsSnapshot, tmux_cxx::WindowZoomSnapshot, tmux_cxx::CopyModeSnapshot,
     std::shared_ptr<tmux_cxx::SessionEventStream>, std::string>;
 /** @brief Move-owned native work that never captures JavaScript handles. */
 using NodeOperation =
@@ -230,6 +230,19 @@ Napi::Object window_object(Napi::Env env, const tmux_cxx::WindowSnapshot &window
     object.Set("rows", Napi::Number::New(env, window.rows));
     object.Set("columns", Napi::Number::New(env, window.columns));
     object.Set("revision", Napi::BigInt::New(env, window.revision));
+    return object;
+}
+/** @brief Materialize the owner-qualified zoom target with exact bigint identities and revision. */
+Napi::Object window_zoom_object(Napi::Env env, const tmux_cxx::WindowZoomSnapshot &zoom) {
+    auto object = Napi::Object::New(env);
+    object.Set("serverInstance", Napi::String::New(env, zoom.server_instance));
+    object.Set("window", Napi::BigInt::New(env, zoom.window.value));
+    if (zoom.pane) {
+        object.Set("pane", Napi::BigInt::New(env, zoom.pane->value));
+    } else {
+        object.Set("pane", env.Null());
+    }
+    object.Set("revision", Napi::BigInt::New(env, zoom.revision));
     return object;
 }
 /** @brief Materialize membership identities as bigints and the bounded session index as a number.
@@ -448,6 +461,9 @@ Napi::Value to_javascript(Napi::Env env, const NodeOperationValue &operation_val
     if (auto options = std::get_if<tmux_cxx::WindowOptionsSnapshot>(&operation_value)) {
         return window_options_object(env, *options);
     }
+    if (auto zoom = std::get_if<tmux_cxx::WindowZoomSnapshot>(&operation_value)) {
+        return window_zoom_object(env, *zoom);
+    }
     return env.Undefined();
 }
 /** @brief Move successful native values without discarding structured failures. */
@@ -593,6 +609,17 @@ std::optional<std::uint32_t> optional_cell_count_arg(const Napi::CallbackInfo &i
         return std::nullopt;
     }
     return uint32_arg(info, position);
+}
+
+/** @brief Default omitted flags to false and reject coercion before worker admission. */
+bool optional_boolean_arg(const Napi::CallbackInfo &info, std::size_t position) {
+    if (position >= info.Length() || info[position].IsUndefined()) {
+        return false;
+    }
+    if (!info[position].IsBoolean()) {
+        throw Napi::TypeError::New(info.Env(), "expected a boolean flag");
+    }
+    return info[position].As<Napi::Boolean>().Value();
 }
 
 /** @brief Translate the declared pane split spelling without accepting implicit variants. */
@@ -880,6 +907,8 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                     InstanceMethod("resizePane", &NodeServerConnection::resize_pane),
                     InstanceMethod("resizePaneTo", &NodeServerConnection::resize_pane_to),
                     InstanceMethod("selectPane", &NodeServerConnection::select_pane),
+                    InstanceMethod("togglePaneZoom", &NodeServerConnection::toggle_pane_zoom),
+                    InstanceMethod("windowZoom", &NodeServerConnection::window_zoom),
                     InstanceMethod("panes", &NodeServerConnection::panes),
                     InstanceMethod("setPasteBuffer", &NodeServerConnection::set_paste_buffer),
                     InstanceMethod("addPasteBuffer", &NodeServerConnection::add_paste_buffer),
@@ -1165,11 +1194,14 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
     Napi::Value split_pane(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
         const auto orientation = pane_split_orientation_arg(info, 1);
-        const auto command = info.Length() > 2 ? string_arg(info, 2) : "/bin/sh";
+        const auto command =
+            info.Length() > 2 && !info[2].IsUndefined() ? string_arg(info, 2) : "/bin/sh";
+        const auto zoom_new_pane = optional_boolean_arg(info, 3);
         return queue_operation(
             info, /** @copybrief tmux_cxx::ServerConnection::split_pane */
-            [pane, orientation, command](tmux_cxx::ServerConnection &connection) {
-                return to_node_result(connection.split_pane(pane, orientation, command));
+            [pane, orientation, command, zoom_new_pane](tmux_cxx::ServerConnection &connection) {
+                return to_node_result(
+                    connection.split_pane(pane, orientation, command, zoom_new_pane));
             });
     }
     /** @brief Validate border direction and count before queuing shared-window pane resizing. */
@@ -1197,9 +1229,27 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
     /** @brief Queue shared-window pane selection for a validated pane identity. */
     Napi::Value select_pane(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
+        const auto preserve_zoom = optional_boolean_arg(info, 1);
         return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::select_pane */
+                               [pane, preserve_zoom](tmux_cxx::ServerConnection &connection) {
+                                   return to_node_result(
+                                       connection.select_pane(pane, preserve_zoom));
+                               });
+    }
+    /** @brief Queue a shared-window zoom toggle for one exact pane identity. */
+    Napi::Value toggle_pane_zoom(const Napi::CallbackInfo &info) {
+        const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
+        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::toggle_pane_zoom */
                                [pane](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.select_pane(pane));
+                                   return to_node_result(connection.toggle_pane_zoom(pane));
+                               });
+    }
+    /** @brief Observe the owner-qualified zoom target of one exact shared window. */
+    Napi::Value window_zoom(const Napi::CallbackInfo &info) {
+        const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
+        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::window_zoom */
+                               [window](tmux_cxx::ServerConnection &connection) {
+                                   return to_node_result(connection.window_zoom(window));
                                });
     }
     /** @brief Queue window-owned pane geometry for a validated window identity. */

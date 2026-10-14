@@ -5,6 +5,7 @@
 #include <tmux_cxx/window/operations/previous_layout.hpp>
 #include <tmux_cxx/window/operations/read_window.hpp>
 #include <tmux_cxx/window/operations/read_window_options.hpp>
+#include <tmux_cxx/window/operations/read_window_zoom.hpp>
 #include <tmux_cxx/window/operations/rename_window.hpp>
 #include <tmux_cxx/window/operations/select_layout.hpp>
 #include <tmux_cxx/window/operations/set_window_option.hpp>
@@ -32,6 +33,9 @@ Result<void> register_window_operations(protocol::native::OperationRegistry &reg
     if (auto registration = registry.add<SetWindowOption>(); !registration) {
         return registration;
     }
-    return registry.add<ReadWindowOptions>();
+    if (auto registration = registry.add<ReadWindowOptions>(); !registration) {
+        return registration;
+    }
+    return registry.add<ReadWindowZoom>();
 }
 } // namespace tmux_cxx

@@ -4,10 +4,16 @@
 #include <stdexcept>
 
 namespace tmux_cxx {
-Result<PaneSnapshot> ServerConnection::select_pane(PaneId pane) {
+Result<PaneSnapshot> ServerConnection::select_pane(PaneId pane, bool preserve_zoom) {
     protocol::native::NativePayloadWriter arguments;
     arguments.u64(pane.value);
-    auto reply = channel_->invoke_operation(SelectPane::description, std::move(arguments));
+    if (preserve_zoom) {
+        arguments.u16(1);
+    }
+    auto reply = channel_->invoke_operation(
+        SelectPane::description, std::move(arguments), {},
+        preserve_zoom ? protocol::native::capability_mask(protocol::native::Capability::pane_zoom)
+                      : 0);
     if (!reply) {
         return std::unexpected(reply.error());
     }

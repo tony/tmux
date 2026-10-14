@@ -95,6 +95,18 @@ export interface PasteBufferSnapshot {
   readonly revision: bigint;
 }
 
+/** Copy the server-owned zoom target of one shared window. */
+export interface WindowZoomSnapshot {
+  /** Server lifetime owning this window. */
+  readonly serverInstance: string;
+  /** Shared window whose visible partition was observed. */
+  readonly window: bigint;
+  /** Pane filling the visible window, absent when the full partition is visible. */
+  readonly pane: bigint | null;
+  /** Shared-window metadata revision that produced this zoom state. */
+  readonly revision: bigint;
+}
+
 /** Copy effective window options with their server owner and mutation revision. */
 export interface WindowOptionsSnapshot {
   /** Server lifetime owning these options. */
@@ -413,11 +425,12 @@ export class ServerConnection {
   resizeClient(client: bigint): Promise<ClientSnapshot>;
   /** Copy one stock client's selected wire profile, evidence, support, and limits. */
   stockClientCompatibility(client: bigint): Promise<StockConnectionCompatibility>;
-  /** Split one pane, start its command, and materialize the selected new pane. */
+  /** Split one pane, start its command, and optionally zoom the selected new pane. */
   splitPane(
     pane: bigint,
     orientation: "left_right" | "top_bottom",
     command?: string,
+    zoomNewPane?: boolean,
   ): Promise<PaneSnapshot>;
   /** Materialize a shared window's panes in logical pane order. */
   panes(window: bigint): Promise<PaneSnapshot[]>;
@@ -429,8 +442,12 @@ export class ServerConnection {
   ): Promise<PaneSnapshot>;
   /** Request positive absolute columns then rows while preserving window size and selection. */
   resizePaneTo(pane: bigint, columns?: number | null, rows?: number | null): Promise<PaneSnapshot>;
-  /** Select one live pane in its shared window and materialize the result. */
-  selectPane(pane: bigint): Promise<PaneSnapshot>;
+  /** Select a live pane, optionally transferring existing zoom to a different pane. */
+  selectPane(pane: bigint, preserveZoom?: boolean): Promise<PaneSnapshot>;
+  /** Toggle shared-window zoom; singletons stay unzoomed and unzooming retains selection. */
+  togglePaneZoom(pane: bigint): Promise<WindowZoomSnapshot>;
+  /** Copy a shared window's owner-qualified zoom target and metadata revision. */
+  windowZoom(window: bigint): Promise<WindowZoomSnapshot>;
   /** Store up to 256 KiB under an explicit server-global paste-buffer name. */
   setPasteBuffer(name: string, bytes: Uint8Array): Promise<void>;
   /** Copy arbitrary bytes from one explicitly named server-global paste buffer. */

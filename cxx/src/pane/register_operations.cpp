@@ -17,6 +17,7 @@
 #include <tmux_cxx/pane/operations/select_pane.hpp>
 #include <tmux_cxx/pane/operations/send_pane_input.hpp>
 #include <tmux_cxx/pane/operations/split_pane.hpp>
+#include <tmux_cxx/pane/operations/toggle_pane_zoom.hpp>
 #include <tmux_cxx/pane/operations/wait_pane_output.hpp>
 
 namespace tmux_cxx {
@@ -72,6 +73,9 @@ Result<void> register_pane_operations(protocol::native::OperationRegistry &regis
     if (auto added = registry.add<ResizePane>(); !added) {
         return added;
     }
-    return registry.add<ResizePaneTo>();
+    if (auto added = registry.add<ResizePaneTo>(); !added) {
+        return added;
+    }
+    return registry.add<TogglePaneZoom>();
 }
 } // namespace tmux_cxx

@@ -14,20 +14,21 @@ Result<WindowSnapshot> Server::select_layout(WindowId window_id, WindowLayoutPre
         return std::unexpected(TmuxError{TmuxErrorCode::not_found, "window no longer exists"});
     }
     auto &window_state = entry->second;
-    auto candidate = window_state.layout;
+    auto candidate = window_state.unzoomed_layout();
     const auto changed = candidate.arrange(preset, window_state.pane_order);
     if (!changed) {
         return std::unexpected(changed.error());
     }
     const bool preset_changed = window_state.last_layout_preset != preset;
-    if (*changed) {
+    if (*changed || window_state.zoom) {
         auto resized =
-            state_->resize_pane_terminals(candidate.panes(), window_state.layout.panes());
+            state_->resize_pane_terminals(candidate.panes(), window_state.pane_geometries());
         if (!resized) {
             return std::unexpected(resized.error());
         }
         window_state.size = candidate.size();
         window_state.layout = std::move(candidate);
+        window_state.zoom.reset();
         window_state.last_layout_preset = preset;
         window_state.revision = ++state_->revision;
         state_->commit_pane_copy_resizes(*resized);

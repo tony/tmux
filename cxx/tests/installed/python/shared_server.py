@@ -36,8 +36,16 @@ def create_session(socket: str, record: Path) -> None:
         connection.set_window_option(session.window, "mode-keys", "emacs")
         connection.rename_session(session.id, "installed-python")
         second = connection.split_pane(session.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT)
-        third = connection.split_pane(second.id, tmux_cxx.PaneSplitOrientation.TOP_BOTTOM)
+        third = connection.split_pane(
+            second.id, tmux_cxx.PaneSplitOrientation.TOP_BOTTOM, zoom_new_pane=True
+        )
+        split_zoom = connection.window_zoom(session.window)
+        assert (
+            split_zoom.pane == third.id and split_zoom.server_instance == inherited.server_instance
+        )
+        assert (third.rows, third.columns) == (24, 80)
         connection.select_pane(session.pane)
+        assert connection.window_zoom(session.window).pane is None
         resized = connection.resize_pane_to(second.id, 30, 8)
         assert resized.window == session.window and not resized.active
         assert (resized.columns, resized.rows) == (30, 8)
@@ -57,6 +65,17 @@ def create_session(socket: str, record: Path) -> None:
             (0, 0, 12, 1),
             (13, 0, 11, 1),
         ]
+        zoomed = connection.toggle_pane_zoom(session.pane)
+        assert zoomed.window == session.window and zoomed.pane == session.pane
+        assert zoomed.server_instance == inherited.server_instance
+        connection.select_pane(second.id, preserve_zoom=True)
+        assert connection.window_zoom(session.window).pane == second.id
+        connection.select_pane(session.pane, False)
+        assert connection.window_zoom(session.window).pane is None
+        assert [
+            (pane.top, pane.left, pane.rows, pane.columns)
+            for pane in connection.panes(session.window)
+        ] == [(pane.top, pane.left, pane.rows, pane.columns) for pane in panes]
         owner = connection.observe_sessions().next_event.server_instance
         automatic = connection.add_paste_buffer(b"installed-python-buffer")
         assert automatic is not None and automatic.automatic
@@ -97,6 +116,8 @@ def observe_session(socket: str, record: Path) -> None:
         assert observation.sessions[0].pane == pane_id
         window = observation.sessions[0].window
         assert observer.window_options(None).mode_keys == tmux_cxx.WindowModeKeys.VI
+        zoom = observer.window_zoom(window)
+        assert zoom.server_instance == owner and zoom.window == window and zoom.pane is None
         options = observer.window_options(window)
         assert options.window == window and options.server_instance == owner
         assert options.mode_keys == tmux_cxx.WindowModeKeys.EMACS and options.revision > 0

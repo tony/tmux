@@ -21,6 +21,7 @@
 #include <tmux_cxx/window/operations/set_window_option.hpp>
 #include <tmux_cxx/window/window_options_snapshot.hpp>
 #include <tmux_cxx/window/window_snapshot.hpp>
+#include <tmux_cxx/window/window_zoom_snapshot.hpp>
 #include <tmux_cxx/window_link/window_link_snapshot.hpp>
 
 #include <memory>
@@ -82,6 +83,8 @@ class ServerConnection {
     Result<std::vector<WindowLinkSnapshot>> window_links(SessionId session);
     /** @brief Materialize shared window state independently of its session memberships. */
     Result<WindowSnapshot> window(WindowId window);
+    /** @brief Copy a shared window's owner-qualified zoom target and metadata revision. */
+    Result<WindowZoomSnapshot> window_zoom(WindowId window);
     /** @brief Rename a shared window while preserving every session membership and selection. */
     Result<WindowSnapshot> rename_window(WindowId window, std::string name);
     /** @brief Create a PTY-backed window at an unused session index without selecting it.
@@ -110,23 +113,30 @@ class ServerConnection {
     Result<void> set_window_option(WindowOptionTarget target, std::string name, std::string value);
     /** @brief Copy owner-qualified effective window options or their global defaults. */
     Result<WindowOptionsSnapshot> window_options(WindowOptionTarget target);
-    /** @brief Split one pane, start its command, and materialize the selected new pane. */
+    /** @brief Split one pane, start its command, and optionally zoom the selected new pane. */
     Result<PaneSnapshot> split_pane(PaneId pane, PaneSplitOrientation orientation,
-                                    std::string command = "/bin/sh");
+                                    std::string command = "/bin/sh", bool zoom_new_pane = false);
     /** @brief Move a pane border by cells, preserving window size and selection.
      *
-     * Movement clamps at subtree minima; the final child uses its preceding border. */
+     * Nonzero movement unzooms and clamps at subtree minima; zero preserves geometry and zoom. */
     Result<PaneSnapshot> resize_pane(PaneId pane, PaneResizeDirection direction,
                                      std::uint32_t cells = 1);
     /** @brief Request positive absolute columns then rows while preserving window size and
      * selection.
      *
-     * Supply at least one dimension within INT_MAX; borders clamp at subtree minima. */
+     * Supply at least one dimension within INT_MAX; accepted sizing unzooms and clamps at subtree
+     * minima. */
     Result<PaneSnapshot> resize_pane_to(PaneId pane,
                                         std::optional<std::uint32_t> columns = std::nullopt,
                                         std::optional<std::uint32_t> rows = std::nullopt);
-    /** @brief Select one live pane in its shared window and materialize the result. */
-    Result<PaneSnapshot> select_pane(PaneId pane);
+    /** @brief Select a live pane, optionally transferring existing zoom to a different pane.
+     *
+     * Selecting the current pane preserves zoom; the flag never creates zoom in an unzoomed window.
+     */
+    Result<PaneSnapshot> select_pane(PaneId pane, bool preserve_zoom = false);
+    /** @brief Toggle shared-window zoom; singletons stay unzoomed and unzooming retains selection.
+     */
+    Result<WindowZoomSnapshot> toggle_pane_zoom(PaneId pane);
     /** @brief Materialize a shared window's panes in logical pane order. */
     Result<std::vector<PaneSnapshot>> panes(WindowId window);
     /** @brief Store up to 256 KiB under an explicit server-global paste-buffer name. */

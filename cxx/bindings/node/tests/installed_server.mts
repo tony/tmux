@@ -56,6 +56,35 @@ async function exerciseInstalledServer(): Promise<void> {
     assert(options.revision > previousOptions.revision);
     const previousPanes = await connection.panes(window);
     assert.equal(previousPanes.length, 3);
+    const singleton = await connection.createSession("installed-zoom", "/bin/cat");
+    const singleZoom = await connection.togglePaneZoom(singleton.pane);
+    assert.equal(singleZoom.serverInstance, owner);
+    assert.equal(singleZoom.pane, null);
+    const zoomedSplit = await connection.splitPane(singleton.pane, "left_right", undefined, true);
+    assert.equal((await connection.windowZoom(singleton.window)).pane, zoomedSplit.id);
+    assert.deepEqual([zoomedSplit.rows, zoomedSplit.columns], [24, 80]);
+    await connection.selectPane(singleton.pane);
+    assert.equal((await connection.windowZoom(singleton.window)).pane, null);
+    await connection.killSession(singleton.id);
+    const zoomed = await connection.togglePaneZoom(pane);
+    assert.equal(zoomed.serverInstance, owner);
+    assert.equal(zoomed.window, window);
+    assert.equal(zoomed.pane, pane);
+    assert.equal(typeof zoomed.revision, "bigint");
+    await connection.selectPane(previousPanes[1].id, true);
+    assert.equal((await connection.windowZoom(window)).pane, previousPanes[1].id);
+    await connection.selectPane(pane, false);
+    assert.equal((await connection.windowZoom(window)).pane, null);
+    assert.deepEqual(
+      (await connection.panes(window)).map(
+        /** Verify installed zoom restores the original shared partition. */
+        (value) => [value.top, value.left, value.rows, value.columns],
+      ),
+      previousPanes.map(
+        /** Retain the original rectangles before installed zoom mutations. */
+        (value) => [value.top, value.left, value.rows, value.columns],
+      ),
+    );
     const resized = await connection.resizePaneTo(previousPanes[1].id, 30, undefined);
     assert.equal(resized.window, window);
     assert.equal(resized.columns, 30);

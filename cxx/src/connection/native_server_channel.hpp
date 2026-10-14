@@ -19,11 +19,14 @@ class NativeServerChannel {
     /** @brief Retain the native endpoint without starting a daemon or opening a connection. */
     explicit NativeServerChannel(std::string socket_path)
         : request_transport(std::move(socket_path)) {}
-    /** @brief Bind a request to the observed server and retain operation context on failures. */
+    /** @brief Bind a request to the observed server and retain operation context on failures.
+     *
+     * Additional capabilities gate optional request features without changing operation metadata.
+     */
     Result<protocol::native::Bytes>
     invoke_operation(protocol::native::OperationDescription operation,
                      protocol::native::NativePayloadWriter arguments,
-                     std::stop_token stop_token = {});
+                     std::stop_token stop_token = {}, std::uint64_t additional_capabilities = 0);
     /** @brief Attach the requested operation and pinned server identity to a local failure. */
     TmuxError operation_error(protocol::native::OperationDescription operation, TmuxErrorCode code,
                               std::string message);

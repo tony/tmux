@@ -13,6 +13,7 @@ import {
   type StockConnectionCompatibility,
   type WindowSnapshot,
   type WindowOptionsSnapshot,
+  type WindowZoomSnapshot,
 } from "tmux-cxx";
 
 /** Exercise promise results, byte arrays, bigint identities, and session values. */
@@ -41,6 +42,22 @@ async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
     "main-horizontal-mirrored",
   );
   void arranged;
+  const zoom: WindowZoomSnapshot = await client.togglePaneZoom(pane);
+  const observedZoom: WindowZoomSnapshot = await client.windowZoom(session.window);
+  const zoomOwner: string = observedZoom.serverInstance;
+  const zoomWindow: bigint = observedZoom.window;
+  const zoomPane: bigint | null = observedZoom.pane;
+  const zoomRevision: bigint = observedZoom.revision;
+  await client.selectPane(pane, true);
+  await client.selectPane(pane, false);
+  await client.selectPane(pane, undefined);
+  await client.splitPane(pane, "left_right", undefined, true);
+  await client.splitPane(pane, "top_bottom", "/bin/sh", undefined);
+  void zoom;
+  void zoomOwner;
+  void zoomWindow;
+  void zoomPane;
+  void zoomRevision;
   const nextLayout: WindowSnapshot = await client.nextLayout(session.window);
   const previousLayout: WindowSnapshot = await client.previousLayout(session.window);
   void nextLayout;

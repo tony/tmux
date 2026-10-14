@@ -119,7 +119,8 @@ Result<void> NativeServerChannel::negotiate(protocol::native::Clock::time_point 
 Result<protocol::native::Bytes>
 NativeServerChannel::invoke_operation(protocol::native::OperationDescription operation,
                                       protocol::native::NativePayloadWriter arguments,
-                                      std::stop_token stop_token) {
+                                      std::stop_token stop_token,
+                                      std::uint64_t additional_capabilities) {
     const auto deadline = protocol::native::Clock::now() + std::chrono::milliseconds(900);
     if (stop_token.stop_requested()) {
         return std::unexpected(
@@ -140,7 +141,8 @@ NativeServerChannel::invoke_operation(protocol::native::OperationDescription ope
             return advertised_operation.id.value;
         });
     if (declared == negotiated_handshake->operations.end() || declared->id != operation.id ||
-        (operation.required_capabilities & ~negotiated_handshake->capabilities) != 0) {
+        ((operation.required_capabilities | additional_capabilities) &
+         ~negotiated_handshake->capabilities) != 0) {
         return std::unexpected(
             operation_error(operation, TmuxErrorCode::unsupported,
                             "operation is unavailable in the negotiated native catalog"));

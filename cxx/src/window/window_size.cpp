@@ -26,7 +26,7 @@ Result<void> LatestClientWindowSize::apply_to_window(Server &server, WindowId wi
     if (window == server.state_->windows.end()) {
         return std::unexpected(TmuxError{TmuxErrorCode::not_found, "window no longer exists"});
     }
-    auto candidate_layout = window->second.layout;
+    auto candidate_layout = window->second.unzoomed_layout();
     const auto candidate_size = candidate_layout.resize(size);
     if (!candidate_size) {
         return std::unexpected(candidate_size.error());
@@ -34,13 +34,20 @@ Result<void> LatestClientWindowSize::apply_to_window(Server &server, WindowId wi
     if (window->second.size == *candidate_size) {
         return {};
     }
-    const auto previous_geometry = window->second.layout.panes();
-    const auto candidate_geometry = candidate_layout.panes();
+    std::optional<WindowZoom> candidate_zoom;
+    if (window->second.zoom) {
+        const auto pane = window->second.zoom->pane;
+        candidate_zoom.emplace(WindowZoom{pane, std::move(candidate_layout)});
+        candidate_layout = WindowLayout{pane, *candidate_size};
+    }
+    const auto previous_geometry = window->second.pane_geometries();
+    const auto candidate_geometry = window_pane_geometries(candidate_layout, candidate_zoom);
     auto resized = server.state_->resize_pane_terminals(candidate_geometry, previous_geometry);
     if (!resized) {
         return std::unexpected(resized.error());
     }
     window->second.layout = std::move(candidate_layout);
+    window->second.zoom = std::move(candidate_zoom);
     window->second.size = *candidate_size;
     window->second.revision = ++server.state_->revision;
     server.state_->commit_pane_copy_resizes(*resized);

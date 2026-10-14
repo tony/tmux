@@ -8,7 +8,8 @@ namespace tmux_cxx {
 struct SelectPane {
     /** @brief Identify the live pane selected when the operation executes. */
     struct Request {
-        PaneId pane; ///< Pane whose owning window changes selection.
+        PaneId pane;                ///< Pane whose owning window changes selection.
+        bool preserve_zoom = false; ///< Transfer existing zoom when selecting a different pane.
     };
     using Response = PaneSnapshot; ///< Materialized selected pane after the mutation.
     static constexpr protocol::native::OperationDescription description{
@@ -16,7 +17,7 @@ struct SelectPane {
         protocol::native::OperationEffect::mutation,
         protocol::native::capability_mask(
             protocol::native::Capability::pane_layout)}; ///< Stable identity and requirements.
-    /** @brief Decode one pane identity before observing server state. */
+    /** @brief Decode one pane identity and an optional closed zoom-preservation flag. */
     static Request read(protocol::native::NativePayloadReader &reader);
     /** @copybrief tmux_cxx::Server::select_pane */
     static Result<Response> execute(Server &server, Request request);

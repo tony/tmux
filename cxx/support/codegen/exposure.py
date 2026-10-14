@@ -19,6 +19,7 @@ KINDS = {
     "window_mode_keys": ("WindowModeKeys", '"emacs" | "vi"'),
     "window_link_id": ("WindowLinkId", "bigint"),
     "pane_id": ("PaneId", "bigint"),
+    "optional_pane_id": ("std::optional<PaneId>", "bigint | null"),
     "pane_split_orientation": (
         "PaneSplitOrientation",
         '"left_right" | "top_bottom"',
@@ -45,6 +46,7 @@ KINDS = {
     "window_links": ("std::vector<WindowLinkSnapshot>", "WindowLinkSnapshot[]"),
     "window": ("WindowSnapshot", "WindowSnapshot"),
     "window_options": ("WindowOptionsSnapshot", "WindowOptionsSnapshot"),
+    "window_zoom": ("WindowZoomSnapshot", "WindowZoomSnapshot"),
     "void": ("void", "void"),
     "error_code": ("TmuxErrorCode", "string"),
     "pane_text": ("PaneTextSnapshot", "PaneTextSnapshot"),

@@ -12,6 +12,7 @@ struct SplitPane {
         PaneId pane;                      ///< Existing pane divided by the operation.
         PaneSplitOrientation orientation; ///< Ordered layout arrangement for both panes.
         std::string command;              ///< Shell command started in the new pane.
+        bool zoom_new_pane = false;       ///< Start and select the new pane at full window size.
     };
     using Response = PaneSnapshot; ///< Materialized new pane after layout selection.
     static constexpr protocol::native::OperationDescription description{
@@ -19,7 +20,8 @@ struct SplitPane {
         protocol::native::OperationEffect::mutation,
         protocol::native::capability_mask(
             protocol::native::Capability::pane_layout)}; ///< Stable identity and requirements.
-    /** @brief Decode the target, closed orientation, and owned command before effects. */
+    /** @brief Decode the target, closed orientation, command, and optional closed new-pane zoom
+     * flag. */
     static Request read(protocol::native::NativePayloadReader &reader);
     /** @copybrief tmux_cxx::Server::split_pane */
     static Result<Response> execute(Server &server, Request request);

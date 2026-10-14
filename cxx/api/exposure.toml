@@ -368,7 +368,7 @@ node = "splitPane"
 id = 18
 identity = "pane.split"
 result = "pane"
-parameters = [{ name = "pane", kind = "pane_id" }, { name = "orientation", kind = "pane_split_orientation" }, { name = "command", kind = "text", default = "/bin/sh" }]
+parameters = [{ name = "pane", kind = "pane_id" }, { name = "orientation", kind = "pane_split_orientation" }, { name = "command", kind = "text", default = "/bin/sh" }, { name = "zoom_new_pane", node = "zoomNewPane", kind = "boolean", default = "false" }]
 
 [[operations]]
 type = "ListPanes"
@@ -408,7 +408,27 @@ node = "selectPane"
 id = 20
 identity = "pane.select"
 result = "pane"
+parameters = [{ name = "pane", kind = "pane_id" }, { name = "preserve_zoom", node = "preserveZoom", kind = "boolean", default = "false" }]
+
+[[operations]]
+type = "TogglePaneZoom"
+header = "pane/operations/toggle_pane_zoom.hpp"
+method = "toggle_pane_zoom"
+node = "togglePaneZoom"
+id = 53
+identity = "pane.toggle_zoom"
+result = "window_zoom"
 parameters = [{ name = "pane", kind = "pane_id" }]
+
+[[operations]]
+type = "ReadWindowZoom"
+header = "window/operations/read_window_zoom.hpp"
+method = "window_zoom"
+node = "windowZoom"
+id = 54
+identity = "window.zoom"
+result = "window_zoom"
+parameters = [{ name = "window", kind = "window_id" }]
 
 [[operations]]
 type = "SetPasteBuffer"
@@ -510,6 +530,12 @@ id = 40
 identity = "window.options"
 result = "window_options"
 parameters = [{ name = "target", kind = "window_option_target" }]
+
+[[snapshots]]
+type = "WindowZoomSnapshot"
+header = "window/window_zoom_snapshot.hpp"
+prefix = "window_zoom"
+fields = [{ name = "server_instance", node = "serverInstance", kind = "text" }, { name = "window", kind = "window_id" }, { name = "pane", kind = "optional_pane_id" }, { name = "revision", kind = "revision" }]
 
 [[snapshots]]
 type = "WindowOptionsSnapshot"

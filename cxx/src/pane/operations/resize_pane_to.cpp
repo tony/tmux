@@ -18,21 +18,22 @@ Result<PaneSnapshot> Server::resize_pane_to(PaneId pane_id, std::optional<std::u
             TmuxError{TmuxErrorCode::not_found, "pane's owning window no longer exists"});
     }
     auto &window = window_entry->second;
-    auto candidate = window.layout;
+    auto candidate = window.unzoomed_layout();
     const auto changed = candidate.resize_pane_to(pane_id, columns, rows);
     if (!changed) {
         return std::unexpected(changed.error());
     }
-    if (*changed) {
-        auto resized = state_->resize_pane_terminals(candidate.panes(), window.layout.panes());
+    if (*changed || window.zoom) {
+        auto resized = state_->resize_pane_terminals(candidate.panes(), window.pane_geometries());
         if (!resized) {
             return std::unexpected(resized.error());
         }
         window.layout = std::move(candidate);
+        window.zoom.reset();
         window.revision = ++state_->revision;
         state_->commit_pane_copy_resizes(*resized);
     }
-    return state_->pane_snapshot(window, *window.layout.pane(pane_id));
+    return state_->pane_snapshot(window, *window.pane_geometry(pane_id));
 }
 
 ResizePaneTo::Request ResizePaneTo::read(protocol::native::NativePayloadReader &reader) {

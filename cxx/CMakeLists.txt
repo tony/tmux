@@ -168,6 +168,7 @@ add_library(tmux_cxx_connection STATIC
   src/window/operations/select_layout_native_adapter.cpp
   src/window/operations/next_layout_native_adapter.cpp
   src/window/operations/previous_layout_native_adapter.cpp
+  src/window/operations/read_window_zoom_native_adapter.cpp
   src/window/operations/set_window_option_native_adapter.cpp
   src/window/operations/read_window_options_native_adapter.cpp
   src/window_link/operations/select_window_native_adapter.cpp
@@ -180,6 +181,7 @@ add_library(tmux_cxx_connection STATIC
   src/pane/operations/split_pane_native_adapter.cpp
   src/pane/operations/resize_pane_native_adapter.cpp
   src/pane/operations/resize_pane_to_native_adapter.cpp
+  src/pane/operations/toggle_pane_zoom_native_adapter.cpp
   src/pane/operations/select_pane_native_adapter.cpp
   src/pane/operations/list_panes_native_adapter.cpp
   src/paste_buffer/operations/set_paste_buffer_native_adapter.cpp
@@ -288,6 +290,7 @@ add_library(tmux_cxx_server STATIC
   src/pane/operations/split_pane.cpp src/pane/operations/select_pane.cpp
   src/pane/operations/resize_pane.cpp
   src/pane/operations/resize_pane_to.cpp
+  src/pane/operations/toggle_pane_zoom.cpp
   src/pane/operations/list_panes.cpp
   src/pane/operations/send_pane_input.cpp src/pane/operations/read_pane_output.cpp
   src/pane/operations/read_pane_text.cpp
@@ -309,6 +312,7 @@ add_library(tmux_cxx_server STATIC
   src/paste_buffer/operations/paste_buffer_command.cpp
   src/window/register_operations.cpp
   src/window/layout.cpp src/window/layout_presets.cpp src/window/window_size.cpp
+  src/window/window_geometry.cpp src/window/operations/read_window_zoom.cpp
   src/window/window_name.cpp
   src/window/operations/read_window.cpp
   src/window/window_options.cpp
@@ -365,6 +369,7 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
       include/tmux_cxx/session/session_event_stream.hpp
       include/tmux_cxx/session/session_snapshot.hpp
       include/tmux_cxx/window/window_snapshot.hpp
+      include/tmux_cxx/window/window_zoom_snapshot.hpp
       include/tmux_cxx/window_link/window_link_snapshot.hpp
       include/tmux_cxx/pane/pane_snapshot.hpp
       include/tmux_cxx/pane/pane_text_snapshot.hpp
@@ -391,6 +396,7 @@ if(TMUX_CXX_BUILD_NODE_BINDING)
       include/tmux_cxx/session/session_event_stream.hpp
       include/tmux_cxx/session/session_snapshot.hpp
       include/tmux_cxx/window/window_snapshot.hpp
+      include/tmux_cxx/window/window_zoom_snapshot.hpp
       include/tmux_cxx/window_link/window_link_snapshot.hpp
       include/tmux_cxx/pane/pane_snapshot.hpp
       include/tmux_cxx/pane/pane_text_snapshot.hpp
@@ -478,6 +484,8 @@ if(BUILD_TESTING)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
     tests/cpp/window_layout_test.cpp
     tests/cpp/window_layout_cycle_test.cpp
+    tests/cpp/window_zoom_test.cpp
+    tests/cpp/native_request_capabilities_test.cpp
     tests/cpp/window_layout_commands_test.cpp
     tests/cpp/command_registry_test.cpp tests/cpp/control_command_line_test.cpp
     tests/cpp/session_target_test.cpp

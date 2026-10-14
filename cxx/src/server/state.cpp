@@ -80,8 +80,8 @@ void Server::State::remove_window_link(WindowLinkId window_link_id) {
     window.links.erase(window_link_id);
     window_links.erase(window_link_id);
     if (window.links.empty()) {
-        for (const auto &geometry : window.layout.panes()) {
-            retire_pane(geometry.pane);
+        for (const auto pane : window.pane_order) {
+            retire_pane(pane);
         }
         windows.erase(window_link.window);
     }

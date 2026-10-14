@@ -79,6 +79,7 @@ NB_MODULE(_native, module) {
     using tmux_cxx::WindowModeKeys;
     using tmux_cxx::WindowOptionsSnapshot;
     using tmux_cxx::WindowSnapshot;
+    using tmux_cxx::WindowZoomSnapshot;
     nb::enum_<PaneSplitOrientation>(module, "PaneSplitOrientation")
         .value("LEFT_RIGHT", PaneSplitOrientation::left_right)
         .value("TOP_BOTTOM", PaneSplitOrientation::top_bottom);
@@ -227,6 +228,21 @@ NB_MODULE(_native, module) {
             docs::window_options_window)
         .def_ro("mode_keys", &WindowOptionsSnapshot::mode_keys, docs::window_options_mode_keys)
         .def_ro("revision", &WindowOptionsSnapshot::revision, docs::window_options_revision);
+    nb::class_<WindowZoomSnapshot>(module, "WindowZoomSnapshot", docs::window_zoom_type)
+        .def_ro("server_instance", &WindowZoomSnapshot::server_instance,
+                docs::window_zoom_server_instance)
+        .def_prop_ro(
+            "window", /** @brief Expose the shared window owning this zoom projection. */
+            [](const WindowZoomSnapshot &snapshot) { return snapshot.window.value; },
+            docs::window_zoom_window)
+        .def_prop_ro(
+            "pane", /** @brief Copy the fullscreen pane identity, preserving None for an unzoomed
+                       window. */
+            [](const WindowZoomSnapshot &snapshot) -> std::optional<std::uint64_t> {
+                return snapshot.pane ? std::optional{snapshot.pane->value} : std::nullopt;
+            },
+            docs::window_zoom_pane)
+        .def_ro("revision", &WindowZoomSnapshot::revision, docs::window_zoom_revision);
     nb::class_<WindowSnapshot>(module, "WindowSnapshot", docs::window_type)
         .def_prop_ro(
             "id", /** @brief Expose this snapshot's shared window identity as an exact Python
@@ -575,11 +591,13 @@ NB_MODULE(_native, module) {
         .def(
             "split_pane", /** @copybrief tmux_cxx::ServerConnection::split_pane */
             [](ServerConnection &self, std::uint64_t pane, PaneSplitOrientation orientation,
-               std::string command) {
-                return unwrap(self.split_pane(PaneId{pane}, orientation, std::move(command)));
+               std::string command, bool zoom_new_pane) {
+                return unwrap(
+                    self.split_pane(PaneId{pane}, orientation, std::move(command), zoom_new_pane));
             },
             nb::arg("pane"), nb::arg("orientation"), nb::arg("command") = "/bin/sh",
-            docs::split_pane, nb::call_guard<nb::gil_scoped_release>())
+            nb::arg("zoom_new_pane") = false, docs::split_pane,
+            nb::call_guard<nb::gil_scoped_release>())
         .def(
             "resize_pane", /** @copybrief tmux_cxx::ServerConnection::resize_pane */
             [](ServerConnection &self, std::uint64_t pane, PaneResizeDirection direction,
@@ -599,10 +617,23 @@ NB_MODULE(_native, module) {
             nb::call_guard<nb::gil_scoped_release>())
         .def(
             "select_pane", /** @copybrief tmux_cxx::ServerConnection::select_pane */
-            [](ServerConnection &self, std::uint64_t pane) {
-                return unwrap(self.select_pane(PaneId{pane}));
+            [](ServerConnection &self, std::uint64_t pane, bool preserve_zoom) {
+                return unwrap(self.select_pane(PaneId{pane}, preserve_zoom));
             },
-            nb::arg("pane"), docs::select_pane, nb::call_guard<nb::gil_scoped_release>())
+            nb::arg("pane"), nb::arg("preserve_zoom") = false, docs::select_pane,
+            nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "toggle_pane_zoom", /** @copybrief tmux_cxx::ServerConnection::toggle_pane_zoom */
+            [](ServerConnection &self, std::uint64_t pane) {
+                return unwrap(self.toggle_pane_zoom(PaneId{pane}));
+            },
+            nb::arg("pane"), docs::toggle_pane_zoom, nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "window_zoom", /** @copybrief tmux_cxx::ServerConnection::window_zoom */
+            [](ServerConnection &self, std::uint64_t window) {
+                return unwrap(self.window_zoom(tmux_cxx::WindowId{window}));
+            },
+            nb::arg("window"), docs::window_zoom, nb::call_guard<nb::gil_scoped_release>())
         .def(
             "panes", /** @copybrief tmux_cxx::ServerConnection::panes */
             [](ServerConnection &self, std::uint64_t window) {

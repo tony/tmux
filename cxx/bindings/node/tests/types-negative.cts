@@ -4,6 +4,15 @@ import { ServerConnection } from "tmux-cxx";
 async function consumer(client: ServerConnection): Promise<void> {
   await client.renameSession(1, "bad-number-id");
   await client.selectLayout(1n, "even_horizontal");
+  await client.togglePaneZoom(1);
+  await client.windowZoom("bad-window");
+  await client.selectPane(1n, "preserve");
+  await client.selectPane(1n, null);
+  await client.splitPane(1n, "left_right", undefined, "zoom");
+  const wrongZoom: string = await client.togglePaneZoom(1n);
+  const zoom = await client.windowZoom(1n);
+  const wrongZoomPane: string = zoom.pane;
+  zoom.pane = 1n;
   await client.nextLayout(1);
   await client.previousLayout("bad-window");
   await client.resizePaneTo(1, 30, 8);
@@ -27,5 +36,7 @@ async function consumer(client: ServerConnection): Promise<void> {
   console.log(wrongCopy);
   console.log(wrongLayout);
   console.log(wrongSize);
+  console.log(wrongZoom);
+  console.log(wrongZoomPane);
 }
 void consumer;

@@ -1,10 +1,18 @@
-from tmux_cxx import ServerConnection
+from tmux_cxx import PaneSplitOrientation, ServerConnection
 
 
 def consumer(client: ServerConnection) -> None:
     """Require argument, return-assignment, and missing-export diagnostics."""
     client.rename_session("not-an-id", "next")
     client.select_layout(1, "even-horizontal")
+    client.toggle_pane_zoom("not-a-pane")
+    client.window_zoom("not-a-window")
+    client.select_pane(1, "preserve")
+    client.split_pane(1, PaneSplitOrientation.LEFT_RIGHT, zoom_new_pane="zoom")
+    wrong_zoom: str = client.toggle_pane_zoom(1)
+    zoom = client.window_zoom(1)
+    wrong_zoom_pane: str = zoom.pane
+    zoom.pane = 1
     client.next_layout("not-a-window")
     client.previous_layout("not-a-window")
     client.resize_pane_to("not-a-pane", 30, 8)
@@ -26,3 +34,5 @@ def consumer(client: ServerConnection) -> None:
     print(wrong_copy)
     print(wrong_layout)
     print(wrong_size)
+    print(wrong_zoom)
+    print(wrong_zoom_pane)

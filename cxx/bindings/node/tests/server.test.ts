@@ -488,6 +488,116 @@ async function serverOperations(): Promise<void> {
     code: "not_found",
     operation: "pane.copy_mode",
   });
+  const zoomSingleton = await client.createSession("zoom-singleton", "/bin/cat");
+  const zoomSingleWindow = await client.window(zoomSingleton.window);
+  const zoomSingle = await client.togglePaneZoom(zoomSingleton.pane);
+  expect(zoomSingle).toMatchObject({
+    window: zoomSingleton.window,
+    pane: null,
+    revision: zoomSingleWindow.revision,
+  });
+  expect(zoomSingle.serverInstance).toMatch(/^[0-9a-f]{32}$/);
+  const zoomSplit = await client.splitPane(zoomSingleton.pane, "left_right", "/bin/cat", true);
+  expect((await client.windowZoom(zoomSingleton.window)).pane).toBe(zoomSplit.id);
+  expect([zoomSplit.rows, zoomSplit.columns]).toEqual([
+    zoomSingleWindow.rows,
+    zoomSingleWindow.columns,
+  ]);
+  const zoomSplitText = await client.readPaneText(zoomSplit.id);
+  expect([zoomSplitText.rows, zoomSplitText.columns]).toEqual([
+    zoomSingleWindow.rows,
+    zoomSingleWindow.columns,
+  ]);
+  await client.splitPane(zoomSplit.id, "top_bottom");
+  expect((await client.windowZoom(zoomSingleton.window)).pane).toBeNull();
+  expect((await client.panes(zoomSingleton.window)).length).toBe(3);
+  const zoomSession = await client.createSession("zoom-shared", "/bin/cat");
+  const zoomSecond = await client.splitPane(zoomSession.pane, "left_right", "/bin/cat");
+  const zoomThird = await client.splitPane(zoomSecond.id, "top_bottom", "/bin/cat");
+  const zoomLinked = await client.createSession("zoom-linked", "/bin/cat");
+  const zoomLink = await client.linkWindow(zoomSession.window, zoomLinked.id, 4);
+  await client.selectWindow(zoomLink.id);
+  const zoomSaved = await client.panes(zoomSession.window);
+  const zoomed = await client.togglePaneZoom(zoomSecond.id);
+  expect(zoomed).toMatchObject({ window: zoomSession.window, pane: zoomSecond.id });
+  expect(await client.windowZoom(zoomLink.window)).toEqual(zoomed);
+  expect(zoomed.serverInstance).toBe(zoomSingle.serverInstance);
+  const zoomPanes = await client.panes(zoomSession.window);
+  expect(
+    zoomPanes.map(
+      /** Retain every logical pane identity while one is projected fullscreen. */
+      (pane) => pane.id,
+    ),
+  ).toEqual([zoomSession.pane, zoomSecond.id, zoomThird.id]);
+  expect(zoomPanes[1]).toMatchObject({ top: 0, left: 0, rows: 24, columns: 80, active: true });
+  expect([zoomPanes[0].rows, zoomPanes[0].columns]).toEqual([
+    zoomSaved[0].rows,
+    zoomSaved[0].columns,
+  ]);
+  expect([zoomPanes[2].rows, zoomPanes[2].columns]).toEqual([
+    zoomSaved[2].rows,
+    zoomSaved[2].columns,
+  ]);
+  const zoomHiddenText = await client.readPaneText(zoomSession.pane);
+  expect([zoomHiddenText.rows, zoomHiddenText.columns]).toEqual([
+    zoomSaved[0].rows,
+    zoomSaved[0].columns,
+  ]);
+  await client.sendPaneInput(zoomSession.pane, Buffer.from("hidden-zoom-program\n"));
+  await client.waitPaneOutput(zoomSession.pane, Buffer.from("hidden-zoom-program"));
+  await client.selectPane(zoomSecond.id);
+  await client.selectPane(zoomSecond.id, true);
+  expect((await client.windowZoom(zoomSession.window)).revision).toBe(zoomed.revision);
+  expect((await client.selectPane(zoomThird.id, true)).active).toBe(true);
+  expect((await client.windowZoom(zoomSession.window)).pane).toBe(zoomThird.id);
+  await client.selectPane(zoomSession.pane, undefined);
+  expect((await client.windowZoom(zoomSession.window)).pane).toBeNull();
+  await client.selectPane(zoomSecond.id, true);
+  expect((await client.windowZoom(zoomSession.window)).pane).toBeNull();
+  await client.togglePaneZoom(zoomSecond.id);
+  expect((await client.togglePaneZoom(zoomSession.pane)).pane).toBeNull();
+  expect((await client.window(zoomSession.window)).pane).toBe(zoomSecond.id);
+  const zoomRestored = await client.panes(zoomSession.window);
+  expect(
+    zoomRestored.map(
+      /** Restore saved pane rectangles after the zoom projection ends. */
+      (pane) => [pane.top, pane.left, pane.rows, pane.columns],
+    ),
+  ).toEqual(
+    zoomSaved.map(
+      /** Compare retained rectangles independently of changed metadata revisions. */
+      (pane) => [pane.top, pane.left, pane.rows, pane.columns],
+    ),
+  );
+  expect(
+    /** Reject malformed preservation flags before queuing shared selection. */
+    () => {
+      Reflect.apply(client.selectPane.bind(client), undefined, [zoomSecond.id, "preserve"]);
+    },
+  ).toThrow(TypeError);
+  expect(
+    /** Reject malformed new-pane zoom flags before queuing program creation. */
+    () => {
+      Reflect.apply(client.splitPane.bind(client), undefined, [
+        zoomSecond.id,
+        "left_right",
+        "/bin/cat",
+        1,
+      ]);
+    },
+  ).toThrow(TypeError);
+  await client.killSession(zoomSession.id);
+  expect((await client.windowZoom(zoomLink.window)).pane).toBeNull();
+  await client.killSession(zoomLinked.id);
+  await expect(client.togglePaneZoom(zoomSecond.id)).rejects.toMatchObject({
+    code: "not_found",
+    operation: "pane.toggle_zoom",
+  });
+  await expect(client.windowZoom(zoomSession.window)).rejects.toMatchObject({
+    code: "not_found",
+    operation: "window.zoom",
+  });
+  await client.killSession(zoomSingleton.id);
   const resizeUntouched = await client.window(session.window);
   const resizeSession = await client.createSession("resize-absolute", "/bin/cat");
   const resizeTarget = await client.splitPane(resizeSession.pane, "left_right", "/bin/cat");
@@ -627,6 +737,14 @@ async function serverOperations(): Promise<void> {
     operation: "window.previous_layout",
   });
   client.close();
+  await expect(client.togglePaneZoom(session.pane)).rejects.toMatchObject({
+    code: "closed",
+    operation: "pane.toggle_zoom",
+  });
+  await expect(client.windowZoom(session.window)).rejects.toMatchObject({
+    code: "closed",
+    operation: "window.zoom",
+  });
   await expect(client.resizePaneTo(session.pane, 30)).rejects.toMatchObject({
     code: "closed",
     operation: "pane.resize_to",

@@ -283,6 +283,27 @@ class WindowOptionsSnapshot:
         Window metadata revision, or current server metadata revision for global defaults.
         """
 
+class WindowZoomSnapshot:
+    """Copy the server-owned zoom target of one shared window."""
+
+    @property
+    def server_instance(self) -> str:
+        """Server lifetime owning this window."""
+
+    @property
+    def window(self) -> int:
+        """Shared window whose visible partition was observed."""
+
+    @property
+    def pane(self) -> int | None:
+        """
+        Pane filling the visible window, absent when the full partition is visible.
+        """
+
+    @property
+    def revision(self) -> int:
+        """Shared-window metadata revision that produced this zoom state."""
+
 class WindowSnapshot:
     """
     Materialized window state shared by all sessions linked to that window.
@@ -787,10 +808,14 @@ class ServerConnection:
         """
 
     def split_pane(
-        self, pane: int, orientation: PaneSplitOrientation, command: str = "/bin/sh"
+        self,
+        pane: int,
+        orientation: PaneSplitOrientation,
+        command: str = "/bin/sh",
+        zoom_new_pane: bool = False,
     ) -> PaneSnapshot:
         """
-        Split one pane, start its command, and materialize the selected new pane.
+        Split one pane, start its command, and optionally zoom the selected new pane.
         """
 
     def resize_pane(
@@ -805,8 +830,20 @@ class ServerConnection:
         Request positive absolute columns then rows while preserving window size and selection.
         """
 
-    def select_pane(self, pane: int) -> PaneSnapshot:
-        """Select one live pane in its shared window and materialize the result."""
+    def select_pane(self, pane: int, preserve_zoom: bool = False) -> PaneSnapshot:
+        """
+        Select a live pane, optionally transferring existing zoom to a different pane.
+        """
+
+    def toggle_pane_zoom(self, pane: int) -> WindowZoomSnapshot:
+        """
+        Toggle shared-window zoom; singletons stay unzoomed and unzooming retains selection.
+        """
+
+    def window_zoom(self, window: int) -> WindowZoomSnapshot:
+        """
+        Copy a shared window's owner-qualified zoom target and metadata revision.
+        """
 
     def panes(self, window: int) -> list[PaneSnapshot]:
         """Materialize a shared window's panes in logical pane order."""

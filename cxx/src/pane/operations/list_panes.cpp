@@ -12,7 +12,7 @@ Result<std::vector<PaneSnapshot>> Server::panes(WindowId window_id) const {
         return std::unexpected(TmuxError{TmuxErrorCode::not_found, "window no longer exists"});
     }
     std::vector<PaneSnapshot> snapshots;
-    auto geometry = window->second.layout.panes();
+    auto geometry = window->second.pane_geometries();
     if (geometry.size() != window->second.pane_order.size()) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::protocol, "window pane order is incomplete"});

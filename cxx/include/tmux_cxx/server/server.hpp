@@ -20,6 +20,7 @@
 #include <tmux_cxx/window/operations/set_window_option.hpp>
 #include <tmux_cxx/window/window_options_snapshot.hpp>
 #include <tmux_cxx/window/window_snapshot.hpp>
+#include <tmux_cxx/window/window_zoom_snapshot.hpp>
 #include <tmux_cxx/window_link/window_link_snapshot.hpp>
 
 #include <chrono>
@@ -93,6 +94,8 @@ class Server {
     Result<std::vector<WindowLinkSnapshot>> window_links(SessionId session) const;
     /** @brief Materialize a shared window's name, selected pane, and mutation revision. */
     Result<WindowSnapshot> window(WindowId window) const;
+    /** @copybrief tmux_cxx::ServerConnection::window_zoom */
+    Result<WindowZoomSnapshot> window_zoom(WindowId window) const;
     /** @brief Assign a validated window option to global defaults or one shared window's local
      * overrides. */
     Result<void> set_window_option(WindowOptionTarget target, std::string_view name,
@@ -107,7 +110,7 @@ class Server {
     Result<WindowSnapshot> rename_window(WindowId window, std::string name);
     /** @copybrief tmux_cxx::ServerConnection::select_layout
      *
-     * An unchanged preset and partition tree preserve the revision. */
+     * An unzoomed window preserves its revision for an unchanged preset and partition. */
     Result<WindowSnapshot> select_layout(WindowId window, WindowLayoutPreset preset);
     /** @copybrief tmux_cxx::ServerConnection::next_layout */
     Result<WindowSnapshot> next_layout(WindowId window);
@@ -127,20 +130,24 @@ class Server {
     Result<SessionSnapshot> previous_window(SessionId session);
     /** @brief Split one pane, start its owned program, and select the materialized new pane. */
     Result<PaneSnapshot> split_pane(PaneId pane, PaneSplitOrientation orientation,
-                                    std::string command = "/bin/sh");
+                                    std::string command = "/bin/sh", bool zoom_new_pane = false);
     /** @copybrief tmux_cxx::ServerConnection::resize_pane
      *
-     * Zero movement and minimum-clamped borders preserve the window revision. */
+     * Zero movement preserves zoom and revision; clamped borders preserve revision when unzoomed.
+     */
     Result<PaneSnapshot> resize_pane(PaneId pane, PaneResizeDirection direction,
                                      std::uint32_t cells = 1);
     /** @copybrief tmux_cxx::ServerConnection::resize_pane_to
      *
-     * No-op preserves revisions and copy selection; terminal preparation precedes layout commit. */
+     * Unchanged geometry and zoom preserve revisions and copy selection; terminal preparation
+     * precedes layout commit. */
     Result<PaneSnapshot> resize_pane_to(PaneId pane,
                                         std::optional<std::uint32_t> columns = std::nullopt,
                                         std::optional<std::uint32_t> rows = std::nullopt);
-    /** @brief Select one live pane in its shared window without changing layout geometry. */
-    Result<PaneSnapshot> select_pane(PaneId pane);
+    /** @copybrief tmux_cxx::ServerConnection::select_pane */
+    Result<PaneSnapshot> select_pane(PaneId pane, bool preserve_zoom = false);
+    /** @copybrief tmux_cxx::ServerConnection::toggle_pane_zoom */
+    Result<WindowZoomSnapshot> toggle_pane_zoom(PaneId pane);
     /** @brief Materialize one window's panes in logical pane order. */
     Result<std::vector<PaneSnapshot>> panes(WindowId window) const;
     /** @brief Store up to 256 KiB under an explicit server-global paste-buffer name.

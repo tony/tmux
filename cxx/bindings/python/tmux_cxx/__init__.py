@@ -31,6 +31,7 @@ from ._native import WindowLinkSnapshot as WindowLinkSnapshot
 from ._native import WindowModeKeys as WindowModeKeys
 from ._native import WindowOptionsSnapshot as WindowOptionsSnapshot
 from ._native import WindowSnapshot as WindowSnapshot
+from ._native import WindowZoomSnapshot as WindowZoomSnapshot
 from .server_connection import ServerConnection as ServerConnection
 from .session_event_stream import AsyncSessionEventStream as AsyncSessionEventStream
 from .session_event_stream import SessionEventStreamItem as SessionEventStreamItem
@@ -70,4 +71,5 @@ __all__ = [
     "WindowModeKeys",
     "WindowOptionsSnapshot",
     "WindowSnapshot",
+    "WindowZoomSnapshot",
 ]

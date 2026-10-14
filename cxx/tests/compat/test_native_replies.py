@@ -28,6 +28,19 @@ def window_options_metadata(
     return native_bytes(owner) + target + struct.pack("<IQ", mode_keys, revision)
 
 
+def window_zoom_metadata(
+    owner: bytes = b"2" * 32,
+    window: int = 1,
+    pane: int | None = None,
+    revision: int = 1,
+) -> bytes:
+    """Encode a zoom snapshot for controlled owner, target, and presence corruption."""
+    target = struct.pack("<QH", window, pane is not None)
+    if pane is not None:
+        target += struct.pack("<Q", pane)
+    return native_bytes(owner) + target + struct.pack("<Q", revision)
+
+
 def copy_mode_metadata(
     *,
     owner: bytes = b"2" * 32,
@@ -64,6 +77,53 @@ def read_native_frame(peer: socket.socket) -> tuple[int, bytes]:
             assert length <= 1048576
             total += length
     return operation, bytes(request[12:])
+
+
+@pytest.mark.parametrize(("operation", "identity"), [(20, "pane.select"), (18, "pane.split")])
+def test_optional_zoom_flags_reject_peers_without_capability(
+    tmp_path_factory: pytest.TempPathFactory, operation: int, identity: str
+) -> None:
+    """Optional zoom flags reject older native catalogs before any mutation frame is sent."""
+    endpoint = tmp_path_factory.mktemp("native_feature") / "sock"
+    owner = b"2" * 32
+    capability = 512
+    description = struct.pack("<H", operation) + native_bytes(identity.encode())
+    description += struct.pack("<HQ", 1, capability)
+    handshake = struct.pack("<HIQI", 1, 1048576, capability, 1) + description
+    envelope = native_bytes(owner) + struct.pack("<HI", 0, 0) + handshake
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        listener.settimeout(0.7)
+        listener.bind(str(endpoint) + ".native")
+        listener.listen(1)
+
+        def respond() -> None:
+            """Advertise baseline operation metadata through a real native socket."""
+            with listener.accept()[0] as peer:
+                peer.settimeout(0.7)
+                selected, request = read_native_frame(peer)
+                assert (selected, request) == (0, native_bytes(b"") + struct.pack("<H", 1))
+                peer.sendall(struct.pack("<4sHHI", b"TMXD", 1, 0, len(envelope)) + envelope)
+
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            response = worker.submit(respond)
+            with tmux_cxx.ServerConnection(str(endpoint)) as connection:
+                with pytest.raises(tmux_cxx.TmuxError) as rejected:
+                    if operation == 20:
+                        connection.select_pane(1, preserve_zoom=True)
+                    else:
+                        connection.split_pane(
+                            1,
+                            tmux_cxx.PaneSplitOrientation.LEFT_RIGHT,
+                            "/bin/cat",
+                            zoom_new_pane=True,
+                        )
+                assert rejected.value.code == "unsupported"
+                assert rejected.value.operation == identity
+                assert rejected.value.server_instance == owner.decode()
+            response.result(timeout=0.7)
+        listener.setblocking(False)
+        with pytest.raises(BlockingIOError):
+            listener.accept()
 
 
 def test_native_invalid_name_rejected_before_effects(server: str) -> None:
@@ -298,6 +358,16 @@ def test_native_reply_rejects_untrusted_envelope(
         ),
         (49, "pane.copy_mode", 0, 65536, copy_mode_metadata(line=b"\xff")),
         (49, "pane.copy_mode", 0, 65536, copy_mode_metadata() + b"extra"),
+        (53, "pane.toggle_zoom", 1, 131072, window_zoom_metadata(owner=b"3" * 32)),
+        (53, "pane.toggle_zoom", 1, 131072, window_zoom_metadata(pane=2)),
+        (54, "window.zoom", 0, 131072, native_bytes(b"2" * 32) + struct.pack("<QH", 1, 2)),
+        (54, "window.zoom", 0, 131072, window_zoom_metadata(owner=b"3" * 32)),
+        (54, "window.zoom", 0, 131072, window_zoom_metadata(window=0)),
+        (54, "window.zoom", 0, 131072, window_zoom_metadata(window=2)),
+        (54, "window.zoom", 0, 131072, window_zoom_metadata(pane=0)),
+        (54, "window.zoom", 0, 131072, window_zoom_metadata(revision=0)),
+        (54, "window.zoom", 0, 131072, window_zoom_metadata()[:-1]),
+        (54, "window.zoom", 0, 131072, window_zoom_metadata() + b"extra"),
     ],
     ids=[
         "create-invalid-utf8",
@@ -356,6 +426,16 @@ def test_native_reply_rejects_untrusted_envelope(
         "copy-mode-selection-end-not-cursor",
         "copy-mode-invalid-utf8",
         "copy-mode-excess",
+        "zoom-toggle-wrong-owner",
+        "zoom-toggle-wrong-pane",
+        "zoom-invalid-presence",
+        "zoom-wrong-owner",
+        "zoom-zero-window",
+        "zoom-wrong-window",
+        "zoom-zero-pane",
+        "zoom-zero-revision",
+        "zoom-truncated",
+        "zoom-excess",
     ],
 )
 def test_native_success_payload_rejection_retains_context(
@@ -457,6 +537,10 @@ def test_native_success_payload_rejection_retains_context(
                             connection.cancel_copy_mode(1)
                         case "pane.copy_mode":
                             connection.copy_mode(1)
+                        case "pane.toggle_zoom":
+                            connection.toggle_pane_zoom(1)
+                        case "window.zoom":
+                            connection.window_zoom(1)
                         case _:
                             raise AssertionError("unknown controlled operation fixture")
                 assert failure.value.code == "protocol"

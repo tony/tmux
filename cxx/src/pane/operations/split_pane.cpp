@@ -10,7 +10,7 @@
 
 namespace tmux_cxx {
 Result<PaneSnapshot> Server::split_pane(PaneId target, PaneSplitOrientation orientation,
-                                        std::string command) {
+                                        std::string command, bool zoom_new_pane) {
     const auto target_pane = state_->panes.find(target);
     if (target_pane == state_->panes.end()) {
         return std::unexpected(TmuxError{TmuxErrorCode::not_found, "pane no longer exists"});
@@ -27,7 +27,7 @@ Result<PaneSnapshot> Server::split_pane(PaneId target, PaneSplitOrientation orie
             TmuxError{TmuxErrorCode::invalid_argument, "invalid pane split or command"});
     }
     auto &window = window_entry->second;
-    auto candidate_layout = window.layout;
+    auto candidate_layout = window.unzoomed_layout();
     const PaneId new_pane{state_->next_pane_identity++};
     auto candidate_order = window.pane_order;
     const auto target_position = std::ranges::find(candidate_order, target);
@@ -39,13 +39,18 @@ Result<PaneSnapshot> Server::split_pane(PaneId target, PaneSplitOrientation orie
     if (auto split = candidate_layout.split(target, new_pane, orientation); !split) {
         return std::unexpected(split.error());
     }
-    const auto previous_geometry = window.layout.panes();
+    const auto previous_geometry = window.pane_geometries();
+    std::optional<WindowZoom> candidate_zoom;
+    if (zoom_new_pane) {
+        candidate_zoom.emplace(WindowZoom{new_pane, std::move(candidate_layout)});
+        candidate_layout = WindowLayout{new_pane, window.size};
+    }
     const auto new_geometry = candidate_layout.pane(new_pane);
     if (!new_geometry) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::protocol, "split layout omitted the allocated pane"});
     }
-    auto existing_geometry = candidate_layout.panes();
+    auto existing_geometry = window_pane_geometries(candidate_layout, candidate_zoom);
     std::erase_if(
         existing_geometry, /** @brief Exclude the new leaf until its program has started. */
         [new_pane](const PaneGeometry &geometry) { return geometry.pane == new_pane; });
@@ -71,6 +76,7 @@ Result<PaneSnapshot> Server::split_pane(PaneId target, PaneSplitOrientation orie
         return std::unexpected(spawned.error());
     }
     window.layout = std::move(candidate_layout);
+    window.zoom = std::move(candidate_zoom);
     window.pane_order = std::move(candidate_order);
     window.active = new_pane;
     window.revision = ++state_->revision;
@@ -84,11 +90,17 @@ SplitPane::Request SplitPane::read(protocol::native::NativePayloadReader &reader
     if (orientation > std::to_underlying(PaneSplitOrientation::top_bottom)) {
         throw std::invalid_argument("invalid pane split orientation");
     }
-    return {pane, static_cast<PaneSplitOrientation>(orientation), reader.string()};
+    auto command = reader.string();
+    const auto zoom = reader.finished() ? 0 : reader.u16();
+    if (zoom > 1) {
+        throw std::invalid_argument("invalid split-pane zoom flag");
+    }
+    return {pane, static_cast<PaneSplitOrientation>(orientation), std::move(command), zoom != 0};
 }
 
 Result<SplitPane::Response> SplitPane::execute(Server &server, Request request) {
-    return server.split_pane(request.pane, request.orientation, std::move(request.command));
+    return server.split_pane(request.pane, request.orientation, std::move(request.command),
+                             request.zoom_new_pane);
 }
 
 protocol::native::OperationReply SplitPane::write(Response response) {

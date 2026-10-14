@@ -408,6 +408,102 @@ def test_select_layout_preserves_panes_and_resets_manual_geometry(server: str) -
     assert closed.value.code == "closed"
 
 
+def test_pane_zoom_preserves_linked_panes_and_selection_rules(server: str) -> None:
+    """Zoom retains hidden programs and shared-window ownership while projecting one pane."""
+    with tmux_cxx.ServerConnection(server) as connection:
+        singleton = connection.create_session("zoom-singleton", "/bin/cat")
+        original_singleton = connection.window(singleton.window)
+        single = connection.toggle_pane_zoom(singleton.pane)
+        assert single.window == singleton.window and single.pane is None
+        assert single.revision == original_singleton.revision
+        assert re.fullmatch(r"[0-9a-f]{32}", single.server_instance)
+        with pytest.raises(AttributeError):
+            single.pane = singleton.pane  # ty: ignore[invalid-assignment]
+        zoomed_split = connection.split_pane(
+            singleton.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT, "/bin/cat", True
+        )
+        assert connection.window_zoom(singleton.window).pane == zoomed_split.id
+        assert (zoomed_split.rows, zoomed_split.columns) == (
+            original_singleton.rows,
+            original_singleton.columns,
+        )
+        split_text = connection.read_pane_text(zoomed_split.id)
+        assert (split_text.rows, split_text.columns) == (
+            original_singleton.rows,
+            original_singleton.columns,
+        )
+        connection.split_pane(zoomed_split.id, tmux_cxx.PaneSplitOrientation.TOP_BOTTOM)
+        assert connection.window_zoom(singleton.window).pane is None
+        assert len(connection.panes(singleton.window)) == 3
+        session = connection.create_session("zoom-shared", "/bin/cat")
+        second = connection.split_pane(session.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT)
+        third = connection.split_pane(second.id, tmux_cxx.PaneSplitOrientation.TOP_BOTTOM)
+        linked = connection.create_session("zoom-linked", "/bin/cat")
+        membership = connection.link_window(session.window, linked.id, 4)
+        connection.select_window(membership.id)
+        saved = connection.panes(session.window)
+        zoomed = connection.toggle_pane_zoom(second.id)
+        assert zoomed.window == session.window and zoomed.pane == second.id
+        observed = connection.window_zoom(membership.window)
+        assert observed.server_instance == zoomed.server_instance == single.server_instance
+        assert observed.pane == second.id and observed.revision == zoomed.revision
+        panes = connection.panes(session.window)
+        assert [pane.id for pane in panes] == [pane.id for pane in saved]
+        assert len(panes) == 3 and panes[1].active
+        window = connection.window(session.window)
+        assert (panes[1].top, panes[1].left, panes[1].rows, panes[1].columns) == (
+            0,
+            0,
+            window.rows,
+            window.columns,
+        )
+        assert [(panes[index].rows, panes[index].columns) for index in (0, 2)] == [
+            (saved[index].rows, saved[index].columns) for index in (0, 2)
+        ]
+        hidden = connection.read_pane_text(session.pane)
+        assert (hidden.rows, hidden.columns) == (saved[0].rows, saved[0].columns)
+        connection.send_pane_input(session.pane, b"hidden-zoom-program\n")
+        connection.wait_pane_output(session.pane, b"hidden-zoom-program", 500)
+        connection.select_pane(second.id)
+        connection.select_pane(second.id, True)
+        assert connection.window_zoom(session.window).revision == zoomed.revision
+        transferred = connection.select_pane(third.id, preserve_zoom=True)
+        assert transferred.active and connection.window_zoom(session.window).pane == third.id
+        connection.select_pane(session.pane)
+        assert connection.window_zoom(session.window).pane is None
+        connection.select_pane(second.id, True)
+        assert connection.window_zoom(session.window).pane is None
+        connection.toggle_pane_zoom(second.id)
+        unzoomed = connection.toggle_pane_zoom(session.pane)
+        assert unzoomed.pane is None and connection.window(session.window).pane == second.id
+        restored = connection.panes(session.window)
+        assert [(pane.top, pane.left, pane.rows, pane.columns) for pane in restored] == [
+            (pane.top, pane.left, pane.rows, pane.columns) for pane in saved
+        ]
+        with pytest.raises(TypeError):
+            connection.toggle_pane_zoom(-1)
+        with pytest.raises(TypeError):
+            connection.select_pane(second.id, "preserve")  # ty: ignore[invalid-argument-type]
+        with pytest.raises(TypeError):
+            connection.split_pane(
+                second.id,
+                tmux_cxx.PaneSplitOrientation.LEFT_RIGHT,
+                zoom_new_pane="zoom",  # ty: ignore[invalid-argument-type]
+            )
+        connection.kill_session(session.id)
+        assert connection.window_zoom(membership.window).pane is None
+        connection.kill_session(linked.id)
+        with pytest.raises(tmux_cxx.TmuxError) as stale:
+            connection.toggle_pane_zoom(second.id)
+        assert stale.value.code == "not_found" and stale.value.operation == "pane.toggle_zoom"
+        with pytest.raises(tmux_cxx.TmuxError) as missing:
+            connection.window_zoom(session.window)
+        assert missing.value.code == "not_found" and missing.value.operation == "window.zoom"
+    with pytest.raises(tmux_cxx.TmuxError) as closed:
+        connection.toggle_pane_zoom(singleton.pane)
+    assert closed.value.code == "closed" and closed.value.operation == "pane.toggle_zoom"
+
+
 def test_absolute_pane_size_preserves_window_and_layout_intent(server: str) -> None:
     """Resize an inactive pane while preserving other windows and the last named layout."""
     with tmux_cxx.ServerConnection(server) as connection:

@@ -10,6 +10,7 @@ from tmux_cxx import (
     CopySelectionSnapshot,
     PaneResizeDirection,
     PaneSnapshot,
+    PaneSplitOrientation,
     PasteBufferSnapshot,
     ServerConnection,
     SessionEventGap,
@@ -23,6 +24,7 @@ from tmux_cxx import (
     WindowModeKeys,
     WindowOptionsSnapshot,
     WindowSnapshot,
+    WindowZoomSnapshot,
 )
 
 
@@ -55,6 +57,17 @@ def consumer(client: ServerConnection) -> SessionSnapshot:
     assert renamed_window.name
     arranged: WindowSnapshot = client.select_layout(created.window, WindowLayoutPreset.TILED)
     assert arranged.pane == pane
+    zoom: WindowZoomSnapshot = client.toggle_pane_zoom(pane)
+    observed_zoom: WindowZoomSnapshot = client.window_zoom(created.window)
+    zoom_owner: str = observed_zoom.server_instance
+    zoom_window: int = observed_zoom.window
+    zoom_pane: int | None = observed_zoom.pane
+    zoom_revision: int = observed_zoom.revision
+    client.select_pane(pane, preserve_zoom=True)
+    client.select_pane(pane, False)
+    client.split_pane(pane, PaneSplitOrientation.LEFT_RIGHT, zoom_new_pane=True)
+    assert zoom.window == zoom_window and zoom_owner and zoom_revision > 0
+    assert zoom_pane is None or zoom_pane > 0
     next_layout: WindowSnapshot = client.next_layout(created.window)
     previous_layout: WindowSnapshot = client.previous_layout(created.window)
     assert next_layout.id == previous_layout.id == created.window
