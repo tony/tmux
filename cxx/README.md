@@ -2,9 +2,9 @@
 
 A C++23 tmux implementation in development. One C++ daemon owns persistent sessions, shared windows, window memberships, panes, and PTY programs. The Python and Node extensions use the same native `ServerConnection`.
 
-The current implementation supports creating, listing, renaming, and deleting sessions; creating and renaming windows, selecting session-owned window memberships, and linking and unlinking windows; splitting, resizing, selecting, and listing panes; sending or observing pane bytes and interpreted text; frozen copy-mode navigation and character selection; and creating, listing, reading, deleting, and pasting named or automatic buffers. Each window owns its pane layout, each pane retains its PTY, terminal parser, screen, and bounded history, and the server owns paste buffers independently of panes and clients. Session deletion preserves windows linked into other sessions. Connection disposal preserves sessions. Pane deletion schedules child termination and reaping without blocking other requests.
+The current implementation supports creating, listing, renaming, and deleting sessions; creating and renaming windows, selecting session-owned window memberships, and linking and unlinking windows; splitting, resizing, selecting, listing, and zooming panes; sending or observing pane bytes and interpreted text; frozen copy-mode navigation and character selection; and creating, listing, reading, deleting, and pasting named or automatic buffers. Each window owns its pane layout, each pane retains its PTY, terminal parser, screen, and bounded history, and the server owns paste buffers independently of panes and clients. Session deletion preserves windows linked into other sessions. Connection disposal preserves sessions. Pane deletion schedules child termination and reaping without blocking other requests.
 
-Stock tmux 3.4 and 3.7 clients can use the declared command subset, including `has-session`, `kill-session`, `new-window`, `rename-window`, `select-window`, `next-window`, `previous-window`, `split-window`, `resize-pane`, `select-pane`, `copy-mode`, `send-keys -X`, `set-buffer`, `paste-buffer`, and `delete-buffer`, plus attach, detach, resize, and input. `set-buffer data` creates an automatic buffer; default paste skips named buffers and requires an exact pane target. Stock `list-buffers`, delete-after, custom separators, raw paste, bracketed paste, and richer copy modes remain open. Ordinary-client redraw composes every pane, basic ASCII borders, and the active-pane cursor from copied state. Capability-sensitive border glyphs and styles, configurable mode styling, control-mode format subscriptions, and broader command compatibility remain unfinished. A profile-selected C++ adapter can query session names from owned tmux 3.4 and 3.7 servers. The retained terminal component establishes tested parser behavior, not complete terminal fidelity. [GOAL.md](GOAL.md) retains the complete objective; [the implementation plan](docs/implementation.md) tracks its milestones.
+Stock tmux 3.4 and 3.7 clients can use the declared command subset, including `has-session`, `kill-session`, `new-window`, `rename-window`, `select-window`, `next-window`, `previous-window`, `split-window`, `resize-pane`, `select-pane`, `copy-mode`, `send-keys -X`, `set-buffer`, `paste-buffer`, and `delete-buffer`, plus attach, detach, resize, and input. `set-buffer data` creates an automatic buffer; default paste skips named buffers and requires an exact pane target. Stock `list-buffers`, delete-after, custom separators, raw paste, bracketed paste, and richer copy modes remain open. Ordinary-client redraw composes the visible panes, basic ASCII borders, and the active-pane cursor from copied state. A zoomed window displays one fullscreen pane while retaining every hidden pane and program. Capability-sensitive border glyphs and styles, configurable mode styling, control-mode format subscriptions, and broader command compatibility remain unfinished. A profile-selected C++ adapter can query session names from owned tmux 3.4 and 3.7 servers. The retained terminal component establishes tested parser behavior, not complete terminal fidelity. [GOAL.md](GOAL.md) retains the complete objective; [the implementation plan](docs/implementation.md) tracks its milestones.
 
 Single `-C` clients from tmux 3.4 and 3.7 can run an initial registered command and later newline-delimited registered commands with matching `%begin`, `%end`, and `%error` guards. Attached control clients can switch sessions, receive selection changes, observe new raw bytes from linked panes, and receive committed session catalog and rename notifications. Attachment and switching establish fresh per-pane output baselines, so earlier raw bytes are not replayed. The adapter bounds command lines, argument count, commands per readiness turn, queued output, pane output, and a 4096-record metadata journal. Echo-disabled `-CC`, `no-output`, `pause-after`, and `wait-exit` are rejected during identification before command effects. Command groups, configuration grammar, asynchronous commands, other notifications, pause/continue, control-mode format subscriptions, and control-client gap resynchronization remain unsupported. The named `unattached_control_channel_stays_open` quirk exposes the deliberate user-facing difference from stock tmux: an unattached limited client stays open after its initial command.
 
@@ -142,16 +142,16 @@ Alert filters and implicit command targets remain unsupported.
 `resizePane(pane, "right", cells?)` in Node move a pane border and return its
 copied geometry. Directions are left, right, up, and down. The final pane
 uses its preceding border; movement clamps at recursive pane minima and
-preserves the window size and active pane. A zero cell count preserves
-the revision.
+preserves the window size and active pane. A successful nonzero request
+clears zoom; a zero cell count preserves zoom and the revision.
 
 Stock `resize-pane`/`resizep` accepts one of `-L`, `-R`, `-U`, or `-D`, an
 exact `-t %pane` target, and an optional count in `1..2147483647`. The count
 defaults to one. `-x columns` and `-y rows` request absolute sizes, separately
 or together, within `1..2147483647`. Zero, percentages, mixed directional
 and absolute forms, and duplicate flags are rejected before effects.
-Zoom, mouse resizing, implicit targets,
-resize keys, and layout notifications remain unfinished.
+Mouse resizing, implicit targets, resize keys, and layout notifications
+remain unfinished. The separate zoom form is described below.
 
 `resize_pane_to(pane, columns=30, rows=12)` in Python and
 `resizePaneTo(pane, 30, 12)` in Node request pane dimensions in cells and
@@ -159,7 +159,8 @@ return accepted geometry. Either dimension may be omitted; at least one
 is required. The nearest matching ancestor and recursive minima constrain
 each axis, so the accepted dimensions may differ from the request. Width
 then height commit together after PTY preparation. Window size, active pane,
-linked memberships, and named layout intent survive. Unchanged geometry
+linked memberships, and named layout intent survive. Accepted absolute
+sizing unzooms the window. An unzoomed request with unchanged geometry
 preserves revisions and copy selection.
 
 `select_layout(window, WindowLayoutPreset.TILED)` in Python and
@@ -167,8 +168,9 @@ preserves revisions and copy selection.
 its copied state. Presets are `even-horizontal`, `even-vertical`,
 `main-horizontal`, `main-horizontal-mirrored`, `main-vertical`,
 `main-vertical-mirrored`, and `tiled`. Logical pane order, program identities,
-active selection, and window links survive rearrangement. Reapplying the
-same preset and partition preserves the revision. A different preset advances
+active selection, and window links survive rearrangement; preset selection
+unzooms the window. Reapplying the same preset and partition to an unzoomed
+window preserves the revision. A different preset advances
 the window revision even when a singleton's geometry stays unchanged;
 its terminal and frozen copy state remain intact.
 
@@ -190,6 +192,56 @@ Tmux 3.4 puts residual space in the last pane of even layouts and secondary
 main-layout strips. That older allocation is documented and tested, and is
 not reproduced by the C++ window. Its five-preset cycle also omits mirrored
 layouts; both client releases use the modern seven-preset cycle here.
+
+## Pane zoom
+
+`toggle_pane_zoom(pane)` in Python and `togglePaneZoom(pane)` in Node
+select and expand a pane to the shared window's full size. A second toggle
+restores the saved partition and retains the active pane, even when its
+request names another valid pane. Singleton windows remain unzoomed.
+`window_zoom(window)` and `windowZoom(window)` observe the same window-owned
+state through any linked session.
+
+Both operations return `WindowZoomSnapshot`: `server_instance`
+(`serverInstance` in Node), `window`, optional `pane`, and `revision`.
+An unzoomed window has `None` or `null` for `pane`. Python identities and
+revisions are exact integers; Node uses bigints. Native operations 53
+(`pane.toggle_zoom`) and 54 (`window.zoom`) require `pane_zoom`; existing
+snapshot payloads remain unchanged.
+
+Logical pane order, membership, and program identities survive zoom.
+`panes(window)` still returns every pane. The zoomed pane's snapshot and
+interpreted screen have full window dimensions; hidden panes retain their
+saved rectangles and terminal sizes. Hidden programs continue parsing
+output, answering terminal queries, and accepting native input. Window
+resizing refits the complete saved partition and fullscreen pane together.
+
+`select_pane(pane, preserve_zoom=True)` and `selectPane(pane, true)` transfer
+existing zoom when selecting another pane. The default clears zoom when
+selection changes. Selecting the current pane preserves zoom, and the flag
+never creates zoom in an unzoomed window. Python
+`split_pane(pane, PaneSplitOrientation.LEFT_RIGHT, zoom_new_pane=True)` and
+Node `splitPane(pane, "left_right", undefined, true)` create
+and select a fullscreen pane even when the source window was unzoomed.
+The default split restores the complete partition. These optional flags
+require negotiated `pane_zoom` only when true; default requests retain their
+existing native payloads. Named layout intent survives these changes.
+
+Prefix-`z` toggles the attached pane through the same operation. Stock forms
+are `resize-pane -Z -t %pane`, `select-pane -Z -t %pane`, and
+`split-window [-h|-v] -Z -t %pane [command]`. Zoom cannot be combined with
+relative or absolute `resize-pane` sizing. Implicit targets, floating panes,
+layout notifications, and other stock flags remain outside this subset.
+
+The declared `layout_requests_validate_before_effects` adaptation preserves
+zoom, geometry, and selection when arguments are invalid or unsupported;
+stock tmux may unzoom before reporting the error. The separate
+`zoom_resize_commits_final_geometry` adaptation prepares terminal and copy
+state for committed pane sizes. It omits upstream's temporary
+unzoom/resize/rezoom sequence, so matching final geometry does not imply
+matching terminal reflow, retained history, copy selection, or SIGWINCH
+sequences. Recovery can restore sizes after a later failure but cannot
+retract signals already delivered to programs.
 
 Large key batches yield between daemon turns. Retained keys resume without
 another keystroke; program backpressure waits for queue capacity to return.
@@ -308,7 +360,7 @@ try {
 
 ## Architecture
 
-`src/server/`, `src/session/`, `src/window/`, `src/window_link/`, `src/pane/`, and `src/client/` follow tmux ownership. `WindowLink` owns a session's window index; the shared `Window` owns its layout and panes. Public snapshots contain copied values and expose no entity pointers.
+`src/server/`, `src/session/`, `src/window/`, `src/window_link/`, `src/pane/`, and `src/client/` follow tmux ownership. `WindowLink` owns a session's window index; the shared `Window` owns its layout, complete pane order, and optional zoom target with its saved partition. Client composition uses visible geometry; pane queries retain hidden membership. Public snapshots contain copied values and expose no entity pointers.
 
 Each operation declares its request, result, native identity, effects, and required capabilities. Stock command descriptions declare every operation their execution may invoke. Startup checks entity registrations against the generated public operation catalog, then consumes the registry into immutable runtime lookup before opening sockets. Missing identities, changed descriptions, or undeclared capabilities/effects stop startup. Registered stock commands parse their own options and resolve targets at execution. Typed key bindings declare their table, normalized key, tmux command, and required operation; startup freezes them into an immutable `KeyTableCatalog`. Entity-local CLI adapters own their argument decoding, invocation, and usage synopsis; `main.cpp` selects the process role and invokes the immutable action catalog. The event loop handles readiness and operation-owned continuations.
 
@@ -320,7 +372,7 @@ Each operation declares its request, result, native identity, effects, and requi
 
 `AcceptedClientProtocol` retains tmux wire state for one accepted client; the server event loop owns its socket and the server model owns the corresponding `Client`. A closed variant gives identification, one-shot command admission/output, terminal attachment/detachment, control mode, control-output draining, and transport closing exclusive state and ownership. `protocol/tmux/control/` owns the bounded control channel, command-line subset, guarded result blocks, shared server command numbering, `SelectedSessionOutputFeed`, and `SessionNotificationFeed`. Raw pane offsets and committed metadata cursors remain separate observer-owned baselines. `StockCommandExchange` retains the shorter one-command reverse wire state used by `StockServerConnection`. Shared tmux codecs and profile declarations contain no role lifecycle. Reverse operations remain entity-local and typed; raw stock argv exchange is private to their adapters.
 
-`terminal/` owns retained libvterm state independently of PTYs and client rendering. `ClientViewRefresh` selects and queues current-state window redraws; `ClientTerminalRouting` applies descriptor readiness; `ClientKeyInput` retains each client's active key table and bounded undecided input; `ClientTerminal` owns delivery and restoration. Input reaches the selected pane only after key-table lookup. `set-option -g prefix|prefix2 value` changes inherited defaults; `set-option -t target prefix|prefix2 value` changes one resolved session through the same typed operation. Supported values are `None`, one ASCII byte, and `C-a` through `C-z`. The prefix table binds `C-b` to send the configured primary prefix, `"`/`%` to split, `d` to detach, and `o` to select the next pane. It consumes unmatched prefix-table input as tmux does and retries a binding that reports effect-free backpressure. `read_pane_text`/`readPaneText` returns copied UTF-8 rows, server/pane ownership, parser freshness, and input status. `send_pane_input`/`sendPaneInput` admits at most 64 KiB per request into a bounded ordered queue; completion can precede delivery. Terminal replies retain stream order through partial PTY writes. See [ownership and observation limits](docs/design.md).
+`terminal/` owns retained libvterm state independently of PTYs and client rendering. `ClientViewRefresh` selects and queues current-state window redraws; `ClientTerminalRouting` applies descriptor readiness; `ClientKeyInput` retains each client's active key table and bounded undecided input; `ClientTerminal` owns delivery and restoration. Input reaches the selected pane only after key-table lookup. `set-option -g prefix|prefix2 value` changes inherited defaults; `set-option -t target prefix|prefix2 value` changes one resolved session through the same typed operation. Supported values are `None`, one ASCII byte, and `C-a` through `C-z`. The prefix table binds `C-b` to send the configured primary prefix, `"`/`%` to split, `z` to toggle zoom, `d` to detach, and `o` to select the next pane. It consumes unmatched prefix-table input as tmux does and retries a binding that reports effect-free backpressure. `read_pane_text`/`readPaneText` returns copied UTF-8 rows, server/pane ownership, parser freshness, and input status. `send_pane_input`/`sendPaneInput` admits at most 64 KiB per request into a bounded ordered queue; completion can precede delivery. Terminal replies retain stream order through partial PTY writes. See [ownership and observation limits](docs/design.md).
 
 `paste_buffer/` owns the server-global `PasteBufferStore` and one typed file per operation. Names require valid UTF-8 without control bytes and at most 128 bytes. Each buffer holds at most 256 KiB, with separate 50-entry limits for named and automatic buffers. Automatic creation evicts only the oldest automatic buffer; default paste skips named entries. Pasting maps line feed to carriage return and admits the complete request through the pane's existing program-input queue; it does not make the buffer pane-owned or consume it.
 

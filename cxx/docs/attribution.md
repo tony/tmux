@@ -80,6 +80,24 @@ spellings and prefix-Space follow `cmd-select-layout.c` and `key-bindings.c`.
 Owned stock clients exercise the modern cycle; a 3.4 reference test verifies
 the older five-preset ordering difference.
 
+Window zoom ownership in `src/pane/operations/toggle_pane_zoom.cpp`
+references `window_zoom`, `window_unzoom`, `window_push_zoom`, and
+`window_pop_zoom` in `window.c` at tmux 3.7 revision
+`81f88f8517c9fc5371b56cf117530c6b477c96ac`; its copyright and permission
+notice remain in the derived implementation. Stock `-Z` meanings and
+prefix-`z` reference `cmd-resize-pane.c`, `cmd-select-pane.c`,
+`cmd-split-window.c`, and `key-bindings.c` at that revision and the pinned
+3.4 revision. Independent C++ `WindowZoom` retains complete pane membership
+and the saved partition; neither source tree enters production builds.
+
+The implementation prepares committed pane geometry rather than reproducing
+upstream's temporary unzoom/resize/rezoom terminal transitions. Its named
+`zoom_resize_commits_final_geometry` adaptation therefore limits terminal
+reflow, history, copy-selection, and SIGWINCH equivalence. The separate
+`layout_requests_validate_before_effects` adaptation validates unsupported
+or invalid requests before changing zoom. See [pane zoom](../README.md#pane-zoom)
+for the exposed API and stock subset.
+
 `terminal/` adapts the external C99 [libvterm 0.3.3 library](https://www.leonerd.org.uk/code/libvterm/). Its canonical source archive has SHA-256 `09156f43dd2128bd347cbeebe50d9a571d32c64e0cf18d211197946aff7226e0`. The archive is retained under `third_party/libvterm/`; CMake verifies its digest, extracts it into the selected build tree, and compiles its named C sources with that build's compiler and sanitizer configuration. The C++ terminal component owns parser lifetimes, callback failure containment, retained history, and copied values. Installed native products include libvterm's original MIT license. libvterm does not introduce a dependency on upstream tmux.
 
 The build backports [Vim's UTF-8 continuation correction](https://github.com/vim/vim/commit/b24a1d9291b2d7fe202237a5d531076a095887d6) into a generated `state.c`. One decoder owns UTF-8 continuation, then designated GL character sets map decoded ASCII. This project extension prevents callback batching around malformed UTF-8 from changing character-set selection. The build also adapts [Neovim's right-edge combining predicate](https://github.com/neovim/neovim/commit/814f2629cbcf02b18ff08d394d15835419e563e4) to libvterm's combining loop: a combining mark updates the previous glyph without consuming pending wrap. [Vim's control-width correction](https://github.com/vim/vim/commit/54ffef7eb83f2592833f422b89bf5f30de6b4bb0) prevents encoded C1 controls from moving the cursor before the screen. [Vim's REP correction](https://github.com/vim/vim/commit/785bb3e9b271eb377dbd4157ce281eac7f16a021) ignores repetition before any graphic character exists. Native regressions and retained fuzz inputs reproduce the original failures.

@@ -1652,3 +1652,88 @@ Zoom, richer read commands and formats, command queues, configuration,
 hooks, complete asynchronous products, recovery, discovery, platform evidence,
 benchmarks, and the full architectural sweep remain required. The complete
 objective remains open. No changes were pushed.
+
+
+## 2026-10-14: Window-owned zoom and restored tooling
+
+Starting state: `cpp` at `bc59f8d26`; tracked and untracked source changes
+were empty. The user authorized continuation and prohibited pushing.
+After the local environment and build tree were removed, explicit locked
+bootstrap restored Python 3.15.0, the uv workspace, native tools, and stock
+fixtures. The unmodified 3.4 package was restored; the pinned 3.7 source
+fixture was rebuilt. The rebuilt host tmux reports 3.6.
+
+`Window` now retains a saved complete partition independently of its visible
+zoom projection. Logical pane order and linked memberships survive zoom;
+hidden programs remain serviceable and final-link removal retires them.
+`TogglePaneZoom` (53) and `ReadWindowZoom` (54) return the owner-qualified
+`WindowZoomSnapshot` with an optional pane. Singleton toggles preserve the
+revision. Leaving zoom retains selection even when another pane is named.
+
+Typed selection and split flags preserve existing zoom or zoom the new pane.
+True flags require negotiated `pane_zoom` before an operation connection is
+opened; default requests retain their prior payloads and exact operation
+metadata. This preserves request shapes, not a general compatibility promise
+for older native SDKs. Python and Node expose the same C++ operations,
+readonly declarations, exact identities, and strict positive/negative types.
+
+Stock adapters register `resize-pane -Z`, `select-pane -Z`, `split-window -Z`,
+and prefix-z through the same operations. Closed resize forms reject mixed
+flags before effects. `layout_requests_validate_before_effects` declares
+state preservation on rejected requests; `zoom_resize_commits_final_geometry`
+declares the omitted intermediate terminal reflows and resize signals.
+Matching final rectangles does not establish complete terminal fidelity.
+
+Review corrected exception classification in the new snapshot decoders and
+added scoped cleanup for partial pane/program registration. Split spawning
+attempts prior-size restoration before propagating an exception. Real
+forkpty failure and later successful admission are tested; allocation
+exceptions were source-reviewed without adding an intrusive fault hook.
+Size restoration cannot retract delivered signals or guarantee recovery if
+restoration itself fails. Native optional-capability, malformed-reply,
+linked-window, hidden-pane, copy-state, and key-backpressure cases passed.
+
+The documentation gate detected missing declarations, a multi-sentence
+brief, and a duplicated stock-command contract. Those were corrected;
+absolute-resize and zoom fixtures now share the bounded stock helper.
+Interactive zoom checks inspect the redraw containing post-zoom input,
+allowing an earlier queued redraw to precede it. An older rejection fixture
+now uses unsupported split printing rather than the newly supported -Z.
+
+Final verification uses the reviewed authored/generated source fingerprints
+in `_build/zoom-verified-source.json`. Every configured native/binding suite
+contains 199 nonempty CTest cases, including 176 native cases. All three
+presets and the instrumented suite passed.
+
+| Check | Result | Whole-command wall time | Evidence |
+|---|---|---:|---|
+| Mid: native, Python, Node, types, formatting, generation, integration | PASS | 8.68 s | `_build/zoom-mid.log` |
+| Clang C++23, GCC 15 C++23, optional Clang C++26 builds and full suites | PASS | 104.30 s | `_build/zoom-final-presets.log`, matching final build/test logs |
+| ASan, UBSan, leak probes and both bindings | PASS | 55.47 s | `_build/zoom-sanitizers.log`, `_build/reports/sanitizer-*` |
+| Three instrumented fuzz targets and retained seeds | PASS | 3.51 s | `_build/zoom-fuzzing.log`, `_build/reports/fuzz-*` |
+| Strict Doxygen, 1,464 C++ callables, language contracts, controlled probes | PASS | 9.85 s | `_build/zoom-documentation.log`, callable and compiler inventories |
+| Static analysis and fatal-diagnostic probe | PASS | 236.71 s | `_build/zoom-analysis.log`, analysis reports |
+| Installed wheel, sdist, npm and native consumers | PASS | 73.14 s | `_build/zoom-packages.log`, package reports |
+| Independent configure, build, install and consumers | PASS | 71.15 s | `_build/zoom-standalone.log`, standalone reports |
+| Rebuilt host tmux 3.6, two focused zoom cases | PASS | 0.40 s | `_build/zoom-host-tmux.log` |
+| Development no-op build | PASS | 0.12 s | `_build/zoom-noop.log` |
+
+The first combined fresh GCC/C++26 batch reached its 300-second limit during
+C++26 tests after both builds; that attempt is FAIL in
+`_build/zoom-alternate-presets.log`. GCC passed all 199 cases in that run;
+C++26 subsequently passed all 199 in its separate 10.83-second command.
+The final complete three-preset command passed within its existing budget.
+Earlier missing-API/feature RED observations preceded removal of their build
+logs; those files were not reconstructed or presented as retained evidence.
+
+Changes remain inside `cxx/`. The remote branch remained at `96b936d30`;
+no push, tag, or publication was performed. Atomic local commits separate
+shared fixtures, spawning cleanup, the native model/bindings, stock controls,
+and documentation. Source checks and owned-process cleanup precede handoff.
+
+The complete goal remains active. Full tmux parity, ordinary Python asyncio
+operations, richer command/configuration/format/hook behavior, additional
+terminal and copy fidelity, broader recovery/observation, platform evidence,
+MCP discovery and benchmarks remain open. The next binding task is the
+planned typed `AsyncServerConnection` and bounded native request scope;
+synchronous GIL release alone does not satisfy that contract.

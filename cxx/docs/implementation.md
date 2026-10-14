@@ -178,7 +178,8 @@ shared-window selection, real 3.4/3.7 commands, and generated interfaces.
 down by an unsigned cell count. It preserves the outer window size and
 active pane, clamps at recursive pane minima, and returns the target's
 copied geometry. A last child uses its preceding border, as tmux does.
-Zero movement and an absent matching border preserve the revision.
+Zero movement preserves zoom and the revision. Nonzero movement unzooms;
+an absent matching border preserves the revision only when already unzoomed.
 
 Keep tree geometry in `WindowLayout` and PTY/model resizing in the pane
 boundary. Reuse terminal-size validation and recovery across splitting,
@@ -190,8 +191,9 @@ other pane operations. Expose `resize_pane` and `resizePane` through the
 existing binding workers and generated contracts. Initially accept one
 direction, an exact pane target, and an optional positive signed-32-bit count.
 Absolute dimensions use the separate `ResizePaneTo` operation described
-below. Zoom, mouse resizing, implicit targets, percentage
-sizes, notifications, and resize key bindings remain subsequent work.
+below. Window-owned zoom is implemented in the slice below. Mouse resizing,
+implicit targets, percentage sizes, notifications, and resize key bindings
+remain subsequent work.
 
 Prove nested ancestor choice, edge-pane border movement, donor ordering,
 minimum clamping, shared-window ownership, preserved selection, and
@@ -408,7 +410,7 @@ remain command-capable through the declared
 `unattached_control_channel_stays_open` adaptation; verify guards,
 notifications, rejection, and explicit channel shutdown.
 
-## Remaining dependency-ready slices
+## Layout ownership and remaining dependency-ready slices
 
 Layout cycling uses optional `Window::last_layout_preset`, distinct from
 saved custom-layout state. `NextLayout` and `PreviousLayout` reuse named
@@ -430,31 +432,49 @@ and declares both operations. Pinned 3.4 and 3.7 use the same nonfloating
 algorithm. Verify clamping, absent axes, no-ops, invalid second dimensions,
 later PTY failure, linked ownership, and real program sizes.
 
-Zoom needs `TogglePaneZoom` and `ReadWindowZoom`, with a separate
-`WindowZoomSnapshot` containing server ownership, window identity, optional
-zoomed pane, and revision. Preserve existing snapshot wire shapes. Private
-`WindowZoom` owns its pane and saved partition together; the visible layout
-contains only the fullscreen target. Complete logical membership remains
-in `pane_order`. Resolve hidden pane geometry from the saved partition;
-retire that complete membership when the final link disappears.
+`TogglePaneZoom` (native 53, `pane.toggle_zoom`) and `ReadWindowZoom`
+(native 54, `window.zoom`) return the owner-qualified `WindowZoomSnapshot`:
+`server_instance`, `window`, optional `pane`, and shared-window `revision`.
+An absent pane means unzoomed. Both require `pane_zoom`; existing snapshot
+wire shapes remain unchanged. Private `WindowZoom` retains its target and
+complete saved partition together. The visible layout contains one
+fullscreen pane; `pane_order` retains every logical member. Pane queries
+combine fullscreen target geometry with saved hidden rectangles, while
+client views compose only the visible layout. Final-link removal retires
+all panes, including hidden programs.
 
-Client views consume visible geometry. Window sizing must refit the saved
-partition against hidden subtree minima before preparing the fullscreen
-leaf. Selection, splitting, pane resizing, preset selection, and removal
-must prepare the appropriate unzoomed candidate through existing PTY/copy
-admission; failed preparation preserves zoom, selection, and both trees.
-Retain named preset intent. Toggling an already zoomed window unzooms it
-without selecting a different supplied target; singleton toggles are no-ops.
-Selecting the current pane preserves zoom; selecting another clears it,
-unless the explicit stock form requests rezooming.
+Window sizing refits the saved partition against all subtree minima before
+preparing the fullscreen leaf. `select_pane(..., preserve_zoom=true)`
+transfers existing zoom to another pane; false unzooms when selection
+changes. Selecting the current pane preserves zoom. The flag never creates
+zoom. `split_pane(..., zoom_new_pane=true)` prepares the full partition and
+starts the selected new program at fullscreen size, even from an unzoomed
+window. A default split, nonzero border resize, accepted absolute sizing,
+and preset selection commit an unzoomed candidate. Named preset intent is
+retained. A toggle on a zoomed window restores its partition without
+selecting another supplied target; singleton toggles are no-ops.
 
-Verify hidden program output and final-link cleanup with owned 3.4/3.7
-references, including client sizing, layout changes, failed spawning, and
-later PTY failures. Upstream applies intermediate unzoomed sizes to grids
-and modes before rezooming; final dimensions alone cannot prove identical
-history or SIGWINCH effects. Declare any adaptation that preserves the
-project's invalid-before-effects contract where upstream unzooms before
-validating arguments. Keep floating panes outside the declared tiled baseline.
+Python and Node expose these operations, optional flags, and copied
+snapshots through the shared C++ connection. True flags add negotiated
+`pane_zoom` requirements; default requests preserve their earlier native
+payloads. Stock `resize-pane -Z -t %pane` invokes the toggle, `select-pane
+-Z -t %pane` preserves existing zoom, and `split-window [-h|-v] -Z -t %pane
+[command]` zooms the resulting pane. Prefix-`z` invokes the same toggle.
+Mixed zoom-resize forms, implicit targets, floating panes, and layout
+notifications remain unsupported.
+
+Resize admission prepares mode reflow before notifying live programs and
+commits terminal/copy geometry with the window candidate. Failed preparation
+preserves zoom, selection, and both trees. Later PTY or spawn failure may
+require size restoration; already delivered SIGWINCH effects cannot be
+rolled back. `layout_requests_validate_before_effects` declares that invalid
+or unsupported requests preserve state where stock may first unzoom.
+`zoom_resize_commits_final_geometry` declares the separate terminal fidelity
+limit: C++ prepares committed geometry without upstream's transient
+unzoom/resize/rezoom sequence. Equal final rectangles do not establish
+identical terminal reflows, retained history, copy selection, or signal
+sequences. See [pane zoom usage](../README.md#pane-zoom) and
+[source provenance](attribution.md).
 
 Ordinary asyncio operations need a separate typed `AsyncServerConnection`
 backed by one C++ `NativeRequestScope` per submission. The scope must own
