@@ -374,6 +374,56 @@ PTY or program. `close()` stops admission and signals owned work;
 `await aclose()` drains workers and delivery, including repeated caller
 cancellation. Async context exit drains automatically and preserves sessions.
 
+## Node promise operations
+
+`ServerConnection` exposes 53 typed operations and `subscribeSessions()`
+as promises. Set `TMUX_CXX_SOCKET` to a running C++ daemon on a socket you
+own. Save this example as an `.mjs` file and run it with Node.
+
+```javascript
+import tmux from "tmux-cxx";
+
+const socket = process.env.TMUX_CXX_SOCKET;
+if (!socket) throw new Error("TMUX_CXX_SOCKET is required");
+
+const connection = new tmux.ServerConnection(socket);
+const request = { signal: new AbortController().signal, timeoutMs: 900 };
+try {
+  const session = await connection.createSession("node-work", "/bin/cat", request);
+  await connection.sendPaneInput(session.pane, Buffer.from("ready\n"), request);
+  console.log(
+    await connection.waitPaneOutput(session.pane, Buffer.from("ready\r\n"), undefined, request),
+  );
+} finally {
+  await connection[Symbol.asyncDispose]();
+}
+```
+
+`RequestOptions` occupies the final argument after all existing operation
+parameters; use `undefined` for omitted positional defaults. `timeoutMs`
+accepts `1..900` and includes queue time, negotiation, and native traffic.
+JavaScript settlement still waits for the originating event loop.
+An already-aborted `signal` rejects before admission. Aborting an admitted
+request cancels only its C++ scope and rejects after native retirement.
+
+`ConnectionOptions` sets the default `timeoutMs` and positive unsigned
+32-bit integer `maxPending`, `requestWorkers`, and `waitWorkers`. Defaults
+are 900 milliseconds, 16 pending requests, and two workers per lane.
+Ordinary requests and observation waits use independent C++ worker pools.
+Capacity includes queued, active, and completed requests awaiting JavaScript
+delivery; excess work rejects with `TmuxError.code === "backpressure"`.
+
+`TmuxError.effects` reports `"none"` before a complete side-effecting frame,
+`"possible"` after that frame, and `"reported_success"` after an accepted
+successful peer reply. Queries remain `"none"`. Cancellation never rolls
+back completed effects or retries an uncertain mutation. Program-input
+success proves admission, not delivery to the PTY or program.
+
+`close()` stops admission and signals owned requests and observers.
+`await closeAsync()` and asynchronous disposal drain native workers and
+JavaScript delivery. Both preserve persistent sessions. Promise settlement
+returns to the originating Node environment and captured async context.
+
 ## Session event streams
 
 Set `TMUX_CXX_SOCKET` to a running C++ server. Python offers the same synchronous stream as C++ plus an asyncio adapter whose cancellation closes only that observer.
@@ -397,7 +447,9 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-Node exposes promise-backed reads and pull-driven async iteration. An `AbortSignal` closes the stream and rejects with its reason.
+Node exposes promise-backed reads and pull-driven async iteration. An
+`AbortSignal` closes the stream and rejects with its `Error` reason, or
+`AbortError` for other reasons.
 
 ```javascript
 import tmux from "tmux-cxx";
@@ -411,10 +463,15 @@ try {
   console.log(stream.initial.sessions);
   console.log(await stream.next({ timeoutMs: 500 }));
 } finally {
-  stream.close();
-  connection.close();
+  await stream[Symbol.asyncDispose]();
+  await connection.closeAsync();
 }
 ```
+
+Each Node stream read starts a fresh C++ request scope and consumes the
+connection's bounded observation lane. Subscription creation does not
+limit stream lifetime. Disposal cancels an admitted read and waits for
+its delivery before releasing the observer; sibling observers survive.
 
 ## Architecture
 

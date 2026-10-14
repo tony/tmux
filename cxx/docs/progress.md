@@ -1821,3 +1821,85 @@ full tmux parity, richer commands/configuration/formats/hooks, observation
 and recovery, terminal fidelity, platform evidence, MCP, benchmarks, and
 the complete architectural sweep. Changes remain inside `cxx/`; nothing
 was pushed, tagged, or published.
+
+## 2026-10-14: Bounded Node requests and environment cleanup
+
+The checkpoint started at clean `63bba9555`. Local commit `273e70103`
+adds bounded Node request ownership; `d653b85de` verifies its installed
+consumers. The complete twenty-part objective remains active.
+
+All 53 typed operations and session subscription creation accept final
+request options. Generated operation contracts compile-check positional
+arity, result types, and waiting classification. Separate C++ ordinary and
+observation lanes retain admission through JavaScript delivery. Each
+request owns its native cancellation and admission-time deadline;
+transport code contains no operation-specific dispatch branches.
+
+Main-thread delivery owns receiver references, async context, and promise
+resolvers. Native workers retain only C++ state. `closeAsync()` and
+asynchronous disposal cancel owned work and drain workers and delivery
+through a precreated Node-API control work item. Each stream read owns a
+fresh scope. Closing a connection preserves persistent server entities.
+Cancellation exposes conservative effects without rollback or retry.
+
+Review and failing cases exposed queued cancellation waiting behind an
+active predecessor, queued stream disposal retaining that wait, and
+temporary connection wrappers being collected before delivery. Queue
+removal, stream-owned scopes, and receiver retention address these cases.
+The twelve focused cases also exercise saturation, async context,
+complete-frame cancellation, deadlines before transmission, and a real
+committed mutation whose reply is withheld.
+
+Sanitizers exposed leaked cached promise references and an opaque
+Node-API deferred during forced worker termination. `NodePromise` now
+retains `Promise.withResolvers()` values through explicitly released
+references; teardown needs no JavaScript settlement. Listener disposal
+cannot skip native cleanup, and every resolver status is checked.
+Independent no-addon probes found a separate Node LTS eval leak; running
+owned script files passes without adding a suppression.
+
+Retained negative evidence includes `_build/node-requests-red.log`,
+`_build/node-queued-cancel-red.log`,
+`_build/node-queued-stream-red.log`, and
+`_build/node-temporary-gc-red.log`. A deliberate omission of native
+cleanup cancellation fails the worker-termination witness in
+`_build/node-cleanup-negative.log`; restored source passes in
+`_build/node-cleanup-restored-green.log`. The witness requires socket
+retirement before its child host may exit, with one libuv worker.
+`_build/node-reference-sanitize-focused.log` records the deferred leak;
+`_build/node-promise-sanitize-focused.log` records the corrected result.
+
+The configured suites retain 207 CTest entries, including 182 native
+cases. Both Node runtimes exercise the compiled addon and installed
+tarball against the C++ daemon. Python wheel/sdist and external C++
+consumers remain required products and pass the configured package gates.
+
+| Check | Result | Whole-command wall time | Evidence |
+|---|---|---:|---|
+| Instrumented shared server and Node Current/LTS lifetimes | PASS | 4.05 s | `_build/node-promise-sanitize-focused.log` |
+| Mid: native, both languages, types, formatting, generation, integration | PASS | 9.94 s | `_build/node-request-final-mid.log` |
+| Clang C++23, GCC C++23, Clang C++26 builds and full suites | PASS | 49.18 s | `_build/node-request-final-presets.log` |
+| Full sanitizers and controlled fatal probes | PASS | 31.74 s | `_build/node-request-final-sanitizers.log` |
+| Strict documentation and controlled coverage/bloat negatives | PASS | 95.17 s | `_build/node-request-final-documentation.log` |
+| Full native analysis and controlled analyzer negative | PASS | 239.84 s | `_build/node-request-final-analysis.log` |
+| Installed wheel, sdist, Node tarball, shared daemon, and C++ consumer | PASS | 61.56 s | `_build/node-request-final-packages.log` |
+| Fresh standalone source build, install, both bindings, external C++ consumer | PASS | 86.22 s | `_build/node-request-final-standalone.log` |
+| Three instrumented fuzz targets, 6000 runs | PASS | 3.59 s | `_build/node-request-final-fuzzing.log` |
+| Development rebuild without changed inputs | PASS; no work | 0.11 s | `_build/node-request-final-noop.log` |
+
+The cold standalone gate passes with the unchanged four workers and
+300-second budget. Earlier timeout evidence remains historical; its
+cause is unproven. Documentation, analysis, packages, and standalone fit
+the default outer budget but miss its stretch target. System tmux reports
+3.6; isolated stock 3.4 and 3.7 fixtures remain the tested compatibility
+references and pass their declared subsets.
+
+Independent review checked native ownership and cleanup, typed exposure,
+default arguments, error fidelity, and installed consumers. This proves
+the Node request slice, not full tmux parity. Stock read commands and
+typed formats remain ahead of command queues, configuration, and hooks;
+reconnection, broader observations, terminal fidelity, platform evidence,
+MCP, benchmarks, and the complete architectural sweep remain required.
+The check runner's timeout-output persistence needs a separate follow-up
+so an interrupted gate cannot leave an older report in place.
+All changes stay inside `cxx/`. Nothing was pushed, tagged, or published.

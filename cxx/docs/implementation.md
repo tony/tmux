@@ -495,29 +495,38 @@ worker retirement. Installed consumers and the full configured gates
 remain required evidence for each checkpoint; broader runtime/platform
 claims require their own checks.
 
-Node's existing `ServerConnection` already returns promises. Extend it
-through a binding-local `NodeRequestScheduler` that uses the same C++
-request scopes and preserves the typed operation/result adapters. Its
-current [operation queue](../bindings/node/addon.cpp) uses unbounded
-`Napi::AsyncWorker` admission on [libuv's shared worker pool][libuv-pool].
-Give ordinary requests and observations separately bounded workers, count
-capacity through settlement, and compile-check wait classification through
-typed operation metadata. Keep JavaScript handles and promise settlement
-on the environment thread.
+Node's existing `ServerConnection` now retains 53 typed promise operations
+and a subscription factory with generated final `RequestOptions`.
+[Typed admission](../bindings/node/addon.cpp) derives arity, facade result
+types, and pending-wait classification from generated operation contracts.
+[`NodeRequestScheduler`](../bindings/node/node_request_scheduler.hpp)
+owns separate ordinary and observation worker lanes, counts capacity through
+JavaScript delivery, and uses the same C++ admission-time scopes. Local
+errors include finalized effects without changing version-one wire errors.
+`closeAsync()` and asynchronous disposal drain admitted work and preserve
+persistent sessions. Each stream read receives a fresh scope.
 
-Add generated request options for cancellation and admission-time timeout,
-plus draining `closeAsync()` and asynchronous disposal. Environment cleanup
-must cancel scopes, retire native work, and discard undeliverable results
-through [Node-API asynchronous cleanup hooks][node-async-cleanup]. The
-current [stream adapter](../bindings/node/session_event_stream.cjs) closes
-before its asynchronous disposal has drained an admitted read. Use stable
-[`events.addAbortListener`][node-abort-listener] with listener disposal;
-check an already-aborted signal before admission. Verify effect-free
-rejection, pool saturation, real-frame cancellation, lost mutation replies,
-worker-environment termination, and installed Current/LTS consumers. These
-are remaining tasks, not properties established by the Python checkpoint.
+[`NodeRequestDelivery`](../bindings/node/node_request_delivery.cpp) retains
+JavaScript references, receiver ownership, and captured async contexts on
+the environment thread. [`NodePromise`](../bindings/node/node_promise.hpp)
+retains `Promise.withResolvers()` settlement functions so teardown can
+release their references after JavaScript execution ends.
+[`NodeConnectionState`](../bindings/node/node_connection_state.hpp)
+precreates one control work item and registers a
+[Node-API asynchronous cleanup hook][node-async-cleanup]. Environment
+termination cancels scopes, joins native workers off the JavaScript thread,
+and discards undeliverable results. The stream adapter drains disposal and
+uses [`events.addAbortListener`][node-abort-listener] with listener disposal.
 
-[libuv-pool]: https://docs.libuv.org/en/v1.x/threadpool.html
+Focused coverage exercises pre-aborted mutations, bounded admission,
+observation saturation, async context propagation, fresh stream scopes,
+real-frame cancellation, lost mutation replies, and worker-environment
+termination. Installed consumers exercise final request options and
+draining lifetimes under Node Current and LTS while preserving shared
+Python-created state. [Progress evidence](progress.md) records the actual
+gate results; these interfaces do not establish broader runtime or tmux
+parity.
+
 [node-async-cleanup]: https://nodejs.org/api/n-api.html#napi_add_async_cleanup_hook
 [node-abort-listener]: https://nodejs.org/api/events.html#eventsaddabortlistenersignal-listener
 

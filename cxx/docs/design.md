@@ -120,7 +120,29 @@ Public live handles, entity generations, resumable streams, and complete protoco
 
 Both bindings link the same C++ connection library. Python releases the GIL for native work and materializes objects after reacquisition. `AsyncServerConnection` supplies explicit typed coroutines generated from compiled signatures. `AsyncRequestScheduler` bounds admitted work through captured-loop delivery and owns separate ordinary and observation pools. The exposure description's `may_wait` classification is compile-checked against each operation's pending-reply type. Python retains typed results in request-local closures rather than a heterogeneous result table. `AsyncSessionEventStream` shares bounded scheduling, rejects overlapping reads, preserves the C++ cursor, and closes its observer after cancelled work drains. Each read owns a fresh request scope; subscription creation does not impose a lifetime deadline on the stream. Explicit async closure drains native completion and joins workers outside the event loop. Legacy synchronous connections retain their asynchronous subscription convenience through the same scheduler.
 
-Node workers keep JavaScript handles on the JavaScript thread; the session stream supplies one promise-backed wait at a time, pull-driven async iteration, `AbortSignal` cancellation, and asynchronous disposal. Identities and revisions use bigint. Raw bytes remain bytes or Buffers. Node translates unsigned integer representations; shared C++ owns window-index and timeout constraints. The Node-API build requires complete C++ callback exception translation, with a controlled compile failure proving the requirement.
+Node's `ServerConnection` uses binding-local `NodeRequestScheduler` C++
+workers for ordinary requests and pending observations. Generated
+`NodeOperationContract<Operation>` supplies positional arity, result types,
+and compile-checked wait classification. Each admission owns the shared
+native scope; capacity remains occupied through JavaScript delivery.
+`RequestOptions` supplies caller cancellation and the admission-time
+deadline. Session streams serialize cursor consumption and create a fresh
+scope for each read. Closing cancels local work; `closeAsync()` and async
+disposal drain workers and delivery while preserving server entities.
+
+Workers retain C++ state. Environment-thread delivery retains the receiver,
+captured async context, and promise resolver references. `NodePromise`
+owns `Promise.withResolvers()` values and releases their references during
+environment teardown. `NodeConnectionState` precreates one Node-API
+control work item and registers an asynchronous cleanup hook before
+admission. Closure or environment termination queues that control work to
+join native workers and retire delivery outside the JavaScript thread;
+unavailable environments discard results and release retained ownership.
+The session stream supplies pull-driven async iteration and disposable
+`events.addAbortListener` cancellation. Identities and revisions use bigint;
+raw bytes remain Buffers. Shared C++ retains window-index and timeout
+constraints. The Node-API build requires complete C++ callback exception
+translation, with a controlled compile failure proving the requirement.
 
 `api/exposure.toml` maps named operations and snapshot fields to language interfaces. A shared generator emits C++ assertions and a public catalog borrowing entity-owned descriptions; it requires neither language extension runtime. The installed connection archive contains this catalog. Assertions verify identities, request fields, connection signatures, and value fields. Nanobind inspects the built module for Python stubs. Node declarations and runtime Python briefs use canonical C++ documentation.
 
