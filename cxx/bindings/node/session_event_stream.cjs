@@ -1,5 +1,7 @@
 "use strict";
 
+const { addAbortListener } = require("node:events");
+
 /** @typedef {import("tmux-cxx").SessionEventStreamItem} SessionEventStreamItem */
 /** @typedef {import("tmux-cxx").SessionEventStreamOptions} SessionEventStreamOptions */
 
@@ -70,6 +72,8 @@ function installSessionEventStream(native) {
   const nativeReadNext = streamPrototype.readNext;
   const nativeClose = streamPrototype.closeNative;
   const closedStreams = new WeakSet();
+  /** @type {WeakMap<NativeSessionEventStream, Promise<SessionEventStreamItem | null>>} */
+  const pendingReads = new WeakMap();
 
   /**
    * Mark this JavaScript stream closed before cancelling native observation.
@@ -96,14 +100,18 @@ function installSessionEventStream(native) {
     function aborted() {
       stream.close();
     }
-    signal?.addEventListener("abort", aborted, { once: true });
+    const cancellation = signal === undefined ? undefined : addAbortListener(signal, aborted);
+    let reading;
     try {
-      return await nativeReadNext.call(this, timeoutMs);
+      reading = nativeReadNext.call(this, timeoutMs);
+      pendingReads.set(this, reading);
+      return await reading;
     } catch (error) {
       if (signal?.aborted) throw abortError(signal);
       throw error;
     } finally {
-      signal?.removeEventListener("abort", aborted);
+      cancellation?.[Symbol.dispose]();
+      if (pendingReads.get(this) === reading) pendingReads.delete(this);
     }
   }
 
@@ -146,11 +154,18 @@ function installSessionEventStream(native) {
   /**
    * Close this stream during `await using` disposal.
    * @this {NativeSessionEventStream}
-   * @returns {Promise<void>} Completed disposal after native cancellation is requested.
+   * @returns {Promise<void>} Completed disposal after the admitted native read retires.
    */
-  function asyncDispose() {
+  async function asyncDispose() {
     this.close();
-    return Promise.resolve();
+    const reading = pendingReads.get(this);
+    if (reading !== undefined) {
+      try {
+        await reading;
+      } catch (error) {
+        if (!isClosedStreamError(error)) throw error;
+      }
+    }
   }
 
   Object.defineProperties(streamPrototype, {

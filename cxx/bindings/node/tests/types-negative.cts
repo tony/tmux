@@ -1,7 +1,17 @@
-import { ServerConnection } from "tmux-cxx";
+import { ServerConnection, type TmuxError } from "tmux-cxx";
 
 /** Require argument, return-assignment, and missing-export diagnostics. */
 async function consumer(client: ServerConnection): Promise<void> {
+  new ServerConnection("socket", { timeoutMs: "slow" });
+  new ServerConnection("socket", { maxPending: "unbounded" });
+  new ServerConnection("socket", { requestWorkers: false });
+  new ServerConnection("socket", { waitWorkers: "many" });
+  await client.sessions({ signal: "abort" });
+  await client.createSession("typed", undefined, { timeoutMs: "slow" });
+  await client.splitPane(1n, "left_right", undefined, undefined, { signal: 1 });
+  await client.subscribeSessions({ timeoutMs: false });
+  const wrongClose: number = await client.closeAsync();
+  const wrongDisposal: string = await client[Symbol.asyncDispose]();
   await client.renameSession(1, "bad-number-id");
   await client.selectLayout(1n, "even_horizontal");
   await client.togglePaneZoom(1);
@@ -38,5 +48,15 @@ async function consumer(client: ServerConnection): Promise<void> {
   console.log(wrongSize);
   console.log(wrongZoom);
   console.log(wrongZoomPane);
+  console.log(wrongClose);
+  console.log(wrongDisposal);
 }
 void consumer;
+
+/** Reject unsupported or reassigned native request effect classifications. */
+function effects(error: TmuxError): void {
+  const unsupported: "rolled_back" = error.effects;
+  error.effects = "none";
+  void unsupported;
+}
+void effects;

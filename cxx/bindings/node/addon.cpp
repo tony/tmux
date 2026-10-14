@@ -1,3 +1,5 @@
+#include "node_operation_contracts.hpp"
+#include "node_request_delivery.hpp"
 #include <tmux_cxx/connection/server_connection.hpp>
 #include <tmux_cxx/window/layout_preset.hpp>
 
@@ -19,13 +21,19 @@
 #include <vector>
 
 namespace {
+using tmux_cxx::node_binding::NodeConnectionState;
+using tmux_cxx::node_binding::NodeRequestLimits;
+using tmux_cxx::node_binding::queue_node_request;
 /** @brief Retain one native session stream and its JavaScript-thread admission state. */
 struct NodeSessionStreamState {
     /** @brief Adopt a native stream without copying its observer-owned cursor. */
-    explicit NodeSessionStreamState(std::shared_ptr<tmux_cxx::SessionEventStream> stream_value)
-        : stream(std::move(stream_value)) {}
+    explicit NodeSessionStreamState(std::shared_ptr<tmux_cxx::SessionEventStream> stream_value,
+                                    std::shared_ptr<NodeConnectionState> owner_value)
+        : stream(std::move(stream_value)), owner(std::move(owner_value)) {}
 
     std::shared_ptr<tmux_cxx::SessionEventStream> stream; ///< Native cursor and cancellation owner.
+    std::shared_ptr<NodeConnectionState> owner;           ///< Connection-owned bounded scheduling.
+    std::shared_ptr<tmux_cxx::NativeRequestScope> pending_scope; ///< One admitted observer read.
     bool next_pending = false; ///< JavaScript-thread guard against overlapping reads.
 };
 
@@ -48,6 +56,8 @@ struct NodeAddonState {
         session_streams.emplace_back(stream);
     }
 
+    Napi::FunctionReference add_abort_listener; ///< Disposable Node cancellation registration.
+    Napi::FunctionReference promise_factory;    ///< Resolvers with explicit teardown ownership.
     Napi::FunctionReference session_stream_constructor; ///< Environment-local native wrapper.
     std::vector<std::weak_ptr<NodeSessionStreamState>>
         session_streams; ///< Cleanup routes for live native subscriptions.
@@ -56,7 +66,8 @@ struct NodeAddonState {
 /** @brief Wrap one native session stream in its environment-local JavaScript object. */
 Napi::Object
 session_event_stream_object(Napi::Env env,
-                            const std::shared_ptr<tmux_cxx::SessionEventStream> &stream);
+                            const std::shared_ptr<tmux_cxx::SessionEventStream> &stream,
+                            const std::shared_ptr<NodeConnectionState> &owner);
 
 /** @brief Closed set of materialized native results awaiting JavaScript translation. */
 using NodeOperationValue = std::variant<
@@ -68,9 +79,6 @@ using NodeOperationValue = std::variant<
     std::optional<tmux_cxx::PasteBufferSnapshot>, std::vector<tmux_cxx::PasteBufferSnapshot>,
     tmux_cxx::WindowOptionsSnapshot, tmux_cxx::WindowZoomSnapshot, tmux_cxx::CopyModeSnapshot,
     std::shared_ptr<tmux_cxx::SessionEventStream>, std::string>;
-/** @brief Move-owned native work that never captures JavaScript handles. */
-using NodeOperation =
-    std::move_only_function<tmux_cxx::Result<NodeOperationValue>(tmux_cxx::ServerConnection &)>;
 
 /** @brief Materialize snapshot identities as exact bigint values on the JavaScript thread. */
 Napi::Object session_object(Napi::Env env, const tmux_cxx::SessionSnapshot &session) {
@@ -377,13 +385,14 @@ Napi::Object copy_mode_object(Napi::Env env, const tmux_cxx::CopyModeSnapshot &s
 }
 /** @brief Convert completed native values on the JavaScript thread, preserving raw bytes as
  * Buffers. */
-Napi::Value to_javascript(Napi::Env env, const NodeOperationValue &operation_value) {
+Napi::Value to_javascript(Napi::Env env, const NodeOperationValue &operation_value,
+                          const std::shared_ptr<NodeConnectionState> &owner) {
     if (auto mode = std::get_if<tmux_cxx::CopyModeSnapshot>(&operation_value)) {
         return copy_mode_object(env, *mode);
     }
     if (auto stream =
             std::get_if<std::shared_ptr<tmux_cxx::SessionEventStream>>(&operation_value)) {
-        return session_event_stream_object(env, *stream);
+        return session_event_stream_object(env, *stream, owner);
     }
     if (auto batch = std::get_if<tmux_cxx::SessionEventBatch>(&operation_value)) {
         return session_event_batch_object(env, *batch);
@@ -489,56 +498,6 @@ tmux_cxx::Result<NodeOperationValue> to_node_result(tmux_cxx::Result<void> resul
     }
     return NodeOperationValue(std::monostate{});
 }
-
-/** @brief Hold one admitted request until its promise settles on the JavaScript thread. */
-class NodeOperationWorker : public Napi::AsyncWorker {
-  public:
-    /** @brief Own one move-only operation and retain its connection until completion. */
-    NodeOperationWorker(Napi::Env env, std::shared_ptr<tmux_cxx::ServerConnection> connection,
-                        NodeOperation operation)
-        : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)),
-          connection_(std::move(connection)), operation_(std::move(operation)) {}
-    /** @brief Expose the promise before admitting the worker to Node's queue. */
-    Napi::Promise promise() const { return deferred_.Promise(); }
-    /** @brief Run native work off the JavaScript thread and retain its failure context. */
-    void Execute() override {
-        try {
-            auto operation_result = operation_(*connection_);
-            if (operation_result) {
-                operation_value_ = std::move(*operation_result);
-            } else {
-                error_code_ = operation_result.error().code;
-                operation_name_ = operation_result.error().operation;
-                server_instance_ = operation_result.error().server_instance;
-                SetError(operation_result.error().message);
-            }
-        } catch (const std::exception &error) {
-            error_code_ = tmux_cxx::TmuxErrorCode::io;
-            SetError(error.what());
-        }
-    }
-    /** @brief Resolve completed native values on the JavaScript thread. */
-    void OnOK() override { deferred_.Resolve(to_javascript(Env(), operation_value_)); }
-    /** @brief Reject the promise with the native classification, operation, and server identity. */
-    void OnError(const Napi::Error &error) override {
-        error.Value().Set("name", "TmuxError");
-        error.Value().Set("code", std::string(tmux_cxx::tmux_error_code_name(error_code_)));
-        error.Value().Set("operation", operation_name_);
-        error.Value().Set("serverInstance", server_instance_);
-        deferred_.Reject(error.Value());
-    }
-
-  private:
-    Napi::Promise::Deferred deferred_; ///< Promise resolved or rejected on the JavaScript thread.
-    std::shared_ptr<tmux_cxx::ServerConnection>
-        connection_;          ///< Keeps admitted work alive without sharing server entity pointers.
-    NodeOperation operation_; ///< Move-owned request run off the JavaScript thread.
-    NodeOperationValue operation_value_; ///< Owned result awaiting JavaScript materialization.
-    tmux_cxx::TmuxErrorCode error_code_ =
-        tmux_cxx::TmuxErrorCode::none; ///< Classification retained for promise rejection.
-    std::string operation_name_;       ///< Requested operation retained for rejection context.
-    std::string server_instance_;      ///< Observed server identity retained when available.
-};
 
 /** @brief Copy required JavaScript text without coercing non-string arguments. */
 std::string string_arg(const Napi::CallbackInfo &info, std::size_t index) {
@@ -729,59 +688,6 @@ std::string bytes_arg(const Napi::CallbackInfo &info, std::size_t index) {
     return {reinterpret_cast<const char *>(bytes.Data()), bytes.ElementLength()};
 }
 
-/** @brief Run one stream wait off the JavaScript thread and settle its promise once. */
-class NodeSessionEventWorker : public Napi::AsyncWorker {
-  public:
-    /** @brief Retain the stream state until its one admitted wait settles. */
-    NodeSessionEventWorker(Napi::Env env, std::shared_ptr<NodeSessionStreamState> state,
-                           std::uint32_t timeout_ms)
-        : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)),
-          state_(std::move(state)), timeout_ms_(timeout_ms) {}
-    /** @brief Expose the promise before admitting the worker to Node's queue. */
-    Napi::Promise promise() const { return deferred_.Promise(); }
-    /** @brief Wait for one native stream item without touching JavaScript handles. */
-    void Execute() override {
-        try {
-            auto result = state_->stream->next(timeout_ms_);
-            if (result) {
-                item_ = std::move(*result);
-            } else {
-                error_code_ = result.error().code;
-                operation_name_ = result.error().operation;
-                server_instance_ = result.error().server_instance;
-                SetError(result.error().message);
-            }
-        } catch (const std::exception &error) {
-            error_code_ = tmux_cxx::TmuxErrorCode::io;
-            SetError(error.what());
-        }
-    }
-    /** @brief Resolve one stream item and reopen JavaScript-thread admission. */
-    void OnOK() override {
-        state_->next_pending = false;
-        deferred_.Resolve(session_event_stream_item_value(Env(), item_));
-    }
-    /** @brief Reject one stream wait with its native classification and reopen admission. */
-    void OnError(const Napi::Error &error) override {
-        state_->next_pending = false;
-        error.Value().Set("name", "TmuxError");
-        error.Value().Set("code", std::string(tmux_cxx::tmux_error_code_name(error_code_)));
-        error.Value().Set("operation", operation_name_);
-        error.Value().Set("serverInstance", server_instance_);
-        deferred_.Reject(error.Value());
-    }
-
-  private:
-    Napi::Promise::Deferred deferred_; ///< Promise settled only on the JavaScript thread.
-    std::shared_ptr<NodeSessionStreamState> state_; ///< Stream retained through worker completion.
-    std::uint32_t timeout_ms_;                      ///< Bounded native wait in milliseconds.
-    std::optional<tmux_cxx::SessionEventStreamItem> item_; ///< Completed item or empty wait.
-    tmux_cxx::TmuxErrorCode error_code_ =
-        tmux_cxx::TmuxErrorCode::none; ///< Classification retained for promise rejection.
-    std::string operation_name_;       ///< Native operation retained for rejection context.
-    std::string server_instance_;      ///< Observed server identity retained when available.
-};
-
 /** @brief Expose one native session observer without blocking the JavaScript thread. */
 class NodeSessionEventStream : public Napi::ObjectWrap<NodeSessionEventStream> {
   public:
@@ -796,7 +702,12 @@ class NodeSessionEventStream : public Napi::ObjectWrap<NodeSessionEventStream> {
         state_ = *holder;
     }
     /** @brief Cancel an admitted wait before JavaScript releases this wrapper. */
-    ~NodeSessionEventStream() override { state_->stream->close(); }
+    ~NodeSessionEventStream() override {
+        state_->stream->close();
+        if (state_->pending_scope) {
+            state_->owner->scheduler->cancel(state_->pending_scope);
+        }
+    }
 
     /** @brief Define the internal stream methods used by the JavaScript ergonomic facade. */
     static Napi::Function define(Napi::Env env) {
@@ -819,15 +730,36 @@ class NodeSessionEventStream : public Napi::ObjectWrap<NodeSessionEventStream> {
         if (state_->next_pending) {
             throw Napi::Error::New(info.Env(), "SessionEventStream already has a pending read");
         }
-        const auto timeout_ms = info.Length() > 0 ? uint32_arg(info, 0) : 500;
+        const auto timeout_ms =
+            info.Length() > 0 && !info[0].IsUndefined() ? uint32_arg(info, 0) : 500;
         state_->next_pending = true;
         try {
-            auto worker = std::make_unique<NodeSessionEventWorker>(info.Env(), state_, timeout_ms);
-            auto promise = worker->promise();
-            worker->Queue();
-            // Napi::AsyncWorker owns and deletes itself after completion.
-            worker.release();
-            return promise;
+            using Reply = tmux_cxx::Result<std::optional<tmux_cxx::SessionEventStreamItem>>;
+            auto reply = std::make_shared<std::optional<Reply>>();
+            auto *addon = info.Env().GetInstanceData<NodeAddonState>();
+            auto submitted = queue_node_request(
+                info.Env(), state_->owner, info.This().As<Napi::Object>(),
+                tmux_cxx::WaitSessionEvents::description.name, true, info.Env().Undefined(),
+                addon->add_abort_listener.Value(),
+                /** @brief Read this observer with a fresh admission-time native scope. */
+                [stream = state_->stream, reply,
+                 timeout_ms](auto scope) -> std::optional<tmux_cxx::TmuxError> {
+                    reply->emplace(stream->next(timeout_ms, std::move(scope)));
+                    if (!**reply)
+                        return (**reply).error();
+                    return std::nullopt;
+                },
+                /** @brief Translate one completed native item on the JavaScript thread. */
+                [reply](Napi::Env env) { return session_event_stream_item_value(env, ***reply); },
+                /** @brief Release this observer's read admission after native delivery. */
+                [state = state_] {
+                    state->next_pending = false;
+                    state->pending_scope.reset();
+                });
+            if (state_->next_pending) {
+                state_->pending_scope = submitted.scope;
+            }
+            return submitted.promise;
         } catch (...) {
             state_->next_pending = false;
             throw;
@@ -836,6 +768,9 @@ class NodeSessionEventStream : public Napi::ObjectWrap<NodeSessionEventStream> {
     /** @brief Cancel the stream synchronously without changing persistent server state. */
     Napi::Value close_native(const Napi::CallbackInfo &info) {
         state_->stream->close();
+        if (state_->pending_scope) {
+            state_->owner->scheduler->cancel(state_->pending_scope);
+        }
         return info.Env().Undefined();
     }
 
@@ -844,12 +779,14 @@ class NodeSessionEventStream : public Napi::ObjectWrap<NodeSessionEventStream> {
 
 Napi::Object
 session_event_stream_object(Napi::Env env,
-                            const std::shared_ptr<tmux_cxx::SessionEventStream> &stream) {
+                            const std::shared_ptr<tmux_cxx::SessionEventStream> &stream,
+                            const std::shared_ptr<NodeConnectionState> &owner) {
     auto *addon = env.GetInstanceData<NodeAddonState>();
     if (addon == nullptr) {
         throw Napi::Error::New(env, "tmux-cxx addon state is unavailable");
     }
-    auto state = std::make_shared<NodeSessionStreamState>(stream);
+    auto state = std::make_shared<NodeSessionStreamState>(stream, owner);
+    owner->observe_stream(stream);
     addon->observe(state);
     auto *holder = new std::shared_ptr<NodeSessionStreamState>(state);
     auto external = Napi::External<std::shared_ptr<NodeSessionStreamState>>::New(
@@ -859,6 +796,38 @@ session_event_stream_object(Napi::Env env,
     return addon->session_stream_constructor.New({external});
 }
 
+/** @brief Validate positive integer scheduling limits before allocating native workers. */
+NodeRequestLimits connection_limits(const Napi::CallbackInfo &info) {
+    NodeRequestLimits limits;
+    if (info.Length() < 2 || info[1].IsUndefined())
+        return limits;
+    if (!info[1].IsObject() || info[1].IsNull()) {
+        throw Napi::TypeError::New(info.Env(), "connection options must be an object");
+    }
+    auto options = info[1].As<Napi::Object>();
+    /** @brief Read one positive scheduling bound without coercing JavaScript values. */
+    auto bound = [&](const char *name, std::uint32_t fallback) {
+        auto value = options.Get(name);
+        if (value.IsUndefined())
+            return fallback;
+        if (!value.IsNumber())
+            throw Napi::RangeError::New(info.Env(), "request limits must be positive integers");
+        auto number = value.As<Napi::Number>().DoubleValue();
+        if (number < 1 || number > std::numeric_limits<std::uint32_t>::max() ||
+            std::floor(number) != number) {
+            throw Napi::RangeError::New(info.Env(), "request limits must be positive integers");
+        }
+        return static_cast<std::uint32_t>(number);
+    };
+    limits.timeout_ms = bound("timeoutMs", 900);
+    if (limits.timeout_ms > 900)
+        throw Napi::RangeError::New(info.Env(), "timeoutMs must be from 1 through 900");
+    limits.max_pending = bound("maxPending", 16);
+    limits.request_workers = bound("requestWorkers", 2);
+    limits.wait_workers = bound("waitWorkers", 2);
+    return limits;
+}
+
 /** @brief Adapt JavaScript values and promises to the shared native connection without owning
  * server entities. */
 class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
@@ -866,7 +835,12 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
     /** @brief Create a connection facade without opening traffic or starting a daemon. */
     explicit NodeServerConnection(const Napi::CallbackInfo &info)
         : Napi::ObjectWrap<NodeServerConnection>(info),
-          connection_(std::make_shared<tmux_cxx::ServerConnection>(string_arg(info, 0))) {}
+          state_(NodeConnectionState::create(
+              info.Env(), string_arg(info, 0), connection_limits(info),
+              info.Env().GetInstanceData<NodeAddonState>()->promise_factory.Value())) {}
+
+    /** @brief Cancel and drain local work when JavaScript releases the connection wrapper. */
+    ~NodeServerConnection() override { state_->close(); }
 
     /** @brief Publish the declared connection methods without connecting during addon loading. */
     static Napi::Object initialize(Napi::Env env, Napi::Object exports) {
@@ -934,130 +908,154 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                     InstanceMethod("copyMode", &NodeServerConnection::copy_mode),
                     InstanceMethod("waitPaneOutput", &NodeServerConnection::wait_pane_output),
                     InstanceMethod("close", &NodeServerConnection::close),
+                    InstanceMethod("closeAsync", &NodeServerConnection::close_async),
                 }));
         return exports;
     }
 
   private:
-    /** @brief Transfer one task to Node's worker lifecycle and return its promise. */
-    Napi::Value queue_operation(const Napi::CallbackInfo &info, NodeOperation operation) {
-        auto worker =
-            std::make_unique<NodeOperationWorker>(info.Env(), connection_, std::move(operation));
-        auto promise = worker->promise();
-        worker->Queue();
-        // Napi::AsyncWorker owns and deletes itself after completion.
-        worker.release();
-        return promise;
+    /** @brief Admit typed native results using compile-checked operation metadata. */
+    template <class Op, class Invoke>
+    Napi::Value queue_operation(const Napi::CallbackInfo &info, Invoke invoke) {
+        using Contract = tmux_cxx::binding_exposure::NodeOperationContract<Op>;
+        using Reply = std::invoke_result_t<Invoke &, tmux_cxx::ServerConnection &>;
+        static_assert(std::same_as<typename Reply::value_type, typename Contract::result_type> ||
+                      (std::same_as<Op, tmux_cxx::ObserveSessions> &&
+                       std::same_as<typename Reply::value_type, tmux_cxx::SessionEventStream>));
+        auto reply = std::make_shared<std::optional<Reply>>();
+        auto *addon = info.Env().GetInstanceData<NodeAddonState>();
+        return queue_node_request(
+                   info.Env(), state_, info.This().As<Napi::Object>(), Op::description.name,
+                   Contract::may_wait,
+                   info.Length() > Contract::parameter_count ? info[Contract::parameter_count]
+                                                             : info.Env().Undefined(),
+                   addon->add_abort_listener.Value(),
+                   /** @brief Invoke one typed operation through its independently cancellable
+                    * native view.
+                    */
+                   [connection = state_->connection, reply, invoke = std::move(invoke)](
+                       auto scope) mutable -> std::optional<tmux_cxx::TmuxError> {
+                       auto scoped = connection->scoped_request(std::move(scope));
+                       reply->emplace(invoke(*scoped));
+                       if (!**reply)
+                           return (**reply).error();
+                       return std::nullopt;
+                   },
+                   /** @brief Materialize the completed typed result at the JavaScript boundary. */
+                   [reply, owner = state_](Napi::Env env) {
+                       return to_javascript(env, *to_node_result(std::move(**reply)), owner);
+                   })
+            .promise;
     }
     /** @brief Copy creation arguments on the JavaScript thread before queuing native work. */
     Napi::Value create_session(const Napi::CallbackInfo &info) {
         auto name = string_arg(info, 0);
-        auto command = info.Length() > 1 ? string_arg(info, 1) : "/bin/sh";
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::create_session */
-                               [name, command](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.create_session(name, command));
-                               });
+        auto command =
+            info.Length() > 1 && !info[1].IsUndefined() ? string_arg(info, 1) : "/bin/sh";
+        return queue_operation<tmux_cxx::CreateSession>(
+            info, /** @copybrief tmux_cxx::ServerConnection::create_session */
+            [name, command](tmux_cxx::ServerConnection &connection) {
+                return connection.create_session(name, command);
+            });
     }
     /** @brief Queue materialized session observation through the shared connection. */
     Napi::Value sessions(const Napi::CallbackInfo &info) {
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::sessions */
-                               [](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.sessions());
-                               });
+        return queue_operation<tmux_cxx::ListSessions>(
+            info, /** @copybrief tmux_cxx::ServerConnection::sessions */
+            [](tmux_cxx::ServerConnection &connection) { return connection.sessions(); });
     }
     /** @brief Queue an atomic session catalog and following event cursor observation. */
     Napi::Value observe_sessions(const Napi::CallbackInfo &info) {
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::observe_sessions */
-                               [](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.observe_sessions());
-                               });
+        return queue_operation<tmux_cxx::ObserveSessions>(
+            info, /** @copybrief tmux_cxx::ServerConnection::observe_sessions */
+            [](tmux_cxx::ServerConnection &connection) { return connection.observe_sessions(); });
     }
     /** @brief Queue atomic baseline creation and return one owner-scoped native stream. */
     Napi::Value subscribe_sessions(const Napi::CallbackInfo &info) {
-        return queue_operation(
+        return queue_operation<tmux_cxx::ObserveSessions>(
             info, /** @copybrief tmux_cxx::ServerConnection::subscribe_sessions */
-            [](tmux_cxx::ServerConnection &connection) {
-                return to_node_result(connection.subscribe_sessions());
-            });
+            [](tmux_cxx::ServerConnection &connection) { return connection.subscribe_sessions(); });
     }
     /** @brief Copy one event cursor before queuing a retained committed-event read. */
     Napi::Value read_session_events(const Napi::CallbackInfo &info) {
         auto cursor = session_event_cursor_arg(info, 0);
-        return queue_operation(
+        return queue_operation<tmux_cxx::ReadSessionEvents>(
             info, /** @copybrief tmux_cxx::ServerConnection::read_session_events */
             [cursor = std::move(cursor)](tmux_cxx::ServerConnection &connection) mutable {
-                return to_node_result(connection.read_session_events(std::move(cursor)));
+                return connection.read_session_events(std::move(cursor));
             });
     }
     /** @brief Copy one event cursor and bounded deadline before queuing its asynchronous wait. */
     Napi::Value wait_session_events(const Napi::CallbackInfo &info) {
         auto cursor = session_event_cursor_arg(info, 0);
-        const auto timeout_ms = info.Length() > 1 ? uint32_arg(info, 1) : 500;
-        return queue_operation(
+        const auto timeout_ms =
+            info.Length() > 1 && !info[1].IsUndefined() ? uint32_arg(info, 1) : 500;
+        return queue_operation<tmux_cxx::WaitSessionEvents>(
             info, /** @copybrief tmux_cxx::ServerConnection::wait_session_events */
             [cursor = std::move(cursor),
              timeout_ms](tmux_cxx::ServerConnection &connection) mutable {
-                return to_node_result(
-                    connection.wait_session_events(std::move(cursor), timeout_ms));
+                return connection.wait_session_events(std::move(cursor), timeout_ms);
             });
     }
     /** @brief Copy a session identity and replacement name before queuing rename. */
     Napi::Value rename_session(const Napi::CallbackInfo &info) {
         auto id = tmux_cxx::SessionId{id_arg(info, 0)};
         auto name = string_arg(info, 1);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::rename_session */
-                               [id, name](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.rename_session(id, name));
-                               });
+        return queue_operation<tmux_cxx::RenameSession>(
+            info, /** @copybrief tmux_cxx::ServerConnection::rename_session */
+            [id, name](tmux_cxx::ServerConnection &connection) {
+                return connection.rename_session(id, name);
+            });
     }
     /** @brief Queue explicit session deletion after validating its bigint identity. */
     Napi::Value kill_session(const Napi::CallbackInfo &info) {
         auto id = tmux_cxx::SessionId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::kill_session */
-                               [id](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.kill_session(id));
-                               });
+        return queue_operation<tmux_cxx::KillSession>(
+            info, /** @copybrief tmux_cxx::ServerConnection::kill_session */
+            [id](tmux_cxx::ServerConnection &connection) { return connection.kill_session(id); });
     }
     /** @brief Queue copied client lifecycle observation through the shared connection. */
     Napi::Value clients(const Napi::CallbackInfo &info) {
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::clients */
-                               [](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.clients());
-                               });
+        return queue_operation<tmux_cxx::ListClients>(
+            info, /** @copybrief tmux_cxx::ServerConnection::clients */
+            [](tmux_cxx::ServerConnection &connection) { return connection.clients(); });
     }
     /** @brief Validate one client identity before queuing its copied stock compatibility report. */
     Napi::Value stock_client_compatibility(const Napi::CallbackInfo &info) {
         const auto client = tmux_cxx::ClientId{id_arg(info, 0)};
-        return queue_operation(
+        return queue_operation<tmux_cxx::ReadStockClientCompatibility>(
             info, /** @copybrief tmux_cxx::ServerConnection::stock_client_compatibility */
             [client](tmux_cxx::ServerConnection &connection) {
-                return to_node_result(connection.stock_client_compatibility(client));
+                return connection.stock_client_compatibility(client);
             });
     }
     /** @brief Validate client and session identities before queuing attachment. */
     Napi::Value attach_client(const Napi::CallbackInfo &info) {
         const auto client = tmux_cxx::ClientId{id_arg(info, 0)};
         const auto session = tmux_cxx::SessionId{id_arg(info, 1)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::attach_client */
-                               [client, session](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.attach_client(client, session));
-                               });
+        return queue_operation<tmux_cxx::AttachClient>(
+            info, /** @copybrief tmux_cxx::ServerConnection::attach_client */
+            [client, session](tmux_cxx::ServerConnection &connection) {
+                return connection.attach_client(client, session);
+            });
     }
     /** @brief Validate one client identity before queuing terminal restoration. */
     Napi::Value detach_client(const Napi::CallbackInfo &info) {
         const auto client = tmux_cxx::ClientId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::detach_client */
-                               [client](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.detach_client(client));
-                               });
+        return queue_operation<tmux_cxx::DetachClient>(
+            info, /** @copybrief tmux_cxx::ServerConnection::detach_client */
+            [client](tmux_cxx::ServerConnection &connection) {
+                return connection.detach_client(client);
+            });
     }
     /** @brief Validate one client identity before queuing retained-TTY remeasurement. */
     Napi::Value resize_client(const Napi::CallbackInfo &info) {
         const auto client = tmux_cxx::ClientId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::resize_client */
-                               [client](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.resize_client(client));
-                               });
+        return queue_operation<tmux_cxx::ResizeClient>(
+            info, /** @copybrief tmux_cxx::ServerConnection::resize_client */
+            [client](tmux_cxx::ServerConnection &connection) {
+                return connection.resize_client(client);
+            });
     }
     /** @brief Validate shared-window and destination identities before queuing membership creation.
      */
@@ -1065,90 +1063,93 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
         const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
         const auto session = tmux_cxx::SessionId{id_arg(info, 1)};
         const auto index = uint32_arg(info, 2);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::link_window */
-                               [window, session, index](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(
-                                       connection.link_window(window, session, index));
-                               });
+        return queue_operation<tmux_cxx::LinkWindow>(
+            info, /** @copybrief tmux_cxx::ServerConnection::link_window */
+            [window, session, index](tmux_cxx::ServerConnection &connection) {
+                return connection.link_window(window, session, index);
+            });
     }
     /** @brief Queue explicit removal of a validated window membership. */
     Napi::Value unlink_window(const Napi::CallbackInfo &info) {
         const auto id = tmux_cxx::WindowLinkId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::unlink_window */
-                               [id](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.unlink_window(id));
-                               });
+        return queue_operation<tmux_cxx::UnlinkWindow>(
+            info, /** @copybrief tmux_cxx::ServerConnection::unlink_window */
+            [id](tmux_cxx::ServerConnection &connection) { return connection.unlink_window(id); });
     }
     /** @brief Queue ordered membership observation for a validated session identity. */
     Napi::Value window_links(const Napi::CallbackInfo &info) {
         const auto session = tmux_cxx::SessionId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::window_links */
-                               [session](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.window_links(session));
-                               });
+        return queue_operation<tmux_cxx::ListWindowLinks>(
+            info, /** @copybrief tmux_cxx::ServerConnection::window_links */
+            [session](tmux_cxx::ServerConnection &connection) {
+                return connection.window_links(session);
+            });
     }
     /** @brief Queue shared-window observation for a validated bigint identity. */
     Napi::Value window(const Napi::CallbackInfo &info) {
         const auto id = tmux_cxx::WindowId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::window */
-                               [id](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.window(id));
-                               });
+        return queue_operation<tmux_cxx::ReadWindow>(
+            info, /** @copybrief tmux_cxx::ServerConnection::window */
+            [id](tmux_cxx::ServerConnection &connection) { return connection.window(id); });
     }
     /** @brief Copy a window identity and name before queuing the shared rename operation. */
     Napi::Value rename_window(const Napi::CallbackInfo &info) {
         const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
         auto name = string_arg(info, 1);
-        return queue_operation(
+        return queue_operation<tmux_cxx::RenameWindow>(
             info, /** @copybrief tmux_cxx::ServerConnection::rename_window */
             [window, name = std::move(name)](tmux_cxx::ServerConnection &connection) mutable {
-                return to_node_result(connection.rename_window(window, std::move(name)));
+                return connection.rename_window(window, std::move(name));
             });
     }
     /** @brief Validate window identity and preset before queuing shared layout selection. */
     Napi::Value select_layout(const Napi::CallbackInfo &info) {
         const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
         const auto preset = window_layout_preset_arg(info, 1);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::select_layout */
-                               [window, preset](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.select_layout(window, preset));
-                               });
+        return queue_operation<tmux_cxx::SelectLayout>(
+            info, /** @copybrief tmux_cxx::ServerConnection::select_layout */
+            [window, preset](tmux_cxx::ServerConnection &connection) {
+                return connection.select_layout(window, preset);
+            });
     }
     /** @brief Validate window identity before queuing the next shared layout preset. */
     Napi::Value next_layout(const Napi::CallbackInfo &info) {
         const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::next_layout */
-                               [window](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.next_layout(window));
-                               });
+        return queue_operation<tmux_cxx::NextLayout>(
+            info, /** @copybrief tmux_cxx::ServerConnection::next_layout */
+            [window](tmux_cxx::ServerConnection &connection) {
+                return connection.next_layout(window);
+            });
     }
     /** @brief Validate window identity before queuing the previous shared layout preset. */
     Napi::Value previous_layout(const Napi::CallbackInfo &info) {
         const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::previous_layout */
-                               [window](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.previous_layout(window));
-                               });
+        return queue_operation<tmux_cxx::PreviousLayout>(
+            info, /** @copybrief tmux_cxx::ServerConnection::previous_layout */
+            [window](tmux_cxx::ServerConnection &connection) {
+                return connection.previous_layout(window);
+            });
     }
     /** @brief Own option arguments before queuing a global or shared-window assignment. */
     Napi::Value set_window_option(const Napi::CallbackInfo &info) {
         const auto target = window_option_target_arg(info, 0);
         auto name = string_arg(info, 1);
         auto value = string_arg(info, 2);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::set_window_option */
-                               [target, name = std::move(name), value = std::move(value)](
-                                   tmux_cxx::ServerConnection &connection) mutable {
-                                   return to_node_result(connection.set_window_option(
-                                       target, std::move(name), std::move(value)));
-                               });
+        return queue_operation<tmux_cxx::SetWindowOption>(
+            info, /** @copybrief tmux_cxx::ServerConnection::set_window_option */
+            [target, name = std::move(name),
+             value = std::move(value)](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.set_window_option(target, std::move(name), std::move(value));
+            });
     }
     /** @brief Queue owner-qualified effective options for explicit global or window scope. */
     Napi::Value window_options(const Napi::CallbackInfo &info) {
         const auto target = window_option_target_arg(info, 0);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::window_options */
-                               [target](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.window_options(target));
-                               });
+        return queue_operation<tmux_cxx::ReadWindowOptions>(
+            info, /** @copybrief tmux_cxx::ServerConnection::window_options */
+            [target](tmux_cxx::ServerConnection &connection) {
+                return connection.window_options(target);
+            });
     }
     /** @brief Copy creation arguments before queuing a PTY-backed window at an explicit session
      * index. */
@@ -1156,280 +1157,295 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
         const auto session = tmux_cxx::SessionId{id_arg(info, 0)};
         const auto index = uint32_arg(info, 1);
         auto name = string_arg(info, 2);
-        auto command = info.Length() > 3 ? string_arg(info, 3) : "/bin/sh";
-        return queue_operation(
+        auto command =
+            info.Length() > 3 && !info[3].IsUndefined() ? string_arg(info, 3) : "/bin/sh";
+        return queue_operation<tmux_cxx::CreateWindow>(
             info, /** @copybrief tmux_cxx::ServerConnection::create_window */
             [session, index, name = std::move(name),
              command = std::move(command)](tmux_cxx::ServerConnection &connection) mutable {
-                return to_node_result(
-                    connection.create_window(session, index, std::move(name), std::move(command)));
+                return connection.create_window(session, index, std::move(name),
+                                                std::move(command));
             });
     }
     /** @brief Validate a membership identity before queuing its owning session's window selection.
      */
     Napi::Value select_window(const Napi::CallbackInfo &info) {
         const auto link = tmux_cxx::WindowLinkId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::select_window */
-                               [link](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.select_window(link));
-                               });
+        return queue_operation<tmux_cxx::SelectWindow>(
+            info, /** @copybrief tmux_cxx::ServerConnection::select_window */
+            [link](tmux_cxx::ServerConnection &connection) {
+                return connection.select_window(link);
+            });
     }
     /** @brief Queue next-window selection for a validated session identity. */
     Napi::Value next_window(const Napi::CallbackInfo &info) {
         const auto session = tmux_cxx::SessionId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::next_window */
-                               [session](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.next_window(session));
-                               });
+        return queue_operation<tmux_cxx::NextWindow>(
+            info, /** @copybrief tmux_cxx::ServerConnection::next_window */
+            [session](tmux_cxx::ServerConnection &connection) {
+                return connection.next_window(session);
+            });
     }
     /** @brief Queue previous-window selection for a validated session identity. */
     Napi::Value previous_window(const Napi::CallbackInfo &info) {
         const auto session = tmux_cxx::SessionId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::previous_window */
-                               [session](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.previous_window(session));
-                               });
+        return queue_operation<tmux_cxx::PreviousWindow>(
+            info, /** @copybrief tmux_cxx::ServerConnection::previous_window */
+            [session](tmux_cxx::ServerConnection &connection) {
+                return connection.previous_window(session);
+            });
     }
     /** @brief Validate split arguments before queuing pane creation and layout mutation. */
     Napi::Value split_pane(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
         const auto orientation = pane_split_orientation_arg(info, 1);
-        const auto command =
-            info.Length() > 2 && !info[2].IsUndefined() ? string_arg(info, 2) : "/bin/sh";
+        const auto command = info.Length() > 2 && !info[2].IsUndefined() && !info[2].IsUndefined()
+                                 ? string_arg(info, 2)
+                                 : "/bin/sh";
         const auto zoom_new_pane = optional_boolean_arg(info, 3);
-        return queue_operation(
+        return queue_operation<tmux_cxx::SplitPane>(
             info, /** @copybrief tmux_cxx::ServerConnection::split_pane */
             [pane, orientation, command, zoom_new_pane](tmux_cxx::ServerConnection &connection) {
-                return to_node_result(
-                    connection.split_pane(pane, orientation, command, zoom_new_pane));
+                return connection.split_pane(pane, orientation, command, zoom_new_pane);
             });
     }
     /** @brief Validate border direction and count before queuing shared-window pane resizing. */
     Napi::Value resize_pane(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
         const auto direction = pane_resize_direction_arg(info, 1);
-        const auto cells = info.Length() > 2 ? uint32_arg(info, 2) : 1;
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::resize_pane */
-                               [pane, direction, cells](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(
-                                       connection.resize_pane(pane, direction, cells));
-                               });
+        const auto cells = info.Length() > 2 && !info[2].IsUndefined() ? uint32_arg(info, 2) : 1;
+        return queue_operation<tmux_cxx::ResizePane>(
+            info, /** @copybrief tmux_cxx::ServerConnection::resize_pane */
+            [pane, direction, cells](tmux_cxx::ServerConnection &connection) {
+                return connection.resize_pane(pane, direction, cells);
+            });
     }
     /** @brief Own optional absolute dimensions before queuing the shared pane resize operation. */
     Napi::Value resize_pane_to(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
         const auto columns = optional_cell_count_arg(info, 1);
         const auto rows = optional_cell_count_arg(info, 2);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::resize_pane_to */
-                               [pane, columns, rows](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(
-                                       connection.resize_pane_to(pane, columns, rows));
-                               });
+        return queue_operation<tmux_cxx::ResizePaneTo>(
+            info, /** @copybrief tmux_cxx::ServerConnection::resize_pane_to */
+            [pane, columns, rows](tmux_cxx::ServerConnection &connection) {
+                return connection.resize_pane_to(pane, columns, rows);
+            });
     }
     /** @brief Queue shared-window pane selection for a validated pane identity. */
     Napi::Value select_pane(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
         const auto preserve_zoom = optional_boolean_arg(info, 1);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::select_pane */
-                               [pane, preserve_zoom](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(
-                                       connection.select_pane(pane, preserve_zoom));
-                               });
+        return queue_operation<tmux_cxx::SelectPane>(
+            info, /** @copybrief tmux_cxx::ServerConnection::select_pane */
+            [pane, preserve_zoom](tmux_cxx::ServerConnection &connection) {
+                return connection.select_pane(pane, preserve_zoom);
+            });
     }
     /** @brief Queue a shared-window zoom toggle for one exact pane identity. */
     Napi::Value toggle_pane_zoom(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::toggle_pane_zoom */
-                               [pane](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.toggle_pane_zoom(pane));
-                               });
+        return queue_operation<tmux_cxx::TogglePaneZoom>(
+            info, /** @copybrief tmux_cxx::ServerConnection::toggle_pane_zoom */
+            [pane](tmux_cxx::ServerConnection &connection) {
+                return connection.toggle_pane_zoom(pane);
+            });
     }
     /** @brief Observe the owner-qualified zoom target of one exact shared window. */
     Napi::Value window_zoom(const Napi::CallbackInfo &info) {
         const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::window_zoom */
-                               [window](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.window_zoom(window));
-                               });
+        return queue_operation<tmux_cxx::ReadWindowZoom>(
+            info, /** @copybrief tmux_cxx::ServerConnection::window_zoom */
+            [window](tmux_cxx::ServerConnection &connection) {
+                return connection.window_zoom(window);
+            });
     }
     /** @brief Queue window-owned pane geometry for a validated window identity. */
     Napi::Value panes(const Napi::CallbackInfo &info) {
         const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::panes */
-                               [window](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.panes(window));
-                               });
+        return queue_operation<tmux_cxx::ListPanes>(
+            info, /** @copybrief tmux_cxx::ServerConnection::panes */
+            [window](tmux_cxx::ServerConnection &connection) { return connection.panes(window); });
     }
     /** @brief Copy one name and byte array before queuing server-global buffer storage. */
     Napi::Value set_paste_buffer(const Napi::CallbackInfo &info) {
         auto name = string_arg(info, 0);
         auto bytes = bytes_arg(info, 1);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::set_paste_buffer */
-                               [name, bytes](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.set_paste_buffer(name, bytes));
-                               });
+        return queue_operation<tmux_cxx::SetPasteBuffer>(
+            info, /** @copybrief tmux_cxx::ServerConnection::set_paste_buffer */
+            [name, bytes](tmux_cxx::ServerConnection &connection) {
+                return connection.set_paste_buffer(name, bytes);
+            });
     }
     /** @brief Queue exact byte observation for one copied paste-buffer name. */
     Napi::Value read_paste_buffer(const Napi::CallbackInfo &info) {
         auto name = string_arg(info, 0);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::read_paste_buffer */
-                               [name](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.read_paste_buffer(name));
-                               });
+        return queue_operation<tmux_cxx::ReadPasteBuffer>(
+            info, /** @copybrief tmux_cxx::ServerConnection::read_paste_buffer */
+            [name](tmux_cxx::ServerConnection &connection) {
+                return connection.read_paste_buffer(name);
+            });
     }
     /** @brief Copy automatic-buffer bytes before queuing native storage. */
     Napi::Value add_paste_buffer(const Napi::CallbackInfo &info) {
         auto bytes = bytes_arg(info, 0);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::add_paste_buffer */
-                               [bytes](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.add_paste_buffer(bytes));
-                               });
+        return queue_operation<tmux_cxx::AddPasteBuffer>(
+            info, /** @copybrief tmux_cxx::ServerConnection::add_paste_buffer */
+            [bytes](tmux_cxx::ServerConnection &connection) {
+                return connection.add_paste_buffer(bytes);
+            });
     }
     /** @brief Queue copied buffer metadata without borrowing server storage. */
     Napi::Value paste_buffers(const Napi::CallbackInfo &info) {
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::paste_buffers */
-                               [](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.paste_buffers());
-                               });
+        return queue_operation<tmux_cxx::ListPasteBuffers>(
+            info, /** @copybrief tmux_cxx::ServerConnection::paste_buffers */
+            [](tmux_cxx::ServerConnection &connection) { return connection.paste_buffers(); });
     }
     /** @brief Queue explicit deletion for one copied paste-buffer name. */
     Napi::Value delete_paste_buffer(const Napi::CallbackInfo &info) {
         auto name = string_arg(info, 0);
-        return queue_operation(
+        return queue_operation<tmux_cxx::DeletePasteBuffer>(
             info, /** @copybrief tmux_cxx::ServerConnection::delete_paste_buffer */
             [name](tmux_cxx::ServerConnection &connection) {
-                return to_node_result(connection.delete_paste_buffer(name));
+                return connection.delete_paste_buffer(name);
             });
     }
     /** @brief Validate a pane identity and queue one copied named buffer for program input. */
     Napi::Value paste_buffer_into_pane(const Napi::CallbackInfo &info) {
         auto name = string_arg(info, 0);
         const auto pane = tmux_cxx::PaneId{id_arg(info, 1)};
-        return queue_operation(
+        return queue_operation<tmux_cxx::PasteBufferIntoPane>(
             info, /** @copybrief tmux_cxx::ServerConnection::paste_buffer_into_pane */
             [name, pane](tmux_cxx::ServerConnection &connection) {
-                return to_node_result(connection.paste_buffer_into_pane(name, pane));
+                return connection.paste_buffer_into_pane(name, pane);
             });
     }
     /** @brief Queue default automatic paste for a validated pane identity. */
     Napi::Value paste_top_buffer(const Napi::CallbackInfo &info) {
         auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::paste_top_buffer */
-                               [pane](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.paste_top_buffer(pane));
-                               });
+        return queue_operation<tmux_cxx::PasteTopBuffer>(
+            info, /** @copybrief tmux_cxx::ServerConnection::paste_top_buffer */
+            [pane](tmux_cxx::ServerConnection &connection) {
+                return connection.paste_top_buffer(pane);
+            });
     }
     /** @brief Copy raw program-input bytes before queuing their delivery. */
     Napi::Value send_pane_input(const Napi::CallbackInfo &info) {
         auto id = tmux_cxx::PaneId{id_arg(info, 0)};
         auto bytes = bytes_arg(info, 1);
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::send_pane_input */
-                               [id, bytes](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.send_pane_input(id, bytes));
-                               });
+        return queue_operation<tmux_cxx::SendPaneInput>(
+            info, /** @copybrief tmux_cxx::ServerConnection::send_pane_input */
+            [id, bytes](tmux_cxx::ServerConnection &connection) {
+                return connection.send_pane_input(id, bytes);
+            });
     }
     /** @brief Queue a raw-byte observation for a validated pane identity. */
     Napi::Value read_pane_output(const Napi::CallbackInfo &info) {
         auto id = tmux_cxx::PaneId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::read_pane_output */
-                               [id](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.read_pane_output(id));
-                               });
+        return queue_operation<tmux_cxx::ReadPaneOutput>(
+            info, /** @copybrief tmux_cxx::ServerConnection::read_pane_output */
+            [id](tmux_cxx::ServerConnection &connection) {
+                return connection.read_pane_output(id);
+            });
     }
     /** @brief Queue interpreted pane text without exposing terminal or server storage. */
     Napi::Value read_pane_text(const Napi::CallbackInfo &info) {
         const auto id = tmux_cxx::PaneId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::read_pane_text */
-                               [id](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.read_pane_text(id));
-                               });
+        return queue_operation<tmux_cxx::ReadPaneText>(
+            info, /** @copybrief tmux_cxx::ServerConnection::read_pane_text */
+            [id](tmux_cxx::ServerConnection &connection) { return connection.read_pane_text(id); });
     }
     /** @brief Freeze retained terminal backing for a pane without replacing an existing mode. */
     Napi::Value enter_copy_mode(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::enter_copy_mode */
-                               [pane](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.enter_copy_mode(pane));
-                               });
+        return queue_operation<tmux_cxx::EnterCopyMode>(
+            info, /** @copybrief tmux_cxx::ServerConnection::enter_copy_mode */
+            [pane](tmux_cxx::ServerConnection &connection) {
+                return connection.enter_copy_mode(pane);
+            });
     }
     /** @brief Move a copy cursor by counted relative cell steps. */
     Napi::Value move_copy_cursor(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
         const auto direction = copy_cursor_direction_arg(info, 1);
-        const auto count = info.Length() > 2 && !info[2].IsUndefined() ? uint32_arg(info, 2) : 1;
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::move_copy_cursor */
-                               [pane, direction, count](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(
-                                       connection.move_copy_cursor(pane, direction, count));
-                               });
+        const auto count = info.Length() > 2 && !info[2].IsUndefined() && !info[2].IsUndefined()
+                               ? uint32_arg(info, 2)
+                               : 1;
+        return queue_operation<tmux_cxx::MoveCopyCursor>(
+            info, /** @copybrief tmux_cxx::ServerConnection::move_copy_cursor */
+            [pane, direction, count](tmux_cxx::ServerConnection &connection) {
+                return connection.move_copy_cursor(pane, direction, count);
+            });
     }
     /** @brief Move a copy cursor directly to a logical-line or history boundary. */
     Napi::Value move_copy_cursor_to(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
         const auto destination = copy_cursor_destination_arg(info, 1);
-        return queue_operation(
+        return queue_operation<tmux_cxx::MoveCopyCursorTo>(
             info, /** @copybrief tmux_cxx::ServerConnection::move_copy_cursor_to */
             [pane, destination](tmux_cxx::ServerConnection &connection) {
-                return to_node_result(connection.move_copy_cursor_to(pane, destination));
+                return connection.move_copy_cursor_to(pane, destination);
             });
     }
     /** @brief Scroll a frozen copy viewport by counted line or page steps. */
     Napi::Value scroll_copy_mode(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
         const auto motion = copy_scroll_motion_arg(info, 1);
-        const auto count = info.Length() > 2 && !info[2].IsUndefined() ? uint32_arg(info, 2) : 1;
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::scroll_copy_mode */
-                               [pane, motion, count](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(
-                                       connection.scroll_copy_mode(pane, motion, count));
-                               });
+        const auto count = info.Length() > 2 && !info[2].IsUndefined() && !info[2].IsUndefined()
+                               ? uint32_arg(info, 2)
+                               : 1;
+        return queue_operation<tmux_cxx::ScrollCopyMode>(
+            info, /** @copybrief tmux_cxx::ServerConnection::scroll_copy_mode */
+            [pane, motion, count](tmux_cxx::ServerConnection &connection) {
+                return connection.scroll_copy_mode(pane, motion, count);
+            });
     }
     /** @brief Begin character selection at the frozen copy cursor. */
     Napi::Value begin_copy_selection(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
-        return queue_operation(
+        return queue_operation<tmux_cxx::BeginCopySelection>(
             info, /** @copybrief tmux_cxx::ServerConnection::begin_copy_selection */
             [pane](tmux_cxx::ServerConnection &connection) {
-                return to_node_result(connection.begin_copy_selection(pane));
+                return connection.begin_copy_selection(pane);
             });
     }
     /** @brief Clear character selection while retaining copy mode and its backing. */
     Napi::Value clear_copy_selection(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
-        return queue_operation(
+        return queue_operation<tmux_cxx::ClearCopySelection>(
             info, /** @copybrief tmux_cxx::ServerConnection::clear_copy_selection */
             [pane](tmux_cxx::ServerConnection &connection) {
-                return to_node_result(connection.clear_copy_selection(pane));
+                return connection.clear_copy_selection(pane);
             });
     }
     /** @brief Store selected cells in an automatic buffer before applying the requested mode
      * disposition. */
     Napi::Value copy_selection(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
-        const auto disposition = info.Length() > 1 && !info[1].IsUndefined()
-                                     ? copy_selection_disposition_arg(info, 1)
-                                     : tmux_cxx::CopySelectionDisposition::clear_selection;
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::copy_selection */
-                               [pane, disposition](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(
-                                       connection.copy_selection(pane, disposition));
-                               });
+        const auto disposition =
+            info.Length() > 1 && !info[1].IsUndefined() && !info[1].IsUndefined()
+                ? copy_selection_disposition_arg(info, 1)
+                : tmux_cxx::CopySelectionDisposition::clear_selection;
+        return queue_operation<tmux_cxx::CopySelection>(
+            info, /** @copybrief tmux_cxx::ServerConnection::copy_selection */
+            [pane, disposition](tmux_cxx::ServerConnection &connection) {
+                return connection.copy_selection(pane, disposition);
+            });
     }
     /** @brief Leave copy mode and display the current program screen. */
     Napi::Value cancel_copy_mode(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::cancel_copy_mode */
-                               [pane](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.cancel_copy_mode(pane));
-                               });
+        return queue_operation<tmux_cxx::CancelCopyMode>(
+            info, /** @copybrief tmux_cxx::ServerConnection::cancel_copy_mode */
+            [pane](tmux_cxx::ServerConnection &connection) {
+                return connection.cancel_copy_mode(pane);
+            });
     }
     /** @brief Observe frozen copy state separately from live program terminal facts. */
     Napi::Value copy_mode(const Napi::CallbackInfo &info) {
         const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::copy_mode */
-                               [pane](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(connection.copy_mode(pane));
-                               });
+        return queue_operation<tmux_cxx::ReadCopyMode>(
+            info, /** @copybrief tmux_cxx::ServerConnection::copy_mode */
+            [pane](tmux_cxx::ServerConnection &connection) { return connection.copy_mode(pane); });
     }
     /** @brief Copy wait arguments on the JavaScript thread; shared C++ validates the deadline and
      * pattern. */
@@ -1437,22 +1453,25 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
         auto id = tmux_cxx::PaneId{id_arg(info, 0)};
         auto needle = bytes_arg(info, 1);
         std::uint32_t timeout_ms = 500;
-        if (info.Length() > 2) {
+        if (info.Length() > 2 && !info[2].IsUndefined()) {
             timeout_ms = uint32_arg(info, 2);
         }
-        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::wait_pane_output */
-                               [id, needle, timeout_ms](tmux_cxx::ServerConnection &connection) {
-                                   return to_node_result(
-                                       connection.wait_pane_output(id, needle, timeout_ms));
-                               });
+        return queue_operation<tmux_cxx::WaitPaneOutput>(
+            info, /** @copybrief tmux_cxx::ServerConnection::wait_pane_output */
+            [id, needle, timeout_ms](tmux_cxx::ServerConnection &connection) {
+                return connection.wait_pane_output(id, needle, timeout_ms);
+            });
     }
     /** @brief Close admission synchronously while preserving persistent server sessions. */
     Napi::Value close(const Napi::CallbackInfo &info) {
-        connection_->close();
+        state_->close();
         return info.Env().Undefined();
     }
-    std::shared_ptr<tmux_cxx::ServerConnection>
-        connection_; ///< Shared facade lifetime; no server entity ownership crosses the binding.
+    /** @brief Await owned native retirement without blocking the JavaScript thread. */
+    Napi::Value close_async(const Napi::CallbackInfo &info) {
+        return state_->close_async(info.Env());
+    }
+    std::shared_ptr<NodeConnectionState> state_; ///< Local request and cleanup ownership.
 };
 /** @brief Export the native connection adapter on the JavaScript thread. */
 Napi::Object initialize_addon(Napi::Env env, Napi::Object exports) {
@@ -1460,6 +1479,19 @@ Napi::Object initialize_addon(Napi::Env env, Napi::Object exports) {
     auto session_stream = NodeSessionEventStream::define(env);
     addon->session_stream_constructor = Napi::Persistent(session_stream);
     exports.Set("SessionEventStream", session_stream);
+    exports.Set("configureRequestRuntime",
+                Napi::Function::New(
+                    env, /** @brief Retain Node's cancellation registration and promise
+                            factory before connections can admit requests. */
+                    [](const Napi::CallbackInfo &info) {
+                        if (info.Length() != 2 || !info[0].IsFunction() || !info[1].IsFunction()) {
+                            throw Napi::TypeError::New(info.Env(),
+                                                       "expected Node request runtime functions");
+                        }
+                        auto *state = info.Env().GetInstanceData<NodeAddonState>();
+                        state->add_abort_listener = Napi::Persistent(info[0].As<Napi::Function>());
+                        state->promise_factory = Napi::Persistent(info[1].As<Napi::Function>());
+                    }));
     env.SetInstanceData(addon.release());
     return NodeServerConnection::initialize(env, exports);
 }

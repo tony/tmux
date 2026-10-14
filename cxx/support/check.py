@@ -214,7 +214,15 @@ def generation() -> None:
             "_build/dev/generated/binding_documentation.hpp",
         ]
     )
-    run([str(PYTHON), "support/codegen/node/generate.py", "--check"])
+    run(
+        [
+            str(PYTHON),
+            "support/codegen/node/generate.py",
+            "--check",
+            "--contracts-output",
+            "_build/dev/generated/node_operation_contracts.hpp",
+        ]
+    )
     run(
         [
             str(PYTHON),

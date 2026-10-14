@@ -1,6 +1,26 @@
 // Generated from api/exposure.toml and C++ briefs; do not edit.
 import type { Buffer } from "node:buffer";
 
+/** Bound one admitted native request and its caller cancellation. */
+export interface RequestOptions {
+  /** Limit the whole request to 1 through 900 milliseconds. */
+  readonly timeoutMs?: number;
+  /** Cancel only this request and await its native retirement. */
+  readonly signal?: AbortSignal;
+}
+
+/** Bound connection admission and isolate ordinary requests from waits. */
+export interface ConnectionOptions {
+  /** Default request budget from 1 through 900 milliseconds; defaults to 900. */
+  readonly timeoutMs?: number;
+  /** Maximum queued, running, and undelivered requests; defaults to 16. */
+  readonly maxPending?: number;
+  /** Worker count for ordinary requests; defaults to 2. */
+  readonly requestWorkers?: number;
+  /** Separate worker count for observation waits; defaults to 2. */
+  readonly waitWorkers?: number;
+}
+
 /** A session value that survives deletion and connection disposal. */
 export interface SessionSnapshot {
   /** Stable session identity within the observed server instance. */
@@ -348,53 +368,73 @@ export interface TmuxError extends Error {
   readonly code: string;
   readonly operation: string;
   readonly serverInstance: string;
+  /** Report native submission effects without promising rollback. */
+  readonly effects: "none" | "possible" | "reported_success";
 }
 
 /** Control a persistent server without owning its sessions. */
 export class ServerConnection {
   /** Bind native requests to the named server endpoint without starting a daemon. */
-  constructor(socket: string);
+  constructor(socket: string, options?: ConnectionOptions);
   /** Create a persistent PTY-backed session with a valid UTF-8 name on the connected server. */
-  createSession(name: string, command?: string): Promise<SessionSnapshot>;
+  createSession(name: string, command?: string, options?: RequestOptions): Promise<SessionSnapshot>;
   /** Materialize session values from the connected server. */
-  sessions(): Promise<SessionSnapshot[]>;
+  sessions(options?: RequestOptions): Promise<SessionSnapshot[]>;
   /** Materialize sessions and the first committed event after their snapshot boundary. */
-  observeSessions(): Promise<SessionObservation>;
+  observeSessions(options?: RequestOptions): Promise<SessionObservation>;
   /** Read retained committed events from an owner-qualified cursor. */
-  readSessionEvents(cursor: SessionEventCursor): Promise<SessionEventBatch>;
+  readSessionEvents(
+    cursor: SessionEventCursor,
+    options?: RequestOptions,
+  ): Promise<SessionEventBatch>;
   /** Await retained events for 1..750 milliseconds, returning an empty batch on expiry. */
-  waitSessionEvents(cursor: SessionEventCursor, timeoutMs?: number): Promise<SessionEventBatch>;
+  waitSessionEvents(
+    cursor: SessionEventCursor,
+    timeoutMs?: number,
+    options?: RequestOptions,
+  ): Promise<SessionEventBatch>;
   /** Rename a session resolved against the current server instance. */
-  renameSession(session: bigint, name: string): Promise<void>;
+  renameSession(session: bigint, name: string, options?: RequestOptions): Promise<void>;
   /** Explicitly remove a session; closing this connection never invokes this operation. */
-  killSession(session: bigint): Promise<void>;
+  killSession(session: bigint, options?: RequestOptions): Promise<void>;
   /** Queue up to 64 KiB of input; accepted bytes may be delivered after completion. */
-  sendPaneInput(pane: bigint, bytes: Uint8Array): Promise<void>;
+  sendPaneInput(pane: bigint, bytes: Uint8Array, options?: RequestOptions): Promise<void>;
   /** Read retained raw pane output and report discarded history as a gap. */
-  readPaneOutput(pane: bigint): Promise<Buffer>;
+  readPaneOutput(pane: bigint, options?: RequestOptions): Promise<Buffer>;
   /** Await a nonempty byte pattern with a deadline of 1..750 milliseconds. */
-  waitPaneOutput(pane: bigint, needle: Uint8Array, timeoutMs?: number): Promise<Buffer>;
+  waitPaneOutput(
+    pane: bigint,
+    needle: Uint8Array,
+    timeoutMs?: number,
+    options?: RequestOptions,
+  ): Promise<Buffer>;
   /** Link a shared window at an unused index in the destination session. */
-  linkWindow(window: bigint, session: bigint, index: number): Promise<WindowLinkSnapshot>;
+  linkWindow(
+    window: bigint,
+    session: bigint,
+    index: number,
+    options?: RequestOptions,
+  ): Promise<WindowLinkSnapshot>;
   /** Remove one window membership while preserving windows retained by other memberships. */
-  unlinkWindow(windowLink: bigint): Promise<void>;
+  unlinkWindow(windowLink: bigint, options?: RequestOptions): Promise<void>;
   /** Materialize a session's window memberships in index order. */
-  windowLinks(session: bigint): Promise<WindowLinkSnapshot[]>;
+  windowLinks(session: bigint, options?: RequestOptions): Promise<WindowLinkSnapshot[]>;
   /** Materialize shared window state independently of its session memberships. */
-  window(window: bigint): Promise<WindowSnapshot>;
+  window(window: bigint, options?: RequestOptions): Promise<WindowSnapshot>;
   /** Create a PTY-backed window at an unused session index without selecting it. */
   createWindow(
     session: bigint,
     index: number,
     name: string,
     command?: string,
+    options?: RequestOptions,
   ): Promise<WindowLinkSnapshot>;
   /** Select a window membership and return its owning session. */
-  selectWindow(windowLink: bigint): Promise<SessionSnapshot>;
+  selectWindow(windowLink: bigint, options?: RequestOptions): Promise<SessionSnapshot>;
   /** Rename a shared window while preserving every session membership and selection. */
-  renameWindow(window: bigint, name: string): Promise<WindowSnapshot>;
+  renameWindow(window: bigint, name: string, options?: RequestOptions): Promise<WindowSnapshot>;
   /** Select the session's next window index, wrapping after its final membership. */
-  nextWindow(session: bigint): Promise<SessionSnapshot>;
+  nextWindow(session: bigint, options?: RequestOptions): Promise<SessionSnapshot>;
   /** Arrange a shared window using a named tmux preset, preserving pane order and selection. */
   selectLayout(
     window: bigint,
@@ -406,100 +446,124 @@ export class ServerConnection {
       | "main-vertical"
       | "main-vertical-mirrored"
       | "tiled",
+    options?: RequestOptions,
   ): Promise<WindowSnapshot>;
   /** Arrange the next named layout, choosing even-horizontal before any preset selection. */
-  nextLayout(window: bigint): Promise<WindowSnapshot>;
+  nextLayout(window: bigint, options?: RequestOptions): Promise<WindowSnapshot>;
   /** Arrange the previous named layout, choosing tiled before any preset selection. */
-  previousLayout(window: bigint): Promise<WindowSnapshot>;
+  previousLayout(window: bigint, options?: RequestOptions): Promise<WindowSnapshot>;
   /** Select the session's previous window index, wrapping before its first membership. */
-  previousWindow(session: bigint): Promise<SessionSnapshot>;
+  previousWindow(session: bigint, options?: RequestOptions): Promise<SessionSnapshot>;
   /** Copy pane text with terminal freshness and program-input state, separately from raw bytes. */
-  readPaneText(pane: bigint): Promise<PaneTextSnapshot>;
+  readPaneText(pane: bigint, options?: RequestOptions): Promise<PaneTextSnapshot>;
   /** Materialize connection-lifetime clients in stable identity order. */
-  clients(): Promise<ClientSnapshot[]>;
+  clients(options?: RequestOptions): Promise<ClientSnapshot[]>;
   /** Attach an identified ordinary client to a retained session. */
-  attachClient(client: bigint, session: bigint): Promise<ClientSnapshot>;
+  attachClient(client: bigint, session: bigint, options?: RequestOptions): Promise<ClientSnapshot>;
   /** End one client's attachment while retaining both client and session. */
-  detachClient(client: bigint): Promise<ClientSnapshot>;
+  detachClient(client: bigint, options?: RequestOptions): Promise<ClientSnapshot>;
   /** Remeasure an attached client's retained TTY and resize its selected window. */
-  resizeClient(client: bigint): Promise<ClientSnapshot>;
+  resizeClient(client: bigint, options?: RequestOptions): Promise<ClientSnapshot>;
   /** Copy one stock client's selected wire profile, evidence, support, and limits. */
-  stockClientCompatibility(client: bigint): Promise<StockConnectionCompatibility>;
+  stockClientCompatibility(
+    client: bigint,
+    options?: RequestOptions,
+  ): Promise<StockConnectionCompatibility>;
   /** Split one pane, start its command, and optionally zoom the selected new pane. */
   splitPane(
     pane: bigint,
     orientation: "left_right" | "top_bottom",
     command?: string,
     zoomNewPane?: boolean,
+    options?: RequestOptions,
   ): Promise<PaneSnapshot>;
   /** Materialize a shared window's panes in logical pane order. */
-  panes(window: bigint): Promise<PaneSnapshot[]>;
+  panes(window: bigint, options?: RequestOptions): Promise<PaneSnapshot[]>;
   /** Move a pane border by cells, preserving window size and selection. */
   resizePane(
     pane: bigint,
     direction: "left" | "right" | "up" | "down",
     cells?: number,
+    options?: RequestOptions,
   ): Promise<PaneSnapshot>;
   /** Request positive absolute columns then rows while preserving window size and selection. */
-  resizePaneTo(pane: bigint, columns?: number | null, rows?: number | null): Promise<PaneSnapshot>;
+  resizePaneTo(
+    pane: bigint,
+    columns?: number | null,
+    rows?: number | null,
+    options?: RequestOptions,
+  ): Promise<PaneSnapshot>;
   /** Select a live pane, optionally transferring existing zoom to a different pane. */
-  selectPane(pane: bigint, preserveZoom?: boolean): Promise<PaneSnapshot>;
+  selectPane(pane: bigint, preserveZoom?: boolean, options?: RequestOptions): Promise<PaneSnapshot>;
   /** Toggle shared-window zoom; singletons stay unzoomed and unzooming retains selection. */
-  togglePaneZoom(pane: bigint): Promise<WindowZoomSnapshot>;
+  togglePaneZoom(pane: bigint, options?: RequestOptions): Promise<WindowZoomSnapshot>;
   /** Copy a shared window's owner-qualified zoom target and metadata revision. */
-  windowZoom(window: bigint): Promise<WindowZoomSnapshot>;
+  windowZoom(window: bigint, options?: RequestOptions): Promise<WindowZoomSnapshot>;
   /** Store up to 256 KiB under an explicit server-global paste-buffer name. */
-  setPasteBuffer(name: string, bytes: Uint8Array): Promise<void>;
+  setPasteBuffer(name: string, bytes: Uint8Array, options?: RequestOptions): Promise<void>;
   /** Copy arbitrary bytes from one explicitly named server-global paste buffer. */
-  readPasteBuffer(name: string): Promise<Buffer>;
+  readPasteBuffer(name: string, options?: RequestOptions): Promise<Buffer>;
   /** Delete one explicitly named server-global paste buffer. */
-  deletePasteBuffer(name: string): Promise<void>;
+  deletePasteBuffer(name: string, options?: RequestOptions): Promise<void>;
   /** Queue one named buffer for a pane using tmux's default line separator. */
-  pasteBufferIntoPane(name: string, pane: bigint): Promise<void>;
+  pasteBufferIntoPane(name: string, pane: bigint, options?: RequestOptions): Promise<void>;
   /** Create a nonempty automatic buffer, evicting the oldest automatic entry at capacity. */
-  addPasteBuffer(bytes: Uint8Array): Promise<PasteBufferSnapshot | null>;
+  addPasteBuffer(bytes: Uint8Array, options?: RequestOptions): Promise<PasteBufferSnapshot | null>;
   /** Copy named and automatic buffer metadata in newest-first storage order. */
-  pasteBuffers(): Promise<PasteBufferSnapshot[]>;
+  pasteBuffers(options?: RequestOptions): Promise<PasteBufferSnapshot[]>;
   /** Queue the newest automatic buffer for a live pane; an empty automatic store adds no input. */
-  pasteTopBuffer(pane: bigint): Promise<void>;
+  pasteTopBuffer(pane: bigint, options?: RequestOptions): Promise<void>;
   /** Assign a global window default or one shared window's explicit option override. */
-  setWindowOption(target: bigint | null, name: string, value: string): Promise<void>;
+  setWindowOption(
+    target: bigint | null,
+    name: string,
+    value: string,
+    options?: RequestOptions,
+  ): Promise<void>;
   /** Copy owner-qualified effective window options or their global defaults. */
-  windowOptions(target: bigint | null): Promise<WindowOptionsSnapshot>;
+  windowOptions(target: bigint | null, options?: RequestOptions): Promise<WindowOptionsSnapshot>;
   /** Freeze retained pane backing; re-entry preserves the existing mode and selection. */
-  enterCopyMode(pane: bigint): Promise<void>;
+  enterCopyMode(pane: bigint, options?: RequestOptions): Promise<void>;
   /** Move a frozen cursor by relative cells; zero count preserves mode state. */
   moveCopyCursor(
     pane: bigint,
     direction: "left" | "right" | "up" | "down",
     count?: number,
+    options?: RequestOptions,
   ): Promise<void>;
   /** Move a frozen cursor to an uncounted logical-line or history boundary. */
   moveCopyCursorTo(
     pane: bigint,
     destination: "line_start" | "line_end" | "history_start" | "history_end",
+    options?: RequestOptions,
   ): Promise<void>;
   /** Scroll frozen backing by line or page steps; zero count preserves mode state. */
   scrollCopyMode(
     pane: bigint,
     motion: "line_up" | "line_down" | "half_page_up" | "half_page_down" | "page_up" | "page_down",
     count?: number,
+    options?: RequestOptions,
   ): Promise<void>;
   /** Begin character selection at the current frozen cursor. */
-  beginCopySelection(pane: bigint): Promise<void>;
+  beginCopySelection(pane: bigint, options?: RequestOptions): Promise<void>;
   /** Clear selection and clip its cursor using current window keys. */
-  clearCopySelection(pane: bigint): Promise<void>;
+  clearCopySelection(pane: bigint, options?: RequestOptions): Promise<void>;
   /** Store selected cells as an automatic buffer before clearing selection or leaving copy mode. */
   copySelection(
     pane: bigint,
     disposition?: "keep_selection" | "clear_selection" | "cancel_mode",
+    options?: RequestOptions,
   ): Promise<PasteBufferSnapshot | null>;
   /** Leave copy mode for the live program display; inactive panes stay unchanged. */
-  cancelCopyMode(pane: bigint): Promise<void>;
+  cancelCopyMode(pane: bigint, options?: RequestOptions): Promise<void>;
   /** Copy owner-qualified mode state and display freshness, including inactive observations. */
-  copyMode(pane: bigint): Promise<CopyModeSnapshot>;
+  copyMode(pane: bigint, options?: RequestOptions): Promise<CopyModeSnapshot>;
   /** Establish an atomic session baseline and an independently cancellable event stream. */
-  subscribeSessions(): Promise<SessionEventStream>;
+  subscribeSessions(options?: RequestOptions): Promise<SessionEventStream>;
   /** Close this facade's request admission while preserving persistent sessions. */
   close(): void;
+  /** Close admission and await all owned native requests and deliveries. */
+  closeAsync(): Promise<void>;
+  /** Drain this connection during asynchronous resource disposal. */
+  [Symbol.asyncDispose](): Promise<void>;
 }

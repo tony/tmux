@@ -390,8 +390,10 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
 endif()
 
 if(TMUX_CXX_BUILD_NODE_BINDING)
-  add_custom_command(OUTPUT "${CMAKE_SOURCE_DIR}/bindings/node/index.d.ts"
+  set(node_contracts "${CMAKE_BINARY_DIR}/generated/node_operation_contracts.hpp")
+  add_custom_command(OUTPUT "${CMAKE_SOURCE_DIR}/bindings/node/index.d.ts" "${node_contracts}"
     COMMAND "${Python_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/support/codegen/node/generate.py"
+      --contracts-output "${node_contracts}"
     DEPENDS api/exposure.toml support/codegen/exposure.py support/codegen/node/generate.py
       include/tmux_cxx/connection/server_connection.hpp
       include/tmux_cxx/client/client_snapshot.hpp
@@ -414,7 +416,7 @@ if(TMUX_CXX_BUILD_NODE_BINDING)
       include/tmux_cxx/window/mode_keys.hpp
     VERBATIM)
   add_custom_target(node_declarations ALL
-    DEPENDS "${CMAKE_SOURCE_DIR}/bindings/node/index.d.ts")
+    DEPENDS "${CMAKE_SOURCE_DIR}/bindings/node/index.d.ts" "${node_contracts}")
 endif()
 
 if(TMUX_CXX_BUILD_PYTHON_BINDING)
@@ -474,8 +476,11 @@ if(TMUX_CXX_BUILD_NODE_BINDING)
   if(NOT EXISTS "${node_headers}/node_api.h" OR NOT EXISTS "${node_api_headers}/napi.h")
     message(FATAL_ERROR "Node and node-addon-api are required; run the documented bootstrap")
   endif()
-  add_library(tmux_cxx_node MODULE bindings/node/addon.cpp)
+  add_library(tmux_cxx_node MODULE bindings/node/addon.cpp
+    bindings/node/node_request_scheduler.cpp bindings/node/node_connection_state.cpp
+    bindings/node/node_request_delivery.cpp)
   target_include_directories(tmux_cxx_node SYSTEM PRIVATE "${node_headers}" "${node_api_headers}")
+  target_include_directories(tmux_cxx_node PRIVATE "${CMAKE_BINARY_DIR}/generated")
   target_compile_definitions(tmux_cxx_node PRIVATE NAPI_VERSION=10
     NODE_ADDON_API_CPP_EXCEPTIONS NODE_ADDON_API_CPP_EXCEPTIONS_ALL)
   target_link_libraries(tmux_cxx_node PRIVATE tmux_cxx_connection)

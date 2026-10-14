@@ -1,5 +1,6 @@
 import {
   ServerConnection,
+  type ConnectionOptions,
   type CopyModeSnapshot,
   type CopyModeStateSnapshot,
   type CopyPosition,
@@ -7,10 +8,12 @@ import {
   type PaneSnapshot,
   type PaneTextSnapshot,
   type PasteBufferSnapshot,
+  type RequestOptions,
   type SessionEventStream,
   type SessionEventStreamItem,
   type SessionSnapshot,
   type StockConnectionCompatibility,
+  type TmuxError,
   type WindowSnapshot,
   type WindowOptionsSnapshot,
   type WindowZoomSnapshot,
@@ -18,6 +21,22 @@ import {
 
 /** Exercise promise results, byte arrays, bigint identities, and session values. */
 async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
+  const request: RequestOptions = { signal: new AbortController().signal, timeoutMs: 150 };
+  const settings: ConnectionOptions = {
+    timeoutMs: 900,
+    maxPending: 16,
+    requestWorkers: 2,
+    waitWorkers: 2,
+  };
+  const controlled = new ServerConnection("socket", settings);
+  await controlled.sessions(request);
+  await controlled.createSession("controlled", undefined, request);
+  await controlled.splitPane(1n, "left_right", undefined, undefined, request);
+  await controlled.resizePaneTo(1n, undefined, undefined, request);
+  await controlled.waitPaneOutput(1n, Buffer.from("ready"), undefined, request);
+  await controlled.subscribeSessions(request);
+  await controlled.closeAsync();
+  await controlled[Symbol.asyncDispose]();
   const session: SessionSnapshot = await client.createSession("typed", "/bin/sh");
   const pane: bigint = session.pane;
   await client.sendPaneInput(pane, Buffer.from("printf ok\\n\n"));
@@ -120,3 +139,9 @@ async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
   return sessions[0];
 }
 void consumer;
+
+/** Preserve exact effect classifications on native request failures. */
+function effects(error: TmuxError): "none" | "possible" | "reported_success" {
+  return error.effects;
+}
+void effects;
