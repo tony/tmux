@@ -15,7 +15,7 @@ struct SelectPaneCommand {
         SelectPane::description.id}; ///< Required native operation.
     /** @brief Borrowed spellings and the required pane operation identity. */
     static constexpr commands::CommandDescription description{"select-pane", aliases, operations};
-    /** @brief Require exactly one explicit percent-prefixed pane target. */
+    /** @brief Require one exact pane target and optionally preserve existing zoom with -Z. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Execute shared pane selection and return no command-stream output. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,

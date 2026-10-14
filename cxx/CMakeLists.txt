@@ -291,6 +291,7 @@ add_library(tmux_cxx_server STATIC
   src/pane/operations/resize_pane.cpp
   src/pane/operations/resize_pane_to.cpp
   src/pane/operations/toggle_pane_zoom.cpp
+  src/pane/operations/toggle_pane_zoom_key_binding.cpp
   src/pane/operations/list_panes.cpp
   src/pane/operations/send_pane_input.cpp src/pane/operations/read_pane_output.cpp
   src/pane/operations/read_pane_text.cpp
@@ -485,6 +486,7 @@ if(BUILD_TESTING)
     tests/cpp/window_layout_test.cpp
     tests/cpp/window_layout_cycle_test.cpp
     tests/cpp/window_zoom_test.cpp
+    tests/cpp/window_zoom_commands_test.cpp
     tests/cpp/native_request_capabilities_test.cpp
     tests/cpp/window_layout_commands_test.cpp
     tests/cpp/command_registry_test.cpp tests/cpp/control_command_line_test.cpp
@@ -592,6 +594,15 @@ if(BUILD_TESTING)
     set_tests_properties(python-pane-absolute-reference PROPERTIES
       ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
       WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    add_test(NAME python-pane-zoom-clients COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/pz-client"
+      -m "not slow" "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_zoom.py")
+    add_test(NAME python-pane-zoom-reference COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/pz-ref"
+      -m slow "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_zoom.py")
+    set_tests_properties(python-pane-zoom-reference PROPERTIES
+      ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     # Layout reference matrices retain five-second bounds outside the mid loop.
     function(tmux_cxx_add_layout_reference_test name case)
       add_test(NAME "python-layout-${name}" COMMAND "${Python_EXECUTABLE}" -m pytest -q
@@ -620,7 +631,7 @@ if(BUILD_TESTING)
     set_tests_properties(python-server python-shared-server python-session-events
       python-native-protocol python-stock-compatibility
       python-stock-commands python-stock-session-lifecycle python-stock-copy-mode
-      python-layout-cycle-clients
+      python-layout-cycle-clients python-pane-zoom-clients
       python-copy-mode-clients python-tooling
       node-server node-server-lts PROPERTIES
       ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "mid"

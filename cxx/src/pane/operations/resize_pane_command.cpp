@@ -13,7 +13,7 @@ namespace {
 TmuxError resize_pane_syntax_error() {
     return {TmuxErrorCode::invalid_argument,
             "supported syntax: resize-pane -t %pane (-L|-R|-U|-D [cells] | -x columns [-y rows] | "
-            "-y rows)"};
+            "-y rows | -Z)"};
 }
 
 /** @brief Parse a complete positive cell count within stock tmux's signed integer bound. */
@@ -35,10 +35,11 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
     std::optional<std::uint32_t> cells;
     std::optional<std::uint32_t> columns;
     std::optional<std::uint32_t> rows;
+    bool toggle_zoom = false;
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         const auto &argument = arguments[index];
         if (argument == "-L" || argument == "-R" || argument == "-U" || argument == "-D") {
-            if (direction || columns || rows) {
+            if (direction || columns || rows || toggle_zoom) {
                 return std::unexpected(resize_pane_syntax_error());
             }
             if (argument == "-L") {
@@ -51,7 +52,7 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
                 direction = PaneResizeDirection::down;
             }
         } else if (argument == "-x" || argument == "-y") {
-            if (direction || cells || ++index == arguments.size()) {
+            if (direction || cells || toggle_zoom || ++index == arguments.size()) {
                 return std::unexpected(resize_pane_syntax_error());
             }
             auto &dimension = argument == "-x" ? columns : rows;
@@ -62,6 +63,11 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
             if (!dimension) {
                 return std::unexpected(resize_pane_syntax_error());
             }
+        } else if (argument == "-Z") {
+            if (toggle_zoom || direction || cells || columns || rows) {
+                return std::unexpected(resize_pane_syntax_error());
+            }
+            toggle_zoom = true;
         } else if (argument == "-t") {
             if (pane || ++index == arguments.size()) {
                 return std::unexpected(resize_pane_syntax_error());
@@ -71,7 +77,7 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
                 return std::unexpected(resize_pane_syntax_error());
             }
         } else {
-            if (columns || rows || cells || index + 1 != arguments.size()) {
+            if (columns || rows || cells || toggle_zoom || index + 1 != arguments.size()) {
                 return std::unexpected(resize_pane_syntax_error());
             }
             cells = resize_cell_count(argument);
@@ -80,8 +86,11 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
             }
         }
     }
-    if (!pane || (!direction && !columns && !rows)) {
+    if (!pane || (!direction && !columns && !rows && !toggle_zoom)) {
         return std::unexpected(resize_pane_syntax_error());
+    }
+    if (toggle_zoom) {
+        return Request{TogglePaneZoom::Request{*pane}};
     }
     if (direction) {
         return Request{ResizePane::Request{*pane, *direction, cells.value_or(1)}};
@@ -91,19 +100,21 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
 
 Result<commands::CommandOutcome> ResizePaneCommand::execute(commands::CommandInvocation &invocation,
                                                             Request request) {
-    const auto resized = std::visit(
+    /** @brief Finish stock output without exposing the operation's copied native result. */
+    const auto completed = [](const auto &) {
+        return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    };
+    return std::visit(
         /** @brief Invoke the typed operation selected by the validated stock request. */
-        [&invocation](auto resize) -> Result<PaneSnapshot> {
+        [&invocation, &completed](auto resize) -> Result<commands::CommandOutcome> {
             if constexpr (std::same_as<decltype(resize), ResizePane::Request>) {
-                return ResizePane::execute(invocation.server, resize);
+                return ResizePane::execute(invocation.server, resize).transform(completed);
+            } else if constexpr (std::same_as<decltype(resize), ResizePaneTo::Request>) {
+                return ResizePaneTo::execute(invocation.server, resize).transform(completed);
             } else {
-                return ResizePaneTo::execute(invocation.server, resize);
+                return TogglePaneZoom::execute(invocation.server, resize).transform(completed);
             }
         },
         request);
-    if (!resized) {
-        return std::unexpected(resized.error());
-    }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
 }
 } // namespace tmux_cxx

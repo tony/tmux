@@ -198,7 +198,9 @@ TEST(TmuxProtocol, CompatibilitySeparatesEvidenceFromReleaseClaims) {
     EXPECT_EQ(report.tier, SupportTier::general);
     EXPECT_EQ(report.support, CapabilitySupport::limited);
     EXPECT_EQ(report.verification, CompatibilityVerification::tested_subset);
-    EXPECT_EQ(report.quirks, std::vector<std::string>{"copy_keys_store_server_buffer"});
+    EXPECT_EQ(report.quirks, (std::vector<std::string>{"layout_requests_validate_before_effects",
+                                                       "zoom_resize_commits_final_geometry",
+                                                       "copy_keys_store_server_buffer"}));
     EXPECT_FALSE(report.evidence.empty());
     EXPECT_TRUE(std::ranges::contains(
         report.limitations,
@@ -219,7 +221,7 @@ TEST(TmuxProtocol, CompatibilitySeparatesEvidenceFromReleaseClaims) {
     EXPECT_TRUE(std::ranges::contains(
         report.limitations,
         "the prefix table contains C-b send-prefix, quote and percent split, d detach, "
-        "o next-pane, [ copy mode, ] default paste, n/p window navigation, Space layout "
+        "o next-pane, [ copy mode, ] default paste, z zoom, n/p window navigation, Space layout "
         "cycling, and digit window "
         "indices; missing indices preserve selection and attachment and report a bounded "
         "client error; creation keys and configurable tables remain "

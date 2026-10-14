@@ -200,7 +200,11 @@ def test_stock_attach_routes_terminal_and_preserves_session(server: str, fixture
             assert "set-option" in compatibility.commands
             assert "split-window" in compatibility.commands
             assert "resize-pane" in compatibility.commands
-            assert compatibility.quirks == ["copy_keys_store_server_buffer"]
+            assert compatibility.quirks == [
+                "layout_requests_validate_before_effects",
+                "zoom_resize_commits_final_geometry",
+                "copy_keys_store_server_buffer",
+            ]
             assert compatibility.evidence and compatibility.limitations
             assert any("3.4 residual allocation" in limit for limit in compatibility.limitations)
             window = observer.window(session.window)
@@ -361,7 +365,11 @@ def test_zero_sized_stock_terminal_reports_named_quirk(server: str) -> None:
                 assert len(clients) == 1
                 assert (clients[0].rows, clients[0].columns) == (24, 80)
                 compatibility = observer.stock_client_compatibility(clients[0].id)
-                assert compatibility.quirks == ["zero_terminal_dimensions_use_defaults"]
+                assert compatibility.quirks == [
+                    "layout_requests_validate_before_effects",
+                    "zoom_resize_commits_final_geometry",
+                    "zero_terminal_dimensions_use_defaults",
+                ]
                 assert "zero rows use 24 and zero columns use 80" in compatibility.limitations
     finally:
         os.close(master)
@@ -409,7 +417,11 @@ def test_stock_control_mode_executes_registered_commands(server: str, fixture: s
             assert compatibility.tier == "general"
             assert compatibility.support == "limited"
             assert compatibility.verification == "tested_subset"
-            assert compatibility.quirks == ["unattached_control_channel_stays_open"]
+            assert compatibility.quirks == [
+                "layout_requests_validate_before_effects",
+                "zoom_resize_commits_final_geometry",
+                "unattached_control_channel_stays_open",
+            ]
             assert "rename-session" in compatibility.commands
             assert any(
                 "one registered command per line" in value for value in compatibility.limitations

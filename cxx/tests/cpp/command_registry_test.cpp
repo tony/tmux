@@ -241,7 +241,7 @@ TEST(CommandRegistry, SplitWindowUsesTypedPaneOperation) {
     ASSERT_TRUE(selected);
     EXPECT_TRUE(selected->at(0).active);
     EXPECT_FALSE(selected->at(1).active);
-    std::vector<std::string> unsupported{"split-window", "-Z", "-t", "%1"};
+    std::vector<std::string> unsupported{"split-window", "-P", "-t", "%1"};
     EXPECT_FALSE(command_catalog->invoke(invocation, unsupported));
     std::vector<std::string> invalid_select{"select-pane", "-L", "-t", "%2"};
     EXPECT_FALSE(command_catalog->invoke(invocation, invalid_select));

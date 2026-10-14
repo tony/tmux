@@ -9,7 +9,7 @@ namespace {
 /** @brief Return the exact stock subset advertised by this command adapter. */
 TmuxError split_window_syntax_error() {
     return {TmuxErrorCode::invalid_argument,
-            "supported syntax: split-window [-h|-v] -t %pane [command]"};
+            "supported syntax: split-window [-h|-v] [-Z] -t %pane [command]"};
 }
 } // namespace
 
@@ -18,6 +18,7 @@ SplitWindowCommand::read(std::span<const std::string> arguments) {
     std::optional<PaneId> pane;
     std::optional<PaneSplitOrientation> explicit_orientation;
     std::optional<std::string> command;
+    bool zoom_new_pane = false;
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         const auto &argument = arguments[index];
         if (argument == "-h" || argument == "-v") {
@@ -26,6 +27,13 @@ SplitWindowCommand::read(std::span<const std::string> arguments) {
             }
             explicit_orientation = argument == "-h" ? PaneSplitOrientation::left_right
                                                     : PaneSplitOrientation::top_bottom;
+            continue;
+        }
+        if (argument == "-Z") {
+            if (zoom_new_pane) {
+                return std::unexpected(split_window_syntax_error());
+            }
+            zoom_new_pane = true;
             continue;
         }
         if (argument == "-t") {
@@ -47,7 +55,7 @@ SplitWindowCommand::read(std::span<const std::string> arguments) {
         return std::unexpected(split_window_syntax_error());
     }
     return Request{*pane, explicit_orientation.value_or(PaneSplitOrientation::top_bottom),
-                   command.value_or("/bin/sh")};
+                   command.value_or("/bin/sh"), zoom_new_pane};
 }
 
 Result<commands::CommandOutcome>

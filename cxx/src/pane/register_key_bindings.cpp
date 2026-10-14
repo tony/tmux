@@ -4,6 +4,7 @@
 #include "pane/operations/select_next_pane_key_binding.hpp"
 #include "pane/operations/send_prefix_key_binding.hpp"
 #include "pane/operations/split_pane_key_bindings.hpp"
+#include "pane/operations/toggle_pane_zoom_key_binding.hpp"
 
 namespace tmux_cxx {
 namespace {
@@ -73,6 +74,9 @@ Result<void> register_pane_key_bindings(key_table::KeyBindingRegistry &registry)
         return registration;
     }
     if (auto registration = registry.add<EnterCopyModeKeyBinding>(); !registration) {
+        return registration;
+    }
+    if (auto registration = registry.add<TogglePaneZoomKeyBinding>(); !registration) {
         return registration;
     }
     using namespace key_table;

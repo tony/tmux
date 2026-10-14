@@ -11,6 +11,8 @@ enum class ProtocolQuirk : std::uint8_t {
     zero_terminal_dimensions_use_defaults,
     unattached_control_channel_stays_open,
     copy_keys_store_server_buffer,
+    layout_requests_validate_before_effects,
+    zoom_resize_commits_final_geometry,
 };
 
 /** @brief Declare where one adjustment applies and the fidelity change users can observe. */
@@ -55,6 +57,30 @@ constexpr ProtocolQuirkDescription protocol_quirk(ProtocolQuirk quirk) {
                 "default copy-pipe keys store an automatic server buffer and cancel copy mode; "
                 "clipboard, copy-command, and external pipelines are not invoked",
                 true};
+    case ProtocolQuirk::layout_requests_validate_before_effects:
+        return {
+            quirk,
+            "layout_requests_validate_before_effects",
+            ProtocolDirection::stock_client_to_cxx_server,
+            static_cast<std::uint8_t>((1U << static_cast<unsigned>(ConnectionMode::command)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::interactive)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::control))),
+            "validate layout requests before preparing shared-window changes",
+            "invalid or unsupported layout requests preserve zoom, geometry, and selection; "
+            "stock tmux may unzoom before reporting an error",
+            true};
+    case ProtocolQuirk::zoom_resize_commits_final_geometry:
+        return {
+            quirk,
+            "zoom_resize_commits_final_geometry",
+            ProtocolDirection::stock_client_to_cxx_server,
+            static_cast<std::uint8_t>((1U << static_cast<unsigned>(ConnectionMode::command)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::interactive)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::control))),
+            "prepare terminal and copy state for the final shared-window geometry",
+            "zoom transitions omit stock tmux's intermediate unzoom-resize-rezoom terminal "
+            "reflows and resize signals",
+            true};
     }
     return {quirk,     "unknown", ProtocolDirection::stock_client_to_cxx_server, 0, "unknown",
             "unknown", true};

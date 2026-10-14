@@ -21,7 +21,9 @@ void retain_protocol_quirks(const StockConnectionCompatibility &previous,
                             StockConnectionCompatibility &replacement) {
     for (const auto quirk : {ProtocolQuirk::zero_terminal_dimensions_use_defaults,
                              ProtocolQuirk::unattached_control_channel_stays_open,
-                             ProtocolQuirk::copy_keys_store_server_buffer}) {
+                             ProtocolQuirk::copy_keys_store_server_buffer,
+                             ProtocolQuirk::layout_requests_validate_before_effects,
+                             ProtocolQuirk::zoom_resize_commits_final_geometry}) {
         const auto declaration = protocol_quirk(quirk);
         if (std::ranges::contains(previous.quirks, declaration.name)) {
             (void)activate_protocol_quirk(replacement, quirk);

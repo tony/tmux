@@ -21,6 +21,8 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
         report.limitations.push_back("server support requires a #{version} response");
         return report;
     }
+    (void)activate_protocol_quirk(report, ProtocolQuirk::layout_requests_validate_before_effects);
+    (void)activate_protocol_quirk(report, ProtocolQuirk::zoom_resize_commits_final_geometry);
     report.evidence.push_back("descriptor-bearing identification selected the framing profile");
     report.verification = CompatibilityVerification::tested_subset;
     report.evidence.push_back(profile.layout == legacy_profile.layout
@@ -53,10 +55,14 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
         "has-session and kill-session require -t exact session names or $identities; implicit "
         "targets, -a/-C/-g flags, and extra operands are unsupported");
     report.limitations.push_back(
-        "resize-pane requires exact -t %pane and a direction with an optional count or -x/-y "
-        "dimensions in 1..2147483647; zero, percentages, mixed forms, duplicate flags, zoom, "
-        "mouse resizing, implicit targets, and layout notifications are "
+        "resize-pane requires exact -t %pane and an isolated -Z toggle, a direction with an "
+        "optional count, or -x/-y dimensions in 1..2147483647; zero, percentages, mixed forms, "
+        "duplicate flags, mouse resizing, implicit targets, and layout notifications are "
         "unsupported");
+    report.limitations.push_back(
+        "select-pane -Z preserves existing zoom while selecting an exact -t %pane; "
+        "split-window -Z zooms its resulting pane; implicit targets and mixed zoom-resize forms "
+        "are unsupported");
     report.limitations.push_back(
         "select-layout requires exact -t session:index and a named preset or -n/-p; "
         "next-layout and previous-layout require the same explicit target; main sizes use "
@@ -153,9 +159,10 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
                                      "capability-sensitive glyphs or styles");
         report.limitations.push_back(
             "the prefix table contains C-b send-prefix, quote and percent split, d detach, "
-            "o next-pane, [ copy mode, ] default paste, n/p window navigation, Space layout "
-            "cycling, and digit window "
-            "indices; missing indices preserve selection and attachment and report a bounded "
+            "o next-pane, [ copy mode, ] default paste, z zoom, n/p window navigation, Space "
+            "layout "
+            "cycling, and digit window indices; missing indices preserve selection and "
+            "attachment and report a bounded "
             "client error; creation keys and configurable tables remain "
             "unsupported");
         report.limitations.push_back(

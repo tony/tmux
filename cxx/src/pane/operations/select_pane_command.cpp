@@ -2,23 +2,41 @@
 
 #include "pane/pane_target.hpp"
 
+#include <optional>
+
 namespace tmux_cxx {
 namespace {
 /** @brief Return the exact stock subset advertised by this command adapter. */
 TmuxError select_pane_syntax_error() {
-    return {TmuxErrorCode::invalid_argument, "supported syntax: select-pane -t %pane"};
+    return {TmuxErrorCode::invalid_argument, "supported syntax: select-pane [-Z] -t %pane"};
 }
 } // namespace
 
 Result<SelectPaneCommand::Request> SelectPaneCommand::read(std::span<const std::string> arguments) {
-    if (arguments.size() != 2 || arguments[0] != "-t") {
-        return std::unexpected(select_pane_syntax_error());
+    std::optional<PaneId> pane;
+    bool preserve_zoom = false;
+    for (std::size_t index = 0; index < arguments.size(); ++index) {
+        if (arguments[index] == "-Z") {
+            if (preserve_zoom) {
+                return std::unexpected(select_pane_syntax_error());
+            }
+            preserve_zoom = true;
+        } else if (arguments[index] == "-t") {
+            if (pane || ++index == arguments.size()) {
+                return std::unexpected(select_pane_syntax_error());
+            }
+            pane = parse_pane_target(arguments[index]);
+            if (!pane) {
+                return std::unexpected(select_pane_syntax_error());
+            }
+        } else {
+            return std::unexpected(select_pane_syntax_error());
+        }
     }
-    const auto pane = parse_pane_target(arguments[1]);
     if (!pane) {
         return std::unexpected(select_pane_syntax_error());
     }
-    return Request{*pane};
+    return Request{*pane, preserve_zoom};
 }
 
 Result<commands::CommandOutcome> SelectPaneCommand::execute(commands::CommandInvocation &invocation,
