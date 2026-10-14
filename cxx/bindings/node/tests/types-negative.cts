@@ -13,6 +13,12 @@ async function consumer(client: ServerConnection): Promise<void> {
   const wrongClose: number = await client.closeAsync();
   const wrongDisposal: string = await client[Symbol.asyncDispose]();
   await client.renameSession(1, "bad-number-id");
+  await client.waitForSignal(1);
+  await client.waitForSignal("gate", "soon");
+  await client.signalWaitChannel(1);
+  await client.lockWaitChannel("gate", undefined, { signal: "abort" });
+  await client.unlockWaitChannel(1);
+  const wrongWait: string = await client.waitForSignal("gate");
   await client.sessionWindowSelection(1);
   await client.sessionWindowSelection(1n, { signal: "abort" });
   const wrongSelection: string = await client.sessionWindowSelection(1n);
@@ -71,6 +77,7 @@ async function consumer(client: ServerConnection): Promise<void> {
   console.log(wrongDisposal);
   console.log(wrongWindowLayout, wrongPaneStatus, wrongHistoryBytes, wrongDead, wrongLayoutText);
   console.log(wrongSelection, wrongPreviousLink);
+  console.log(wrongWait);
 }
 void consumer;
 

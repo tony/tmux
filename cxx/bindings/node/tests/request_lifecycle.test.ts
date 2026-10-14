@@ -218,6 +218,71 @@ async function observationCapacity(): Promise<void> {
 
 test("observation saturation preserves request and async-context progress", observationCapacity);
 
+/** Keep named waits off the ordinary lane and release global locks only through explicit unlock. */
+async function namedWaitChannels(): Promise<void> {
+  const socket = await startDaemon();
+  const owner = new ServerConnection(socket);
+  const connection = new ServerConnection(socket, { requestWorkers: 1, waitWorkers: 1 });
+  try {
+    const serverInstance = (await connection.windowOptions(null)).serverInstance;
+    const signal = AbortSignal.abort("unadmitted-lock");
+    await expect(
+      connection.lockWaitChannel("pre-aborted", undefined, { signal }),
+    ).rejects.toMatchObject({
+      code: "cancelled",
+      operation: "wait_channel.lock",
+      serverInstance,
+      effects: "none",
+    });
+    await owner.lockWaitChannel("pre-aborted");
+    await owner.unlockWaitChannel("pre-aborted");
+    await Promise.all(
+      [0, 751].map(
+        /** Reject invalid native wait bounds before request traffic can have effects. */
+        (timeoutMs) =>
+          expect(connection.waitForSignal("invalid-timeout", timeoutMs)).rejects.toMatchObject({
+            code: "invalid_argument",
+            operation: "wait_channel.wait",
+            serverInstance,
+            effects: "none",
+          }),
+      ),
+    );
+    await owner.signalWaitChannel("remembered");
+    expect(
+      await connection.waitForSignal("remembered", undefined, { timeoutMs: 900 }),
+    ).toBeUndefined();
+    await owner.lockWaitChannel("shared-lock");
+    await owner.closeAsync();
+    const blocked = connection.lockWaitChannel("shared-lock");
+    const settled = Promise.allSettled([blocked]);
+    await connection.signalWaitChannel("async-remembered");
+    await connection.unlockWaitChannel("shared-lock");
+    await settled;
+    await expect(blocked).resolves.toBeUndefined();
+    expect(await connection.waitForSignal("async-remembered")).toBeUndefined();
+    await connection[Symbol.asyncDispose]();
+    const observer = new ServerConnection(socket);
+    try {
+      await expect(observer.lockWaitChannel("shared-lock", 10)).rejects.toMatchObject({
+        code: "timeout",
+        operation: "wait_channel.lock",
+        serverInstance,
+        effects: "possible",
+      });
+      await observer.unlockWaitChannel("shared-lock");
+      await observer.lockWaitChannel("shared-lock");
+      await observer.unlockWaitChannel("shared-lock");
+    } finally {
+      await observer.closeAsync();
+    }
+  } finally {
+    await Promise.all([owner.closeAsync(), connection.closeAsync()]);
+  }
+}
+
+test("named waits preserve request progress and explicit lock ownership", namedWaitChannels);
+
 /** Drain cancelled native waits before disposal while preserving sibling access to persistent sessions. */
 async function cancelledRequestDrain(): Promise<void> {
   const socket = await startDaemon();

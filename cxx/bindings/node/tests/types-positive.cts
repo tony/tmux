@@ -32,6 +32,10 @@ async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
     waitWorkers: 2,
   };
   const controlled = new ServerConnection("socket", settings);
+  await controlled.signalWaitChannel("typed-signal", request);
+  await controlled.waitForSignal("typed-signal", undefined, request);
+  await controlled.lockWaitChannel("typed-lock", undefined, request);
+  await controlled.unlockWaitChannel("typed-lock", request);
   await controlled.sessions(request);
   await controlled.createSession("controlled", undefined, request);
   await controlled.splitPane(1n, "left_right", undefined, undefined, request);

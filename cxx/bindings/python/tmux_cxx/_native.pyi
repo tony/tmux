@@ -1083,6 +1083,26 @@ class ServerConnection:
     def wait_pane_output(self, pane: int, needle: bytes, timeout_ms: int = 500) -> bytes:
         """Await a nonempty byte pattern with a deadline of 1..750 milliseconds."""
 
+    def wait_for_signal(self, channel: str, timeout_ms: int = 750) -> None:
+        """
+        Consume a remembered named signal or await one for 1..750 milliseconds.
+        """
+
+    def signal_wait_channel(self, channel: str) -> None:
+        """
+        Signal a server-global named channel, waking waiters or remembering the transition.
+        """
+
+    def lock_wait_channel(self, channel: str, timeout_ms: int = 750) -> None:
+        """
+        Acquire a server-global named lock within 1..750 milliseconds; closing does not unlock it.
+        """
+
+    def unlock_wait_channel(self, channel: str) -> None:
+        """
+        Release a server-global named lock explicitly, transferring it to a queued contender.
+        """
+
     def close(self) -> None:
         """
         Close this facade's request admission while preserving persistent sessions.

@@ -4,6 +4,12 @@ from tmux_cxx import AsyncServerConnection, PaneSplitOrientation, ServerConnecti
 def consumer(client: ServerConnection) -> None:
     """Require argument, return-assignment, and missing-export diagnostics."""
     client.rename_session("not-an-id", "next")
+    client.wait_for_signal(1)
+    client.wait_for_signal("gate", "soon")
+    client.signal_wait_channel(1)
+    client.lock_wait_channel("gate", "soon")
+    client.unlock_wait_channel(1)
+    wrong_wait: str = client.wait_for_signal("gate")
     client.session_window_selection("not-a-session")
     wrong_selection: str = client.session_window_selection(1)
     selection = client.session_window_selection(1)
@@ -53,6 +59,7 @@ def consumer(client: ServerConnection) -> None:
     print(wrong_zoom)
     print(wrong_zoom_pane)
     print(wrong_selection, wrong_previous_link)
+    print(wrong_wait)
     print(
         wrong_window_layout, wrong_pane_status, wrong_history_bytes, wrong_dead, wrong_layout_text
     )
@@ -64,6 +71,11 @@ async def async_consumer(client: AsyncServerConnection) -> None:
     async facade.
     """
     await client.rename_session("not-an-id", "next")
+    await client.wait_for_signal(1)
+    await client.signal_wait_channel(1)
+    await client.lock_wait_channel("gate", "soon")
+    await client.unlock_wait_channel(1)
+    wrong_wait: str = await client.wait_for_signal("gate")
     await client.session_window_selection("not-a-session")
     wrong_selection: str = await client.session_window_selection(1)
     await client.select_layout(1, "even-horizontal")
@@ -77,4 +89,4 @@ async def async_consumer(client: AsyncServerConnection) -> None:
     wrong: str = await client.sessions()
     wrong_zoom: str = await client.window_zoom(1)
     client.absent_export()
-    print(wrong, wrong_zoom, wrong_window_layout, wrong_pane_status, wrong_selection)
+    print(wrong, wrong_zoom, wrong_window_layout, wrong_pane_status, wrong_selection, wrong_wait)

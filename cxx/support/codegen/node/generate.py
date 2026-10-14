@@ -186,10 +186,10 @@ def operation_contracts() -> str:
             f"  using result_type = {KINDS[operation.result][0]};",
             "  /** @brief Count native arguments before the optional request settings. */",
             f"  inline static constexpr std::size_t parameter_count = {len(operation.parameters)};",
-            "  /** @brief Select the separate worker lane for pending observation replies. */",
+            "  /** @brief Select the separate worker lane for operations that may wait. */",
             f"  inline static constexpr bool may_wait = {str(operation.may_wait).lower()};",
-            f"  static_assert(std::is_same_v<{operation.type}::Response,",
-            "    protocol::native::OperationReply> == may_wait);",
+            f"  static_assert(({operation.type}::description.execution ==",
+            "    protocol::native::OperationExecution::may_wait) == may_wait);",
             "};",
         ]
     lines += [

@@ -720,6 +720,7 @@ if(BUILD_TESTING)
     add_test(NAME python-tooling COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-tooling"
       "${CMAKE_SOURCE_DIR}/tests/tooling/test_bootstrap.py"
+      "${CMAKE_SOURCE_DIR}/tests/tooling/test_codegen.py"
       "${CMAKE_SOURCE_DIR}/tests/tooling/test_check.py")
     add_test(NAME node-server COMMAND "${TMUX_CXX_NODE_ROOT}/bin/node"
       "${CMAKE_SOURCE_DIR}/bindings/node/node_modules/vitest/vitest.mjs" run

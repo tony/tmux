@@ -815,6 +815,48 @@ header = "pane/copy_mode_snapshot.hpp"
 prefix = "copy_mode"
 fields = [{ name = "server_instance", node = "serverInstance", kind = "text" }, { name = "pane", kind = "pane_id" }, { name = "display_revision", node = "displayRevision", kind = "revision" }, { name = "mode", kind = "optional_copy_mode_state" }]
 
+[[operations]]
+type = "WaitForSignal"
+header = "wait_channel/operations/wait_for_signal.hpp"
+method = "wait_for_signal"
+node = "waitForSignal"
+id = 58
+identity = "wait_channel.wait"
+result = "void"
+may_wait = true
+parameters = [{ name = "channel", kind = "text" }, { name = "timeout_ms", node = "timeoutMs", kind = "milliseconds", request_kind = "optional_milliseconds", default = "750" }]
+
+[[operations]]
+type = "SignalWaitChannel"
+header = "wait_channel/operations/signal_wait_channel.hpp"
+method = "signal_wait_channel"
+node = "signalWaitChannel"
+id = 59
+identity = "wait_channel.signal"
+result = "void"
+parameters = [{ name = "channel", kind = "text" }]
+
+[[operations]]
+type = "LockWaitChannel"
+header = "wait_channel/operations/lock_wait_channel.hpp"
+method = "lock_wait_channel"
+node = "lockWaitChannel"
+id = 60
+identity = "wait_channel.lock"
+result = "void"
+may_wait = true
+parameters = [{ name = "channel", kind = "text" }, { name = "timeout_ms", node = "timeoutMs", kind = "milliseconds", request_kind = "optional_milliseconds", default = "750" }]
+
+[[operations]]
+type = "UnlockWaitChannel"
+header = "wait_channel/operations/unlock_wait_channel.hpp"
+method = "unlock_wait_channel"
+node = "unlockWaitChannel"
+id = 61
+identity = "wait_channel.unlock"
+result = "void"
+parameters = [{ name = "channel", kind = "text" }]
+
 [[error_fields]]
 name = "code"
 kind = "error_code"

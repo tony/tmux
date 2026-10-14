@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+REQUEST_KINDS = {"optional_milliseconds": "std::optional<std::uint32_t>"}
 KINDS = {
     "text": ("std::string", "string"),
     "bytes": ("std::string", "Buffer"),
@@ -112,6 +113,7 @@ class Field:
     kind: str
     node: str
     default: str | None = None
+    request_kind: str | None = None
 
 
 @dataclass(frozen=True)
@@ -196,7 +198,7 @@ def records(value: object) -> list[dict[str, object]]:
 
 
 def field(record: dict[str, object]) -> Field:
-    """Validate a field's identifier, kind, and optional default."""
+    """Validate presentation and any distinct native request member type."""
     name, kind = text(record, "name"), text(record, "kind")
     if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or kind not in KINDS:
         raise ValueError(f"invalid field: {name}/{kind}")
@@ -206,7 +208,12 @@ def field(record: dict[str, object]) -> Field:
     node = record.get("node", name)
     if not isinstance(node, str):
         raise ValueError(f"{name}: Node name must be text")
-    return Field(name, kind, node, default)
+    request_kind = record.get("request_kind")
+    if request_kind is not None and (
+        not isinstance(request_kind, str) or request_kind not in REQUEST_KINDS
+    ):
+        raise ValueError(f"{name}: invalid request_kind")
+    return Field(name, kind, node, default, request_kind)
 
 
 def variant_alternative(record: dict[str, object]) -> VariantAlternative:
@@ -423,8 +430,8 @@ def compiled_contract(exposure: Exposure) -> str:
         lines += [
             f"static_assert({op.type}::description.id.value == {op.id});",
             f'static_assert({op.type}::description.name == "{op.identity}");',
-            f"static_assert(std::is_same_v<{op.type}::Response, "
-            f"protocol::native::OperationReply> == {str(op.may_wait).lower()});",
+            f"static_assert(({op.type}::description.execution == "
+            f"protocol::native::OperationExecution::may_wait) == {str(op.may_wait).lower()});",
         ]
         arguments = ", ".join(KINDS[p.kind][0] for p in op.parameters)
         signature = f"Result<{KINDS[op.result][0]}>(ServerConnection::*)({arguments})"
@@ -432,9 +439,14 @@ def compiled_contract(exposure: Exposure) -> str:
             f"static_assert(std::is_same_v<decltype(&ServerConnection::{op.method}), {signature}>);"
         )
         for parameter in op.parameters:
+            request_type = (
+                REQUEST_KINDS[parameter.request_kind]
+                if parameter.request_kind is not None
+                else KINDS[parameter.kind][0]
+            )
             lines.append(
                 f"static_assert(std::is_same_v<decltype({op.type}::Request::{parameter.name}), "
-                f"{KINDS[parameter.kind][0]}>);"
+                f"{request_type}>);"
             )
     if any(
         parameter.kind == "window_layout_preset"

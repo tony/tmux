@@ -904,6 +904,32 @@ NB_MODULE(_native, module) {
                 return nb::bytes(bytes.data(), bytes.size());
             },
             nb::arg("pane"), nb::arg("needle"), nb::arg("timeout_ms") = 500, docs::wait_pane_output)
+        .def(
+            "wait_for_signal", /** @copybrief tmux_cxx::ServerConnection::wait_for_signal */
+            [](ServerConnection &self, std::string channel, std::uint32_t timeout_ms) {
+                unwrap(self.wait_for_signal(std::move(channel), timeout_ms));
+            },
+            nb::arg("channel"), nb::arg("timeout_ms") = 750, docs::wait_for_signal,
+            nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "signal_wait_channel", /** @copybrief tmux_cxx::ServerConnection::signal_wait_channel */
+            [](ServerConnection &self, std::string channel) {
+                unwrap(self.signal_wait_channel(std::move(channel)));
+            },
+            nb::arg("channel"), docs::signal_wait_channel, nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "lock_wait_channel", /** @copybrief tmux_cxx::ServerConnection::lock_wait_channel */
+            [](ServerConnection &self, std::string channel, std::uint32_t timeout_ms) {
+                unwrap(self.lock_wait_channel(std::move(channel), timeout_ms));
+            },
+            nb::arg("channel"), nb::arg("timeout_ms") = 750, docs::lock_wait_channel,
+            nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "unlock_wait_channel", /** @copybrief tmux_cxx::ServerConnection::unlock_wait_channel */
+            [](ServerConnection &self, std::string channel) {
+                unwrap(self.unlock_wait_channel(std::move(channel)));
+            },
+            nb::arg("channel"), docs::unlock_wait_channel, nb::call_guard<nb::gil_scoped_release>())
         .def("close", &ServerConnection::close, docs::close)
         .def(
             "__enter__", /** @brief Borrow this connection for a context without transferring server

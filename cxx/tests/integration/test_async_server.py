@@ -97,6 +97,45 @@ def test_async_wait_capacity_leaves_mutations_and_loop_responsive(server: str) -
     asyncio.run(exercise())
 
 
+def test_wait_channels_keep_wait_workers_separate_and_locks_explicit(server: str) -> None:
+    """Named waits allow ordinary requests, while connection disposal preserves acquired locks."""
+    with tmux_cxx.ServerConnection(server) as owner:
+        owner.signal_wait_channel("remembered")
+        assert owner.wait_for_signal("remembered") is None
+        owner.lock_wait_channel("shared-lock")
+
+    async def exercise() -> None:
+        """Release a blocked lock through the ordinary lane and consume a remembered signal."""
+        async with tmux_cxx.AsyncServerConnection(
+            server, request_workers=1, wait_workers=1
+        ) as connection:
+            for timeout_ms in (0, 751):
+                with pytest.raises(tmux_cxx.TmuxError) as invalid:
+                    await connection.wait_for_signal("invalid-timeout", timeout_ms)
+                assert invalid.value.code == "invalid_argument"
+                assert invalid.value.operation == "wait_channel.wait"
+                assert invalid.value.effects == tmux_cxx.NativeRequestEffects.NONE
+            blocked = asyncio.create_task(connection.lock_wait_channel("shared-lock"))
+            admitted = asyncio.Event()
+            asyncio.get_running_loop().call_soon(admitted.set)
+            await admitted.wait()
+            assert not blocked.done()
+            await connection.signal_wait_channel("async-remembered")
+            await connection.unlock_wait_channel("shared-lock")
+            assert await blocked is None
+            assert await connection.wait_for_signal("async-remembered") is None
+
+    asyncio.run(exercise())
+    with tmux_cxx.ServerConnection(server) as observer:
+        with pytest.raises(tmux_cxx.TmuxError) as retained:
+            observer.lock_wait_channel("shared-lock", 10)
+        assert retained.value.code == "timeout"
+        assert retained.value.operation == "wait_channel.lock"
+        observer.unlock_wait_channel("shared-lock")
+        observer.lock_wait_channel("shared-lock")
+        observer.unlock_wait_channel("shared-lock")
+
+
 def test_async_stream_cancellation_drains_and_rejects_other_loops(server: str) -> None:
     """Caller cancellation drains stream work and retains the original event-loop owner."""
     connection = tmux_cxx.AsyncServerConnection(server)

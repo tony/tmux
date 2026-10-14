@@ -54,6 +54,10 @@ async def consume_session_events(client: ServerConnection) -> None:
 def consumer(client: ServerConnection) -> SessionSnapshot:
     """Exercise typed snapshots, raw bytes, identities, and mutations without coercion."""
     created: SessionSnapshot = client.create_session("typed", "/bin/sh")
+    client.signal_wait_channel("typed-signal")
+    client.wait_for_signal("typed-signal")
+    client.lock_wait_channel("typed-lock", timeout_ms=750)
+    client.unlock_wait_channel("typed-lock")
     pane: int = created.pane
     client.send_pane_input(pane, b"printf ok\\n\n")
     output: bytes = client.read_pane_output(pane)
@@ -171,6 +175,10 @@ async def async_consumer(client: AsyncServerConnection) -> SessionSnapshot:
     Check awaited snapshots and mutations against the complete compiled native operation contract.
     """
     created: SessionSnapshot = await client.create_session("typed", "/bin/sh")
+    await client.signal_wait_channel("typed-signal")
+    await client.wait_for_signal("typed-signal")
+    await client.lock_wait_channel("typed-lock", timeout_ms=750)
+    await client.unlock_wait_channel("typed-lock")
     pane: int = created.pane
     await client.send_pane_input(pane, b"printf ok\\n\n")
     output: bytes = await client.read_pane_output(pane)

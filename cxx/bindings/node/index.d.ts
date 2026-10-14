@@ -613,6 +613,14 @@ export class ServerConnection {
   cancelCopyMode(pane: bigint, options?: RequestOptions): Promise<void>;
   /** Copy owner-qualified mode state and display freshness, including inactive observations. */
   copyMode(pane: bigint, options?: RequestOptions): Promise<CopyModeSnapshot>;
+  /** Consume a remembered named signal or await one for 1..750 milliseconds. */
+  waitForSignal(channel: string, timeoutMs?: number, options?: RequestOptions): Promise<void>;
+  /** Signal a server-global named channel, waking waiters or remembering the transition. */
+  signalWaitChannel(channel: string, options?: RequestOptions): Promise<void>;
+  /** Acquire a server-global named lock within 1..750 milliseconds; closing does not unlock it. */
+  lockWaitChannel(channel: string, timeoutMs?: number, options?: RequestOptions): Promise<void>;
+  /** Release a server-global named lock explicitly, transferring it to a queued contender. */
+  unlockWaitChannel(channel: string, options?: RequestOptions): Promise<void>;
   /** Establish an atomic session baseline and an independently cancellable event stream. */
   subscribeSessions(options?: RequestOptions): Promise<SessionEventStream>;
   /** Close this facade's request admission while preserving persistent sessions. */

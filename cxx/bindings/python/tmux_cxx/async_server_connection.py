@@ -608,6 +608,44 @@ class AsyncServerConnection:
 
         return await self._scheduler.submit("pane.copy_mode", invoke, may_wait=False)
 
+    async def wait_for_signal(self, channel: str, timeout_ms: int = 750) -> None:
+        """Consume a remembered named signal or await one for 1..750 milliseconds."""
+
+        def invoke(scope: NativeRequestScope) -> None:
+            """Invoke wait_channel.wait through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).wait_for_signal(channel, timeout_ms)
+
+        return await self._scheduler.submit("wait_channel.wait", invoke, may_wait=True)
+
+    async def signal_wait_channel(self, channel: str) -> None:
+        """Signal a server-global named channel, waking waiters or remembering the transition."""
+
+        def invoke(scope: NativeRequestScope) -> None:
+            """Invoke wait_channel.signal through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).signal_wait_channel(channel)
+
+        return await self._scheduler.submit("wait_channel.signal", invoke, may_wait=False)
+
+    async def lock_wait_channel(self, channel: str, timeout_ms: int = 750) -> None:
+        """
+        Acquire a server-global named lock within 1..750 milliseconds; closing does not unlock it.
+        """
+
+        def invoke(scope: NativeRequestScope) -> None:
+            """Invoke wait_channel.lock through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).lock_wait_channel(channel, timeout_ms)
+
+        return await self._scheduler.submit("wait_channel.lock", invoke, may_wait=True)
+
+    async def unlock_wait_channel(self, channel: str) -> None:
+        """Release a server-global named lock explicitly, transferring it to a queued contender."""
+
+        def invoke(scope: NativeRequestScope) -> None:
+            """Invoke wait_channel.unlock through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).unlock_wait_channel(channel)
+
+        return await self._scheduler.submit("wait_channel.unlock", invoke, may_wait=False)
+
     async def subscribe_sessions(self) -> AsyncSessionEventStream:
         """Establish an atomic session baseline and an independently cancellable event stream."""
 

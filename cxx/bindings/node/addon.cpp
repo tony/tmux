@@ -961,6 +961,10 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                     InstanceMethod("cancelCopyMode", &NodeServerConnection::cancel_copy_mode),
                     InstanceMethod("copyMode", &NodeServerConnection::copy_mode),
                     InstanceMethod("waitPaneOutput", &NodeServerConnection::wait_pane_output),
+                    InstanceMethod("waitForSignal", &NodeServerConnection::wait_for_signal),
+                    InstanceMethod("signalWaitChannel", &NodeServerConnection::signal_wait_channel),
+                    InstanceMethod("lockWaitChannel", &NodeServerConnection::lock_wait_channel),
+                    InstanceMethod("unlockWaitChannel", &NodeServerConnection::unlock_wait_channel),
                     InstanceMethod("close", &NodeServerConnection::close),
                     InstanceMethod("closeAsync", &NodeServerConnection::close_async),
                 }));
@@ -1541,6 +1545,48 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
             info, /** @copybrief tmux_cxx::ServerConnection::wait_pane_output */
             [id, needle, timeout_ms](tmux_cxx::ServerConnection &connection) {
                 return connection.wait_pane_output(id, needle, timeout_ms);
+            });
+    }
+    /** @brief Copy a channel name and bounded duration before queuing a named signal wait. */
+    Napi::Value wait_for_signal(const Napi::CallbackInfo &info) {
+        auto channel = string_arg(info, 0);
+        const auto timeout_ms =
+            info.Length() > 1 && !info[1].IsUndefined() ? uint32_arg(info, 1) : 750;
+        return queue_operation<tmux_cxx::WaitForSignal>(
+            info, /** @copybrief tmux_cxx::ServerConnection::wait_for_signal */
+            [channel = std::move(channel),
+             timeout_ms](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.wait_for_signal(std::move(channel), timeout_ms);
+            });
+    }
+    /** @brief Copy a channel name before queuing its server-global signal transition. */
+    Napi::Value signal_wait_channel(const Napi::CallbackInfo &info) {
+        auto channel = string_arg(info, 0);
+        return queue_operation<tmux_cxx::SignalWaitChannel>(
+            info, /** @copybrief tmux_cxx::ServerConnection::signal_wait_channel */
+            [channel = std::move(channel)](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.signal_wait_channel(std::move(channel));
+            });
+    }
+    /** @brief Copy a channel name and bounded duration before queuing named lock acquisition. */
+    Napi::Value lock_wait_channel(const Napi::CallbackInfo &info) {
+        auto channel = string_arg(info, 0);
+        const auto timeout_ms =
+            info.Length() > 1 && !info[1].IsUndefined() ? uint32_arg(info, 1) : 750;
+        return queue_operation<tmux_cxx::LockWaitChannel>(
+            info, /** @copybrief tmux_cxx::ServerConnection::lock_wait_channel */
+            [channel = std::move(channel),
+             timeout_ms](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.lock_wait_channel(std::move(channel), timeout_ms);
+            });
+    }
+    /** @brief Copy a channel name before queuing explicit server-global lock release. */
+    Napi::Value unlock_wait_channel(const Napi::CallbackInfo &info) {
+        auto channel = string_arg(info, 0);
+        return queue_operation<tmux_cxx::UnlockWaitChannel>(
+            info, /** @copybrief tmux_cxx::ServerConnection::unlock_wait_channel */
+            [channel = std::move(channel)](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.unlock_wait_channel(std::move(channel));
             });
     }
     /** @brief Close admission synchronously while preserving persistent server sessions. */
