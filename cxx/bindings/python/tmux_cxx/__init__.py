@@ -34,11 +34,14 @@ from ._native import WindowModeKeys as WindowModeKeys
 from ._native import WindowOptionsSnapshot as WindowOptionsSnapshot
 from ._native import WindowSnapshot as WindowSnapshot
 from ._native import WindowZoomSnapshot as WindowZoomSnapshot
+from .async_request_scheduler import RequestCancelledError as RequestCancelledError
+from .async_server_connection import AsyncServerConnection as AsyncServerConnection
 from .server_connection import ServerConnection as ServerConnection
 from .session_event_stream import AsyncSessionEventStream as AsyncSessionEventStream
 from .session_event_stream import SessionEventStreamItem as SessionEventStreamItem
 
 __all__ = [
+    "AsyncServerConnection",
     "AsyncSessionEventStream",
     "ClientSnapshot",
     "CopyCursorDestination",
@@ -56,6 +59,7 @@ __all__ = [
     "PaneSplitOrientation",
     "PaneTextSnapshot",
     "PasteBufferSnapshot",
+    "RequestCancelledError",
     "ServerConnection",
     "SessionClosedEvent",
     "SessionCreatedEvent",

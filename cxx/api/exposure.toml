@@ -42,6 +42,7 @@ parameters = [{ name = "cursor", kind = "session_event_cursor" }]
 
 [[operations]]
 type = "WaitSessionEvents"
+may_wait = true
 header = "session/operations/wait_session_events.hpp"
 method = "wait_session_events"
 node = "waitSessionEvents"
@@ -92,6 +93,7 @@ parameters = [{ name = "pane", kind = "pane_id" }]
 
 [[operations]]
 type = "WaitPaneOutput"
+may_wait = true
 header = "pane/operations/wait_pane_output.hpp"
 method = "wait_pane_output"
 node = "waitPaneOutput"

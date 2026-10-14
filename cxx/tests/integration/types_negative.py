@@ -1,4 +1,4 @@
-from tmux_cxx import PaneSplitOrientation, ServerConnection
+from tmux_cxx import AsyncServerConnection, PaneSplitOrientation, ServerConnection
 
 
 def consumer(client: ServerConnection) -> None:
@@ -36,3 +36,19 @@ def consumer(client: ServerConnection) -> None:
     print(wrong_size)
     print(wrong_zoom)
     print(wrong_zoom_pane)
+
+
+async def async_consumer(client: AsyncServerConnection) -> None:
+    """
+    Reject invalid awaited identities, option flags, and result assignments without widening the
+    async facade.
+    """
+    await client.rename_session("not-an-id", "next")
+    await client.select_layout(1, "even-horizontal")
+    await client.toggle_pane_zoom("not-a-pane")
+    await client.select_pane(1, "preserve")
+    await client.resize_pane_to(1, "wide", 8)
+    wrong: str = await client.sessions()
+    wrong_zoom: str = await client.window_zoom(1)
+    client.absent_export()
+    print(wrong, wrong_zoom)

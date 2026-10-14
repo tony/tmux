@@ -1,5 +1,6 @@
 """Exercise the installed Python extension without build-tree import fallbacks."""
 
+import asyncio
 import sys
 from pathlib import Path
 
@@ -101,6 +102,46 @@ def create_session(socket: str, record: Path) -> None:
         assert error.code == "closed"
     else:
         raise AssertionError("closed installed Python connection admitted a request")
+    asyncio.run(exercise_async(socket, session.id, session.pane))
+
+
+async def exercise_async(socket: str, session: int, pane: int) -> None:
+    """
+    Await installed native mutation, PTY traffic, subscription delivery, and draining disposal.
+    """
+    async with tmux_cxx.AsyncServerConnection(socket) as connection:
+        baseline = await connection.observe_sessions()
+        assert baseline.sessions[0].id == session
+        stream = await connection.subscribe_sessions()
+        pending = asyncio.create_task(stream.next())
+        await connection.rename_session(session, "installed-async")
+        delivered = await pending
+        assert isinstance(delivered, tmux_cxx.SessionEventRecord)
+        assert isinstance(delivered.event, tmux_cxx.SessionRenamedEvent)
+        assert delivered.event.name == "installed-async"
+        await stream.aclose()
+        await connection.rename_session(session, "installed-python")
+        await connection.send_pane_input(pane, b"printf 'python-async-%s\\n' 'installed-pty'\n")
+        assert b"python-async-installed-pty" in await connection.wait_pane_output(
+            pane, b"python-async-installed-pty", 500
+        )
+        retained = await connection.copy_mode(pane)
+        assert retained.mode is not None and retained.mode.selection is not None
+        assert retained.mode.selection.end.column == 2
+        with_error = False
+        try:
+            await connection.rename_session(999999, "missing")
+        except tmux_cxx.TmuxError as error:
+            with_error = True
+            assert error.code == "not_found" and error.operation == "session.rename"
+            assert error.effects == tmux_cxx.NativeRequestEffects.POSSIBLE
+        assert with_error
+    try:
+        await connection.sessions()
+    except tmux_cxx.TmuxError as error:
+        assert error.code == "closed" and error.effects == tmux_cxx.NativeRequestEffects.NONE
+    else:
+        raise AssertionError("closed installed asynchronous connection admitted a request")
 
 
 def observe_session(socket: str, record: Path) -> None:

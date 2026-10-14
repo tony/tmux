@@ -436,7 +436,8 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
   endif()
   set(python_dir "${CMAKE_BINARY_DIR}/python/tmux_cxx")
   file(MAKE_DIRECTORY "${python_dir}")
-  foreach(python_module IN ITEMS __init__.py server_connection.py session_event_stream.py)
+  foreach(python_module IN ITEMS __init__.py server_connection.py session_event_stream.py
+      async_request_scheduler.py async_server_connection.py)
     configure_file("bindings/python/tmux_cxx/${python_module}" "${python_dir}/${python_module}"
       COPYONLY)
   endforeach()
@@ -449,6 +450,16 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
     DEPENDS _native api/exposure.toml support/codegen/exposure.py support/codegen/python/generate.py
     VERBATIM)
   add_custom_target(python_stubs ALL DEPENDS "${python_dir}/_native.pyi")
+  add_custom_command(OUTPUT "${python_dir}/async_server_connection.py"
+    COMMAND "${Python_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/support/codegen/python/generate_async.py"
+      --native-stub "${python_dir}/_native.pyi"
+      --output "${python_dir}/async_server_connection.py"
+    DEPENDS "${python_dir}/_native.pyi" api/exposure.toml support/codegen/exposure.py
+      support/codegen/python/generate_async.py
+      include/tmux_cxx/connection/server_connection.hpp
+    VERBATIM)
+  add_custom_target(python_async_operations ALL
+    DEPENDS "${python_dir}/async_server_connection.py")
 
   add_dependencies(_native binding_documentation_header)
   target_include_directories(_native PRIVATE "${CMAKE_BINARY_DIR}/generated")
@@ -561,6 +572,12 @@ if(BUILD_TESTING)
     add_test(NAME python-native-protocol COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-native"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_native_replies.py")
+    add_test(NAME python-async-server COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-async"
+      -m "not slow" "${CMAKE_SOURCE_DIR}/tests/integration/test_async_server.py")
+    add_test(NAME python-async-native-requests COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-arpc"
+      -m "not slow" "${CMAKE_SOURCE_DIR}/tests/compat/test_async_native_requests.py")
     add_test(NAME python-stock-compatibility COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-stock"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_clients.py")
@@ -633,6 +650,7 @@ if(BUILD_TESTING)
       --root "${CMAKE_SOURCE_DIR}/bindings/node")
     set_tests_properties(python-server python-shared-server python-session-events
       python-native-protocol python-stock-compatibility
+      python-async-server python-async-native-requests
       python-stock-commands python-stock-session-lifecycle python-stock-copy-mode
       python-layout-cycle-clients python-pane-zoom-clients
       python-copy-mode-clients python-tooling

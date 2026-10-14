@@ -118,6 +118,7 @@ class Operation:
     identity: str
     result: str
     parameters: tuple[Field, ...]
+    may_wait: bool = False
 
 
 @dataclass(frozen=True)
@@ -224,6 +225,9 @@ def load(path: Path = ROOT / "api/exposure.toml") -> Exposure:
             raise ValueError(f"{identity}: invalid operation id")
         if result not in KINDS:
             raise ValueError(f"{identity}: unsupported result kind")
+        may_wait = row.get("may_wait", False)
+        if not isinstance(may_wait, bool):
+            raise ValueError(f"{identity}: may_wait must be boolean")
         operation = Operation(
             text(row, "type"),
             text(row, "header"),
@@ -233,6 +237,7 @@ def load(path: Path = ROOT / "api/exposure.toml") -> Exposure:
             identity,
             result,
             tuple(field(p) for p in records(row["parameters"])),
+            may_wait,
         )
         operations.append(operation)
     for attribute in ("id", "identity", "method", "node"):
@@ -410,6 +415,8 @@ def compiled_contract(exposure: Exposure) -> str:
         lines += [
             f"static_assert({op.type}::description.id.value == {op.id});",
             f'static_assert({op.type}::description.name == "{op.identity}");',
+            f"static_assert(std::is_same_v<{op.type}::Response, "
+            f"protocol::native::OperationReply> == {str(op.may_wait).lower()});",
         ]
         arguments = ", ".join(KINDS[p.kind][0] for p in op.parameters)
         signature = f"Result<{KINDS[op.result][0]}>(ServerConnection::*)({arguments})"

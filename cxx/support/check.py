@@ -226,6 +226,17 @@ def generation() -> None:
             "_build/dev/python/tmux_cxx/_native.pyi",
         ]
     )
+    run(
+        [
+            str(PYTHON),
+            "support/codegen/python/generate_async.py",
+            "--check",
+            "--native-stub",
+            "_build/dev/python/tmux_cxx/_native.pyi",
+            "--output",
+            "_build/dev/python/tmux_cxx/async_server_connection.py",
+        ]
+    )
 
 
 def integration() -> None:

@@ -1,5 +1,7 @@
 from tmux_cxx import (
+    AsyncServerConnection,
     AsyncSessionEventStream,
+    ClientSnapshot,
     CopyCursorDestination,
     CopyCursorDirection,
     CopyModeSnapshot,
@@ -8,11 +10,15 @@ from tmux_cxx import (
     CopyScrollMotion,
     CopySelectionDisposition,
     CopySelectionSnapshot,
+    NativeRequestEffects,
     PaneResizeDirection,
     PaneSnapshot,
     PaneSplitOrientation,
+    PaneTextSnapshot,
     PasteBufferSnapshot,
+    RequestCancelledError,
     ServerConnection,
+    SessionEventBatch,
     SessionEventGap,
     SessionEventRecord,
     SessionEventStream,
@@ -20,7 +26,9 @@ from tmux_cxx import (
     SessionObservation,
     SessionSnapshot,
     StockConnectionCompatibility,
+    TmuxError,
     WindowLayoutPreset,
+    WindowLinkSnapshot,
     WindowModeKeys,
     WindowOptionsSnapshot,
     WindowSnapshot,
@@ -127,3 +135,131 @@ def consumer(client: ServerConnection) -> SessionSnapshot:
         assert missed >= 0
     stream.close()
     return sessions[0]
+
+
+async def async_consumer(client: AsyncServerConnection) -> SessionSnapshot:
+    """
+    Check awaited snapshots and mutations against the complete compiled native operation contract.
+    """
+    created: SessionSnapshot = await client.create_session("typed", "/bin/sh")
+    pane: int = created.pane
+    await client.send_pane_input(pane, b"printf ok\\n\n")
+    output: bytes = await client.read_pane_output(pane)
+    assert output is not None
+    sessions: list[SessionSnapshot] = await client.sessions()
+    stream: AsyncSessionEventStream = await client.subscribe_sessions()
+    baseline: SessionObservation = stream.initial
+    event: SessionEventRecord | SessionEventGap | None = await stream.next()
+    compatibility: StockConnectionCompatibility = await client.stock_client_compatibility(1)
+    await client.rename_session(created.id, "next")
+    renamed_window: WindowSnapshot = await client.rename_window(created.window, "typed-window")
+    assert renamed_window.name
+    arranged: WindowSnapshot = await client.select_layout(created.window, WindowLayoutPreset.TILED)
+    assert arranged.pane == pane
+    zoom: WindowZoomSnapshot = await client.toggle_pane_zoom(pane)
+    observed_zoom: WindowZoomSnapshot = await client.window_zoom(created.window)
+    zoom_owner: str = observed_zoom.server_instance
+    zoom_window: int = observed_zoom.window
+    zoom_pane: int | None = observed_zoom.pane
+    zoom_revision: int = observed_zoom.revision
+    await client.select_pane(pane, preserve_zoom=True)
+    await client.select_pane(pane, False)
+    await client.split_pane(pane, PaneSplitOrientation.LEFT_RIGHT, zoom_new_pane=True)
+    assert zoom.window == zoom_window and zoom_owner and (zoom_revision > 0)
+    assert zoom_pane is None or zoom_pane > 0
+    next_layout: WindowSnapshot = await client.next_layout(created.window)
+    previous_layout: WindowSnapshot = await client.previous_layout(created.window)
+    assert next_layout.id == previous_layout.id == created.window
+    await client.set_window_option(None, "mode-keys", "vi")
+    await client.set_window_option(created.window, "mode-keys", "emacs")
+    window_options: WindowOptionsSnapshot = await client.window_options(created.window)
+    mode_keys: WindowModeKeys = window_options.mode_keys
+    window_id: int | None = window_options.window
+    assert mode_keys == WindowModeKeys.EMACS and window_id == created.window
+    assert (await client.window_options(None)).server_instance
+    await client.enter_copy_mode(pane)
+    await client.move_copy_cursor(pane, CopyCursorDirection.RIGHT, 2)
+    await client.move_copy_cursor_to(pane, CopyCursorDestination.LINE_START)
+    await client.scroll_copy_mode(pane, CopyScrollMotion.PAGE_UP)
+    await client.begin_copy_selection(pane)
+    copy_snapshot: CopyModeSnapshot = await client.copy_mode(pane)
+    copy_mode: CopyModeStateSnapshot | None = copy_snapshot.mode
+    if copy_mode is not None:
+        cursor: CopyPosition = copy_mode.cursor
+        selection: CopySelectionSnapshot | None = copy_mode.selection
+        display_revision: int = copy_snapshot.display_revision
+        assert cursor.column >= 0 and display_revision > 0
+        if selection is not None:
+            anchor: CopyPosition = selection.anchor
+            assert anchor.row >= 0
+    copied: PasteBufferSnapshot | None = await client.copy_selection(
+        pane, CopySelectionDisposition.KEEP_SELECTION
+    )
+    await client.clear_copy_selection(pane)
+    await client.copy_selection(pane)
+    await client.cancel_copy_mode(pane)
+    assert copied is None or copied.automatic
+    next_window: SessionSnapshot = await client.next_window(created.id)
+    previous_window: SessionSnapshot = await client.previous_window(created.id)
+    assert next_window.id == previous_window.id
+    resized: PaneSnapshot = await client.resize_pane(pane, PaneResizeDirection.RIGHT)
+    absolute: PaneSnapshot = await client.resize_pane_to(pane, columns=30, rows=8)
+    await client.resize_pane_to(pane, None, 8)
+    await client.resize_pane_to(pane, columns=30, rows=None)
+    assert absolute.id == pane
+    assert resized.id == pane
+    automatic: PasteBufferSnapshot | None = await client.add_paste_buffer(b"typed bytes")
+    buffers: list[PasteBufferSnapshot] = await client.paste_buffers()
+    await client.paste_top_buffer(pane)
+    if automatic is not None:
+        assert automatic.byte_count > 0 and automatic.automatic
+        revision: int = automatic.revision
+        assert revision > 0
+    assert buffers is not None
+    assert compatibility.profile
+    assert baseline.next_event.server_instance
+    if isinstance(event, SessionEventRecord):
+        sequence: int = event.sequence
+        assert sequence >= 0
+    elif isinstance(event, SessionEventGap):
+        missed: int = event.missed_from.next_sequence
+        assert missed >= 0
+    await stream.aclose()
+    observation: SessionObservation = await client.observe_sessions()
+    changes: SessionEventBatch = await client.read_session_events(observation.next_event)
+    await client.wait_session_events(observation.next_event, 1)
+    await client.wait_pane_output(pane, b"typed", 1)
+    links: list[WindowLinkSnapshot] = await client.window_links(created.id)
+    linked: WindowLinkSnapshot = await client.link_window(created.window, created.id, 1)
+    window: WindowSnapshot = await client.window(created.window)
+    added: WindowLinkSnapshot = await client.create_window(created.id, 2, "typed-window")
+    selected: SessionSnapshot = await client.select_window(added.id)
+    text: PaneTextSnapshot = await client.read_pane_text(pane)
+    clients: list[ClientSnapshot] = await client.clients()
+    await client.attach_client(1, created.id)
+    await client.detach_client(1)
+    await client.resize_client(1)
+    panes: list[PaneSnapshot] = await client.panes(created.window)
+    await client.set_paste_buffer("typed", b"bytes")
+    stored: bytes = await client.read_paste_buffer("typed")
+    await client.paste_buffer_into_pane("typed", pane)
+    await client.delete_paste_buffer("typed")
+    await client.unlink_window(linked.id)
+    await client.kill_session(created.id)
+    assert changes.records is not None and links and window.id and selected.id
+    assert text.pane == pane and clients is not None and panes and stored
+    return sessions[0]
+
+
+async def async_error_context(client: AsyncServerConnection) -> None:
+    """Keep finalized cancellation effects and optional native error effects precisely typed."""
+    try:
+        await client.observe_sessions()
+    except RequestCancelledError as error:
+        operation: str = error.operation
+        owner: str = error.server_instance
+        effects: NativeRequestEffects = error.effects
+        assert operation and owner is not None and effects is not None
+    except TmuxError as error:
+        measured: NativeRequestEffects | None = error.effects
+        assert measured is None or measured == NativeRequestEffects.NONE
