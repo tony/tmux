@@ -25,14 +25,33 @@ async function exerciseInstalledServer(): Promise<void> {
   assert(sessionText && paneText && owner, "invalid shared session record");
   const session = BigInt(sessionText);
   const pane = BigInt(paneText);
-  const connection = new tmux.ServerConnection(socket);
+  const connection = new tmux.ServerConnection(socket, {
+    timeoutMs: 900,
+    maxPending: 16,
+    requestWorkers: 1,
+    waitWorkers: 1,
+  });
+  const request = { timeoutMs: 900, signal: new AbortController().signal };
   try {
-    const observation = await connection.observeSessions();
+    const observation = await connection.observeSessions(request);
     assert.equal(observation.nextEvent.serverInstance, owner);
     assert.equal(observation.sessions.length, 1);
     assert.equal(observation.sessions[0].id, session);
     assert.equal(observation.sessions[0].pane, pane);
     assert.equal(observation.sessions[0].name, expectedName);
+    await assert.rejects(
+      connection.createSession("must-not-exist", undefined, {
+        signal: AbortSignal.abort("before-admission"),
+      }),
+      {
+        name: "TmuxError",
+        code: "cancelled",
+        operation: "session.create",
+        serverInstance: owner,
+        effects: "none",
+      },
+    );
+    assert.deepEqual(await connection.observeSessions(request), observation);
     const window = observation.sessions[0].window;
     const firstRuntime = outputToken === "node-current-pty";
     const previousCopy = await connection.copyMode(pane);
@@ -60,7 +79,13 @@ async function exerciseInstalledServer(): Promise<void> {
     const singleZoom = await connection.togglePaneZoom(singleton.pane);
     assert.equal(singleZoom.serverInstance, owner);
     assert.equal(singleZoom.pane, null);
-    const zoomedSplit = await connection.splitPane(singleton.pane, "left_right", undefined, true);
+    const zoomedSplit = await connection.splitPane(
+      singleton.pane,
+      "left_right",
+      undefined,
+      true,
+      request,
+    );
     assert.equal((await connection.windowZoom(singleton.window)).pane, zoomedSplit.id);
     assert.deepEqual([zoomedSplit.rows, zoomedSplit.columns], [24, 80]);
     await connection.selectPane(singleton.pane);
@@ -85,7 +110,7 @@ async function exerciseInstalledServer(): Promise<void> {
         (value) => [value.top, value.left, value.rows, value.columns],
       ),
     );
-    const resized = await connection.resizePaneTo(previousPanes[1].id, 30, undefined);
+    const resized = await connection.resizePaneTo(previousPanes[1].id, 30, undefined, request);
     assert.equal(resized.window, window);
     assert.equal(resized.columns, 30);
     assert.equal(resized.active, false);
@@ -173,7 +198,12 @@ async function exerciseInstalledServer(): Promise<void> {
     await connection.pasteTopBuffer(pane);
     assert(
       (
-        await connection.waitPaneOutput(pane, Buffer.from(`installed-buffer-${outputToken}`))
+        await connection.waitPaneOutput(
+          pane,
+          Buffer.from(`installed-buffer-${outputToken}`),
+          undefined,
+          request,
+        )
       ).includes(Buffer.from(`installed-buffer-${outputToken}`)),
     );
     const output = Buffer.from(`installed-${outputToken}`);
@@ -186,11 +216,29 @@ async function exerciseInstalledServer(): Promise<void> {
       name: "TmuxError",
       code: "not_found",
       operation: "session.rename",
+      serverInstance: owner,
+      effects: "possible",
     });
   } finally {
-    connection.close();
+    await connection.closeAsync();
+    await connection[Symbol.asyncDispose]();
   }
-  await assert.rejects(connection.sessions(), { name: "TmuxError", code: "closed" });
+  await assert.rejects(connection.sessions(), {
+    name: "TmuxError",
+    code: "closed",
+    effects: "none",
+  });
+  const observer = new tmux.ServerConnection(socket);
+  try {
+    const retained = await observer.observeSessions();
+    assert.equal(retained.nextEvent.serverInstance, owner);
+    assert.equal(retained.sessions.length, 1);
+    assert.equal(retained.sessions[0].id, session);
+    assert.equal(retained.sessions[0].pane, pane);
+    assert.equal(retained.sessions[0].name, "installed-node");
+  } finally {
+    await observer[Symbol.asyncDispose]();
+  }
 }
 
 await exerciseInstalledServer();

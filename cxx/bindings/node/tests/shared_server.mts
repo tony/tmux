@@ -1,18 +1,42 @@
+import assert from "node:assert/strict";
 import tmux from "tmux-cxx";
 
 /** Observe Python's mutation, rename the same session, and preserve it after disposal. */
 async function inspectSharedServer(): Promise<void> {
   const socket = process.argv[2];
   if (!socket) throw new Error("an owned socket is required");
-  const connection = new tmux.ServerConnection(socket);
+  const connection = new tmux.ServerConnection(socket, {
+    requestWorkers: 1,
+    waitWorkers: 1,
+  });
+  const request = { timeoutMs: 900, signal: new AbortController().signal };
+  let sessionId: bigint;
   try {
-    const sessions = await connection.sessions();
+    const sessions = await connection.sessions(request);
     if (sessions.length !== 1 || sessions[0].name !== "python") {
       throw new Error("Node did not observe Python's session mutation");
     }
-    await connection.renameSession(sessions[0].id, "node");
+    sessionId = sessions[0].id;
+    await assert.rejects(
+      connection.createSession("must-not-exist", undefined, {
+        signal: AbortSignal.abort("before-admission"),
+      }),
+      { name: "TmuxError", code: "cancelled", effects: "none" },
+    );
+    assert.deepEqual(await connection.sessions(request), sessions);
+    await connection.renameSession(sessionId, "node", request);
   } finally {
-    connection.close();
+    await connection.closeAsync();
+    await connection[Symbol.asyncDispose]();
+  }
+  const observer = new tmux.ServerConnection(socket);
+  try {
+    const retained = await observer.sessions();
+    assert.equal(retained.length, 1);
+    assert.equal(retained[0].id, sessionId);
+    assert.equal(retained[0].name, "node");
+  } finally {
+    await observer[Symbol.asyncDispose]();
   }
 }
 
