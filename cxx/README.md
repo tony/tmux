@@ -155,17 +155,29 @@ resize keys, and layout notifications remain unfinished.
 its copied state. Presets are `even-horizontal`, `even-vertical`,
 `main-horizontal`, `main-horizontal-mirrored`, `main-vertical`,
 `main-vertical-mirrored`, and `tiled`. Logical pane order, program identities,
-active selection, and window links survive rearrangement. Reapplying an
-identical tree preserves the revision.
+active selection, and window links survive rearrangement. Reapplying the
+same preset and partition preserves the revision. A different preset advances
+the window revision even when a singleton's geometry stays unchanged;
+its terminal and frozen copy state remain intact.
 
-Stock `select-layout`/`selectl` requires `-t session:index` and an exact preset
-name. Main layouts use tmux's default main sizes of 24 rows or 80 columns.
-Configurable sizes, name prefixes, cycling, previous/custom layouts, border
+`next_layout(window)` and `previous_layout(window)` in Python, or
+`nextLayout(window)` and `previousLayout(window)` in Node, cycle the seven
+presets in the order above. An unselected window starts at `even-horizontal`
+when moving forward or `tiled` when moving backward. Manual border resizing
+preserves the last named choice; links share it through their window owner.
+
+Stock `select-layout`/`selectl` accepts an exact preset name or `-n`/`-p`,
+with explicit `-t session:index`. `next-layout`/`nextl` and
+`previous-layout`/`prevl` require the same target. Prefix-Space cycles the
+attached client's current window. Main layouts use tmux's default main
+sizes of 24 rows or 80 columns.
+Configurable sizes, name prefixes, saved-layout restoration (`-o`), custom layouts, border
 options, hooks, and layout notifications remain unfinished. Both tmux 3.4
 and 3.7 clients select all seven presets; geometry follows the 3.7 reference.
 Tmux 3.4 puts residual space in the last pane of even layouts and secondary
 main-layout strips. That older allocation is documented and tested, and is
-not reproduced by the C++ window.
+not reproduced by the C++ window. Its five-preset cycle also omits mirrored
+layouts; both client releases use the modern seven-preset cycle here.
 
 Large key batches yield between daemon turns. Retained keys resume without
 another keystroke; program backpressure waits for queue capacity to return.

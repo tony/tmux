@@ -21,7 +21,12 @@ seven named partition trees from the list; mirrors move the main pane while
 retaining logical order. A typed immutable preset catalog supplies exact
 names to stock and Node adapters. Candidate dimensions are bounded before
 any PTY resize; geometry, size, and revision commit after size acceptance.
-An identical tree is a no-op. Main layouts currently use default size options.
+`Window::last_layout_preset` stores successful named intent independently of
+geometry or saved custom-layout state. `NextLayout` and `PreviousLayout`
+advance through the immutable preset catalog and reuse `SelectLayout`.
+Changing only preset intent advances the window revision without resizing
+PTYs or clearing copy state. The same preset and tree is a no-op; manual
+border resizing preserves intent. Main layouts use default size options.
 
 `ResizePane` moves the nearest border along the requested axis without changing
 the outer window size or active pane. A final child uses its preceding border.
@@ -111,7 +116,7 @@ paste command additionally escapes unsafe bytes through `utf8_stravisx`;
 that transformation is unsupported. Current stock-client paste evidence
 covers plain text and shell commands, not arbitrary-byte equivalence.
 
-Ordinary interactive clients use the effective global and session `prefix` and `prefix2` values to enter the prefix table. `set-option -g` assigns inherited defaults; `set-option -t target` assigns one session override after live target resolution. Those session options accept the declared single-byte key subset. The cross-scope command selects definitions from the immutable session or window catalog; `-w` forces window scope. Unset and implicit current-session forms remain unsupported. The prefix table contains `C-b` send-prefix, quote and percent split, `d` detach, `o` next-pane, `[` copy mode, `]` default paste, `n`/`p` window navigation, and digit window indices. Missing indices preserve selection and attachment and report a bounded client error. Creation keys and configurable key tables remain unsupported. A matched prefix is retained across reads, an unmatched prefix-table key is consumed after root lookup, effect-free backpressure preserves the table and key for retry, pane targets resolve from current layout state, and detach restores the terminal while preserving the session.
+Ordinary interactive clients use the effective global and session `prefix` and `prefix2` values to enter the prefix table. `set-option -g` assigns inherited defaults; `set-option -t target` assigns one session override after live target resolution. Those session options accept the declared single-byte key subset. The cross-scope command selects definitions from the immutable session or window catalog; `-w` forces window scope. Unset and implicit current-session forms remain unsupported. The prefix table contains `C-b` send-prefix, quote and percent split, `d` detach, `o` next-pane, `[` copy mode, `]` default paste, `n`/`p` window navigation, Space layout cycling, and digit window indices. Missing indices preserve selection and attachment and report a bounded client error. Creation keys and configurable key tables remain unsupported. A matched prefix is retained across reads, an unmatched prefix-table key is consumed after root lookup, effect-free backpressure preserves the table and key for retry, pane targets resolve from current layout state, and detach restores the terminal while preserving the session.
 
 `Window` owns local `mode-keys` overrides and inherits live server-owned
 global window defaults. A local assignment pins its value even when equal

@@ -208,7 +208,7 @@ the main pane without reordering pane identities or changing selection.
 Register `SelectLayout` and `select-layout`/`selectl` under the window
 component. A fixed enum and immutable name catalog declare all seven
 presets. Build and validate a candidate partition tree before resizing
-PTYs, then adopt geometry and revision together. Repeated identical trees
+PTYs, then adopt geometry and revision together. Repeated identical presets and trees
 preserve the revision; a manual border move can be reset by reselecting.
 
 Compare all seven presets with tmux 3.7 using both stock client versions,
@@ -216,7 +216,7 @@ owned servers, correlated pane identities, and actual program dimensions.
 Characterize 3.4's older residual allocation as an explicit limit. Cover
 residual cells, minimum expansion, invalid traffic before effects, linked
 ownership, and splitting after a mirror. Expose the same operation through
-Python and Node. Configurable main sizes, layout cycling, custom layouts,
+Python and Node. Configurable main sizes, custom layouts,
 border options, hooks, and notifications remain subsequent work.
 
 ## Window mode-key options
@@ -409,12 +409,27 @@ notifications, rejection, and explicit channel shutdown.
 
 ## Remaining dependency-ready slices
 
-Layout cycling needs an optional `Window::last_layout_preset`, distinct from
+Layout cycling uses optional `Window::last_layout_preset`, distinct from
 saved custom-layout state. `NextLayout` and `PreviousLayout` reuse named
 selection and prepared resize. Successful named selection records intent
-even when geometry is identical. The modern seven-preset ordering differs
-from tmux 3.4's five-preset cycle. Absolute pane sizing can reuse ordered
-border donors and minima. Zoom requires window-owned saved layout and pane
+even when geometry is identical; changed intent advances metadata without
+resizing terminals or clearing copy mode. Stock next/previous commands,
+`select-layout -n/-p`, and prefix-Space reach those same operations. The
+modern seven-preset ordering differs from tmux 3.4's five-preset cycle.
+The next pane operation is `ResizePaneTo`, with `PaneId`, optional columns
+and rows, and a copied `PaneSnapshot`. Require at least one dimension and
+positive values bounded by `INT_MAX`; stock zero and percentage forms remain
+outside this subset. `WindowLayout::resize_pane_to` prepares one candidate,
+applies columns before rows, measures the target child promoted to the
+nearest matching ancestor, and reverses movement for its final child. Reuse
+ordered border donors and minima; preserve outer size and named preset
+intent. `Server::resize_pane_to` uses the existing PTY/copy preparation and
+commit path. The stock command uses a closed relative-or-absolute request
+and declares both operations. Pinned 3.4 and 3.7 use the same nonfloating
+algorithm. Verify clamping, absent axes, no-ops, invalid second dimensions,
+later PTY failure, linked ownership, and real program sizes.
+
+Zoom requires window-owned saved layout and pane
 identity, not only client rendering changes.
 
 Ordinary asyncio operations need a separate typed `AsyncServerConnection`

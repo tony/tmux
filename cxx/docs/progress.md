@@ -1562,3 +1562,45 @@ Layout cycling, absolute sizing, zoom, read commands and richer formats,
 command queues, configuration, hooks, complete asynchronous products,
 recovery, discovery, platform evidence, and benchmarks remain required.
 The full objective remains open. No changes were pushed.
+
+## Window-owned layout cycling checkpoint (2026-10-14)
+
+`Window::last_layout_preset` retains successful named intent independently
+of pane geometry. `NextLayout` and `PreviousLayout` reuse named selection
+and prepared resizing. An unselected window cycles forward to even-horizontal
+or backward to tiled; the seven modern presets wrap in both directions.
+Manual resizing and additional session memberships preserve that intent.
+Changed intent advances window metadata even on a singleton, while unchanged
+geometry preserves PTY dimensions, terminal revision, and frozen copy state.
+The same preset and partition preserves the window revision. Failed resize
+preparation preserves geometry, intent, revisions, and copy selection.
+
+Typed native operations, Python methods, and Node promises share these
+contracts. Stock commands and aliases, select-layout -n/-p, and prefix-Space
+reach the same window operations. Layout effects re-resolve retained terminal
+input within the existing 64-decision allowance. Rejected syntax has no
+layout effects. Real tmux 3.4 and 3.7 clients match the 3.7 reference cycle;
+a separate 3.4 reference verifies its older five-preset ordering difference.
+
+Behavior, missing-binding, and unsupported-command RED witnesses were
+recorded before implementation. Native tests cover incomplete catalog
+rejection, linked ownership, singleton freshness, real later-PTY failure,
+backpressure, and coalesced terminal suffixes. Installed Python and Node
+Current/LTS consumers exercise both operations on shared server state.
+
+| Gate | Result | Whole-command wall time |
+|---|---|---:|
+| Configured mid loop | PASS; 155 native cases and fast binding checks | 7.38 s |
+| Clang, GCC 15, and C++26 build/CTest matrix | PASS; 175 tests per preset | 32.23 s |
+| ASan/UBSan/LeakSanitizer and controlled negatives | PASS | 82.52 s |
+| Bounded native, tmux, and terminal fuzz replay | PASS | 3.11 s |
+| Documentation inventories and controlled negatives | PASS; 1,395 C++ callables | 77.44 s |
+| clang-tidy and fatal negative probe | PASS | 179.31 s |
+| Installed Python and Node Current/LTS consumers | PASS | 58.17 s |
+| Fresh standalone build/install and native consumer | PASS | 66.63 s |
+
+Absolute sizing, zoom, read commands and richer formats, command queues,
+configuration, hooks, complete asynchronous products, recovery, discovery,
+platform evidence, benchmarks, and the full architectural sweep remain
+required. The next absolute-sizing skeleton is recorded in the implementation
+plan. The full objective remains open. No changes were pushed.
