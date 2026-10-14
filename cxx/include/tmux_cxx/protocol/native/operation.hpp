@@ -28,6 +28,8 @@ struct OperationId {
 };
 /** @brief Distinguish observation, server mutation, and program-input effects. */
 enum class OperationEffect { query, mutation, program_input };
+/** @brief Declare local scheduling needs without extending the native wire contract. */
+enum class OperationExecution { immediate, may_wait };
 /** @brief Describe immutable native operation metadata borrowed during startup and runtime lookup.
  */
 struct OperationDescription {
@@ -35,6 +37,7 @@ struct OperationDescription {
     std::string_view name;                   ///< Stable entity/action name used in error context.
     OperationEffect effect;                  ///< Effect classification for this operation.
     std::uint64_t required_capabilities = 0; ///< Native server behavior needed before execution.
+    OperationExecution execution = OperationExecution::immediate; ///< Local binding worker lane.
 };
 
 /** @brief A pending request owns its deadline and continuation; scheduling does not reverse prior

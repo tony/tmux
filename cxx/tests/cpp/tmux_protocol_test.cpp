@@ -1,12 +1,84 @@
+#include "client/client_command_queue.hpp"
+#include "client/stock_client_lifecycle.hpp"
+#include "protocol/tmux/accepted_client_protocol.hpp"
 #include "protocol/tmux/imsg_codec.hpp"
 #include "protocol/tmux/payload_codec.hpp"
 #include "protocol/tmux/stock_command_exchange.hpp"
+#include "server/api_catalogs.hpp"
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/protocol/tmux/stock_profile_detector.hpp>
+#include <tmux_cxx/server/server.hpp>
+#include <tmux_cxx/wait_channel/operations/signal_wait_channel.hpp>
 
+#include <array>
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 namespace tmux_cxx::protocol::tmux {
+/** @brief Observed blank input or EOF cancels a ready startup wait before its destructive suffix
+ * can execute. */
+TEST(TmuxProtocol, ExitInputCancelsReadyStartupBeforeSuffix) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    for (const bool eof : {false, true}) {
+        Server server;
+        const auto session = server.create_session("retained", "/bin/cat");
+        ASSERT_TRUE(session);
+        const auto client = StockClientLifecycle::accept(server);
+        ASSERT_TRUE(client);
+        std::array<int, 2> descriptors{};
+        ASSERT_EQ(::pipe(descriptors.data()), 0);
+        posix::OwnedFd input_reader(descriptors[0]);
+        posix::OwnedFd input_writer(descriptors[1]);
+        ASSERT_EQ(::pipe(descriptors.data()), 0);
+        posix::OwnedFd output_reader(descriptors[0]);
+        posix::OwnedFd output_writer(descriptors[1]);
+        ASSERT_GE(output_reader.get(), 0);
+        StockClientIdentification identification;
+        identification.client_flags = 0x2000;
+        identification.terminal_type = "dumb";
+        identification.process_id = 42;
+        StockCommandExchange exchange(modern_profile);
+        const std::vector<std::string> arguments{"wait-for",     "ready-cancel", ";",
+                                                 "kill-session", "-t",           "retained"};
+        const auto frames = exchange.begin_command(identification, arguments);
+        ASSERT_TRUE(frames);
+        AcceptedClientProtocol protocol(*client);
+        control::CommandSequence sequence;
+        for (const auto &frame : *frames) {
+            std::vector<posix::OwnedFd> transferred;
+            if (frame.descriptor == StockClientDescriptor::standard_input)
+                transferred.push_back(std::move(input_reader));
+            else if (frame.descriptor == StockClientDescriptor::standard_output)
+                transferred.push_back(std::move(output_writer));
+            const auto accepted = protocol.receive_client_traffic(
+                frame.bytes, std::move(transferred), server, catalogs->stock_commands, sequence);
+            ASSERT_TRUE(accepted);
+        }
+        const auto queue = ClientCommandQueue::borrow(server, *client);
+        ASSERT_TRUE(queue);
+        ASSERT_TRUE(queue->get().waiting());
+        ASSERT_TRUE(SignalWaitChannel::execute(server, {"ready-cancel"}));
+        if (eof)
+            input_writer.reset();
+        else
+            ASSERT_EQ(::write(input_writer.get(), "\n", 1), 1);
+        const auto cancelled =
+            protocol.advance_control_mode({.input_ready = true,
+                                           .input_closed = eof,
+                                           .output_ready = true,
+                                           .output_closed = false,
+                                           .descriptor_failed = false},
+                                          server, catalogs->stock_commands, sequence);
+        ASSERT_TRUE(cancelled);
+        EXPECT_TRUE(cancelled->close_after_write);
+        EXPECT_TRUE(queue->get().empty());
+        const auto retained = server.sessions();
+        ASSERT_EQ(retained.size(), 1U) << "exit input must win before a ready suffix fires";
+        EXPECT_EQ(retained.front().id, session->id);
+    }
+}
+
 /** @brief Descriptor markers distinguish imsg layouts even when their protocol versions match. */
 TEST(TmuxProtocol, DetectionUsesHeaderEvidenceRatherThanReleaseGuessing) {
     const auto ambiguous_command_frame = encode_imsg(message_number(TmuxMessage::command));

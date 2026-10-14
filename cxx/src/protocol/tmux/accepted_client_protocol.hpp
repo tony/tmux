@@ -10,6 +10,7 @@
 #include <tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp>
 #include <tmux_cxx/protocol/tmux/stock_profile_detector.hpp>
 
+#include <array>
 #include <chrono>
 #include <deque>
 #include <variant>
@@ -18,7 +19,8 @@ namespace tmux_cxx {
 class Server;
 namespace commands {
 class CommandCatalog;
-}
+struct CommandQueueEvent;
+} // namespace commands
 namespace protocol::tmux {
 /** @brief Retain tmux wire state for one accepted client without owning its transport. */
 class AcceptedClientProtocol {
@@ -33,7 +35,7 @@ class AcceptedClientProtocol {
     struct ControlModeRoute {
         int input_descriptor;  ///< Nonblocking newline-command input route.
         int output_descriptor; ///< Nonblocking guarded-record output route.
-        bool accepts_commands; ///< Input begins only after the initial command completes.
+        bool accepts_commands; ///< Admitted input remains readable while the queue head waits.
         bool output_pending;   ///< Guarded records require writable readiness.
     };
     /** @brief Describe descriptor readiness without coupling protocol state to poll constants. */
@@ -54,8 +56,19 @@ class AcceptedClientProtocol {
                            std::vector<posix::OwnedFd> transferred_descriptors, Server &server,
                            const commands::CommandCatalog &command_catalog,
                            control::CommandSequence &control_sequence);
-    /** @brief Return the next identification or detach-handshake deadline. */
+    /** @brief Return the next identification or detach-handshake deadline that closes the
+     * transport. */
     std::optional<Clock::time_point> next_protocol_deadline() const;
+    /** @brief Return the pending command's deadline for resumption without closing its transport.
+     */
+    std::optional<Clock::time_point> next_command_deadline(Server &server) const;
+    /** @brief Advance this client's command queue within one readiness-turn budget. */
+    Result<TransportAction> advance_command_queue(Server &server,
+                                                  const commands::CommandCatalog &catalog,
+                                                  control::CommandSequence &sequence);
+    /** @brief Report ready queued work requiring another turn without forcing pending waits to
+     * spin. */
+    bool command_queue_runnable(Server &server) const;
     /** @brief Return the server-owned client corresponding to this accepted protocol lifetime. */
     ClientId client_id() const;
     /** @brief Advance output from current client attachment and committed session events. */
@@ -98,11 +111,21 @@ class AcceptedClientProtocol {
         std::unique_ptr<control::Channel> channel; ///< Descriptor-carried control channel.
         SessionEventCursor session_event_cursor;   ///< Baseline established before initial command.
     };
-    /** @brief Retain one command stream until its stock acknowledgement arrives. */
-    struct OneShotCommandOutputPhase {
-        StockClientAdmission admission; ///< Admitted stock-client contract.
-        std::string bytes;              ///< Command bytes awaiting stream acknowledgement.
-        int exit_status;                ///< Status emitted after the stream closes.
+    /** @brief Retain one remote stdout or stderr stream through the complete startup list. */
+    struct CommandOutputStream {
+        /** @brief Distinguish unused output from opening and acknowledged file delivery. */
+        enum class State { unopened, awaiting_acknowledgement, writable, closed };
+        State state = State::unopened; ///< Exclusive stream state, opened once per descriptor.
+        std::uint32_t identity = 0;    ///< Remote file identity independent of its descriptor.
+        std::string pending_bytes;     ///< Output retained until the first acknowledgement arrives.
+    };
+    /** @brief Execute an admitted startup list independently of its output acknowledgements. */
+    struct RunningCommandListPhase {
+        StockClientAdmission admission; ///< Selected wire contract for this startup list.
+        int exit_status = 0;            ///< Failure status accumulated without reversing effects.
+        bool attached = false;          ///< Attachment survives the remaining admitted commands.
+        std::array<CommandOutputStream, 2>
+            output; ///< Distinct persistent stdout and stderr streams.
     };
     /** @brief Route terminal traffic for one attached ordinary stock client. */
     struct AttachedTerminalPhase {
@@ -116,6 +139,8 @@ class AcceptedClientProtocol {
             session_notifications; ///< Committed session events after admission.
         control::SelectedSessionOutputFeed
             session_output; ///< Selected-session notice and pane cursors.
+        bool startup_complete =
+            false; ///< Admit descriptor input only after the startup list retires.
     };
     /** @brief Flush final guarded records before sending the socket exit message. */
     struct DrainingControlModePhase {
@@ -131,7 +156,7 @@ class AcceptedClientProtocol {
     struct ClosingTransportPhase {};
     using ProtocolPhase =
         std::variant<IdentifyingPhase, AwaitingOneShotCommandPhase,
-                     AwaitingControlStartCommandPhase, OneShotCommandOutputPhase,
+                     AwaitingControlStartCommandPhase, RunningCommandListPhase,
                      AttachedTerminalPhase, ControlModePhase, DrainingControlModePhase,
                      DetachingTerminalPhase,
                      ClosingTransportPhase>; ///< Closed accepted-client wire phases.
@@ -149,17 +174,36 @@ class AcceptedClientProtocol {
     /** @brief Admit the identified client entity under its selected profile and connection mode. */
     void complete_identification(Server &server, const commands::CommandCatalog &command_catalog,
                                  std::span<const std::uint8_t> payload);
-    /** @brief Invoke one registered tmux command and begin its output or attachment response. */
+    /** @brief Prepare and admit one startup command group before beginning execution. */
     void invoke_client_command(Server &server, const commands::CommandCatalog &command_catalog,
                                std::span<const std::uint8_t> payload,
                                control::CommandSequence &control_sequence);
-    /** @brief Execute and frame one newline command through an active control descriptor. */
+    /** @brief Prepare and queue one newline group or its ordered parse error. */
     void invoke_control_command(Server &server, const commands::CommandCatalog &command_catalog,
-                                control::CommandSequence &control_sequence,
                                 std::string_view command_line);
+    /** @brief Fire or resume bounded commands and deliver each result once under its wire role. */
+    void advance_commands(Server &server, const commands::CommandCatalog &catalog,
+                          control::CommandSequence &sequence);
+    /** @brief Deliver one queue event without retrying the command that produced it. */
+    void deliver_command_event(Server &server, const commands::CommandCatalog &catalog,
+                               commands::CommandQueueEvent event,
+                               std::optional<control::CommandGuard> guard);
+    /** @brief Append or stream output without reopening a stock standard descriptor. */
+    void queue_command_output(std::string bytes, bool succeeded);
+    /** @brief Encode retained output through one acknowledged remote file stream. */
+    void flush_command_output(CommandOutputStream &stream);
+    /** @brief Report an output acknowledgement that must precede the next startup command. */
+    bool command_output_waiting() const;
+    /** @brief Close writable output streams before attachment or final command-client exit. */
+    void close_command_output();
+    /** @brief Close acknowledged streams after startup commands and their output complete. */
+    void finish_command_list();
+    /** @brief Borrow interactive admission even while already-admitted commands remain queued. */
+    StockClientAdmission *attached_terminal_admission();
     /** @brief Deliver retained command output after the stock client acknowledges its stream. */
     void continue_command_output(std::span<const std::uint8_t> payload);
     /** @brief Remeasure one attached ordinary client after a validated resize message. */
+    /// A resize already in flight during detach has no effects.
     void resize_attached_client(Server &server, std::span<const std::uint8_t> payload);
     /** @brief Complete detach or client-initiated exit and close after the reply is delivered. */
     void complete_client_exit(Server &server, std::span<const std::uint8_t> payload);

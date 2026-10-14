@@ -138,6 +138,7 @@ std::optional<PaneProgram::Clock::time_point> Server::next_pane_program_deadline
 }
 Result<void> Server::shutdown() {
     state_->shutdown_attempted = true;
+    state_->wait_channel_store.close();
     const auto shutdown_deadline = PaneProgram::Clock::now() + std::chrono::milliseconds(700);
     for (auto &[pane_id, program] : state_->pane_programs) {
         (void)pane_id;

@@ -77,6 +77,6 @@ Result<commands::CommandOutcome> SendKeysCommand::execute(commands::CommandInvoc
     if (auto executed = execute_copy_mode_command(invocation.server, request); !executed) {
         return std::unexpected(executed.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

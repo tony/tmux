@@ -82,6 +82,6 @@ Result<commands::CommandOutcome> NewWindowCommand::execute(commands::CommandInvo
             return std::unexpected(selected.error());
         }
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

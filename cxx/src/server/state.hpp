@@ -8,6 +8,7 @@
 #include "session/session.hpp"
 #include "session/session_event_journal.hpp"
 #include "session/session_options.hpp"
+#include "wait_channel/wait_channel_store.hpp"
 #include "window/window.hpp"
 #include "window/window_options.hpp"
 #include "window_link/window_link.hpp"
@@ -48,6 +49,8 @@ struct Server::State {
         paste_buffer_store; ///< Bounded automatic and named buffers in newest-first storage order.
     SessionEventJournal
         session_event_journal; ///< Bounded committed facts for owner-qualified observers.
+    WaitChannelStore
+        wait_channel_store; ///< Server-global signals, locks, and owned wait registrations.
     bool shutdown_attempted =
         false; ///< Prevent another admission or repeated blocking shutdown attempt.
     /** @brief Materialize the session's selected link, shared window, and active pane. */

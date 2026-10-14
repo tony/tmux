@@ -18,7 +18,8 @@ struct WaitPaneOutput {
     static constexpr protocol::native::OperationDescription description{
         protocol::native::OperationId{7}, "pane.wait_output",
         protocol::native::OperationEffect::query,
-        protocol::native::capability_mask(protocol::native::Capability::pane_output_wait)};
+        protocol::native::capability_mask(protocol::native::Capability::pane_output_wait),
+        protocol::native::OperationExecution::may_wait};
     /** @brief Decode the pane identity, byte pattern, and millisecond deadline. */
     static Request read(protocol::native::NativePayloadReader &reader);
     /** @brief Await bytes or return an owned continuation without blocking the server loop. */

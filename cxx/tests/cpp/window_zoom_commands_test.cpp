@@ -95,8 +95,10 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
     EXPECT_EQ(toggle->pane, session->pane);
     const auto zoomed = catalogs->stock_commands.invoke(invocation, zoom_first);
     ASSERT_TRUE(zoomed);
-    EXPECT_TRUE(zoomed->output.empty());
-    EXPECT_EQ(zoomed->continuation, commands::ClientContinuation::exit);
+    const auto *outcome = std::get_if<commands::CommandOutcome>(&*zoomed);
+    ASSERT_NE(outcome, nullptr);
+    EXPECT_TRUE(outcome->output.empty());
+    EXPECT_EQ(outcome->continuation, commands::ClientContinuation::unchanged);
     EXPECT_EQ(server.window_zoom(session->window)->pane, session->pane);
     EXPECT_EQ(server.window(session->window)->pane, session->pane);
     const std::vector<std::string> unzoom_other{"resize-pane", "-t", second_target, "-Z"};

@@ -64,6 +64,6 @@ SplitWindowCommand::execute(commands::CommandInvocation &invocation, Request req
     if (!split) {
         return std::unexpected(split.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

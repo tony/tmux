@@ -125,11 +125,23 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
     report.limitations.push_back(
         "prefix and prefix2 accept None, one ASCII byte, or C-a through C-z; broader tmux key "
         "syntax is unsupported");
+    report.limitations.push_back(
+        "command groups prepare registered syntax before effects; targets resolve when commands "
+        "fire; runtime errors skip the failing group's remaining commands without rollback");
+    report.limitations.push_back(
+        "wait-for supports named signals and global locks; pending waits suspend only their "
+        "client queue; channel names use 1..128 bytes without NUL");
+    report.limitations.push_back(
+        "configuration grammar, hooks, asynchronous jobs, and nested queue insertion are "
+        "unsupported");
     if (mode == ConnectionMode::command) {
         report.tier = SupportTier::general;
         report.support = CapabilitySupport::limited;
         report.limitations.push_back("only registered command spellings and syntax are available");
         report.limitations.push_back("session names require UTF-8 and at most 128 bytes");
+        report.limitations.push_back(
+            "ordinary groups mixing printing and attachment are rejected before effects in "
+            "either order; attachment with waiting or mutating commands is supported");
     } else if (mode == ConnectionMode::control) {
         report.tier = SupportTier::general;
         report.support = CapabilitySupport::limited;
@@ -138,9 +150,11 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
                                       : "tmux 3.7 control client passed the declared subset");
         (void)activate_protocol_quirk(report, ProtocolQuirk::unattached_control_channel_stays_open);
         report.limitations.push_back(
-            "control input supports one registered command per line with quotes and escapes");
+            "control lines support registered command groups, quotes, escapes, and token-leading "
+            "comments; configuration expansion is unsupported");
         report.limitations.push_back(
-            "command groups, configuration grammar, and asynchronous commands are unsupported");
+            "wait-for emits an early end guard on suspension; use a following command's "
+            "observable result to prove queue completion");
         report.evidence.push_back(
             "attached control clients receive session selection, committed session catalog and "
             "rename notifications, and new linked-pane output");

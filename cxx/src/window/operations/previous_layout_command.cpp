@@ -30,6 +30,6 @@ PreviousLayoutCommand::execute(commands::CommandInvocation &invocation, Request 
     if (!arranged) {
         return std::unexpected(arranged.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

@@ -306,7 +306,7 @@ def test_stock_control_self_kill_retains_declared_command_channel(
             client.stdin.flush()
             missing = read_control_block(client.stdout.fileno())
             assert b"%error " in missing
-            client.stdin.write(b"list-sessions -F #{session_name}\n")
+            client.stdin.write(b"list-sessions -F '#{session_name}'\n")
             client.stdin.flush()
             retained = read_control_block(client.stdout.fileno())
             assert b"%end " in retained and b"%error " not in retained

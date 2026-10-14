@@ -29,6 +29,6 @@ Result<commands::CommandOutcome> NextLayoutCommand::execute(commands::CommandInv
     if (!arranged) {
         return std::unexpected(arranged.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

@@ -10,6 +10,15 @@ Result<void> CommandRegistry::add_registration(CommandDescription description,
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "invalid or late command registration"});
     }
+    if (description.continuation != ClientContinuation::unchanged &&
+        description.continuation != ClientContinuation::attached) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "undeclared command continuation"});
+    }
+    if (description.output != CommandOutput::none && description.output != CommandOutput::printed) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "undeclared command output"});
+    }
     for (std::size_t index = 0; index < description.operations.size(); ++index) {
         const auto operation = description.operations[index];
         const auto earlier = description.operations.first(index);
@@ -36,7 +45,8 @@ Result<void> CommandRegistry::add_registration(CommandDescription description,
         }
     }
     for (auto name : registered_names) {
-        registrations_.push_back({name, description.operations, adapter});
+        registrations_.push_back({name, description.name, description.operations, adapter,
+                                  description.continuation, description.output});
     }
     return {};
 }
@@ -59,7 +69,8 @@ CommandRegistry::freeze(const protocol::native::OperationCatalog &operations) &&
     std::vector<CommandCatalog::Entry> commands;
     commands.reserve(registrations_.size());
     for (const auto &registration : registrations_) {
-        commands.push_back({registration.name, registration.adapter});
+        commands.push_back({registration.name, registration.canonical_name, registration.adapter,
+                            registration.continuation, registration.output});
     }
     std::ranges::sort(commands, {}, &CommandCatalog::Entry::name);
     registration_closed_ = true;

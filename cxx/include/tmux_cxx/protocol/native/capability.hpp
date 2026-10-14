@@ -23,6 +23,7 @@ enum class Capability : std::uint64_t {
     window_options = 32768,
     copy_mode = 65536,
     pane_zoom = 131072,
+    wait_channels = 262144,
 };
 /** @brief Convert a declared native capability to its stable wire bit. */
 constexpr std::uint64_t capability_mask(Capability capability) {

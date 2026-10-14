@@ -22,6 +22,6 @@ KillSessionCommand::execute(commands::CommandInvocation &invocation, Request req
     if (!removed) {
         return std::unexpected(removed.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

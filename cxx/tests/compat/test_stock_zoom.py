@@ -216,4 +216,6 @@ def test_prefix_zoom_renders_only_the_selected_pane_and_routes_suffix(
             assert observer.window_zoom(session.window).pane is None
             os.write(master, b"\x02d")
             read_terminal_until(master, b"\x1b[?1049l")
-            assert client.wait(timeout=0.7) == 0
+            assert client.wait(timeout=0.7) == 0, (
+                client.stderr.read() if client.stderr is not None else b""
+            )

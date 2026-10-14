@@ -48,8 +48,10 @@ TEST(SessionCommands, ExistenceUsesLiveExactTargets) {
         const std::vector<std::string> arguments{spelling, "-t", "queried"};
         const auto found = catalogs->stock_commands.invoke(invocation, arguments);
         ASSERT_TRUE(found) << (found ? "" : found.error().message);
-        EXPECT_TRUE(found->output.empty());
-        EXPECT_EQ(found->continuation, commands::ClientContinuation::exit);
+        const auto *outcome = std::get_if<commands::CommandOutcome>(&*found);
+        ASSERT_NE(outcome, nullptr);
+        EXPECT_TRUE(outcome->output.empty());
+        EXPECT_EQ(outcome->continuation, commands::ClientContinuation::unchanged);
     }
     const std::vector<std::string> identity{"has", "-t", "$" + std::to_string(session->id.value)};
     ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, identity));
@@ -100,7 +102,9 @@ TEST(SessionCommands, DeletionPreservesOtherMemberships) {
                                            "$" + std::to_string(removed->id.value)};
     const auto killed = catalogs->stock_commands.invoke(invocation, destroy);
     ASSERT_TRUE(killed) << (killed ? "" : killed.error().message);
-    EXPECT_TRUE(killed->output.empty());
+    const auto *outcome = std::get_if<commands::CommandOutcome>(&*killed);
+    ASSERT_NE(outcome, nullptr);
+    EXPECT_TRUE(outcome->output.empty());
     ASSERT_EQ(server.sessions().size(), 1U);
     EXPECT_EQ(server.sessions().front().id, survivor->id);
     const auto retained = server.window(removed->window);

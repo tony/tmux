@@ -17,6 +17,6 @@ Result<commands::CommandOutcome> HasSessionCommand::execute(commands::CommandInv
     if (!session) {
         return std::unexpected(session.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

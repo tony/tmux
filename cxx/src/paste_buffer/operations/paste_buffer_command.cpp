@@ -63,6 +63,6 @@ PasteBufferCommand::execute(commands::CommandInvocation &invocation, Request req
     if (!pasted) {
         return std::unexpected(pasted.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

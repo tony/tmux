@@ -10,6 +10,20 @@ namespace {
 constexpr short route_failure = POLLERR | POLLHUP | POLLNVAL; ///< Terminal route closure events.
 }
 
+Result<void> ClientTerminalRouting::report_command_error(Server &server, ClientId client_id,
+                                                         const TmuxError &error) {
+    const auto entry = server.state_->clients.find(client_id);
+    if (entry == server.state_->clients.end()) {
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
+    }
+    auto &client = *entry->second;
+    if (!client.terminal || !client.terminal->active()) {
+        return std::unexpected(TmuxError{TmuxErrorCode::closed, "client has no active terminal"});
+    }
+    client.terminal->queue_error(error);
+    return {};
+}
+
 std::vector<ClientTerminalRoute> ClientTerminalRouting::capture(const Server &server) {
     std::vector<ClientTerminalRoute> routes;
     for (const auto &[client_id, client] : server.state_->clients) {

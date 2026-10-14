@@ -15,6 +15,8 @@
 #include "protocol/native/operation_registry.hpp"
 #include "session/register_commands.hpp"
 #include "session/register_operations.hpp"
+#include "wait_channel/register_commands.hpp"
+#include "wait_channel/register_operations.hpp"
 #include "window/register_commands.hpp"
 #include "window/register_key_bindings.hpp"
 #include "window/register_operations.hpp"
@@ -47,12 +49,18 @@ Result<ServerApiCatalogs> build_server_api_catalogs() {
     if (auto registration = register_paste_buffer_operations(native_registry); !registration) {
         return std::unexpected(registration.error());
     }
+    if (auto registration = register_wait_channel_operations(native_registry); !registration) {
+        return std::unexpected(registration.error());
+    }
     auto native_operations = std::move(native_registry).freeze(protocol::native::api_operations());
     if (!native_operations) {
         return std::unexpected(native_operations.error());
     }
     commands::CommandRegistry command_registry;
     if (auto registration = register_option_commands(command_registry); !registration) {
+        return std::unexpected(registration.error());
+    }
+    if (auto registration = register_wait_channel_commands(command_registry); !registration) {
         return std::unexpected(registration.error());
     }
     if (auto registration = register_session_commands(command_registry); !registration) {

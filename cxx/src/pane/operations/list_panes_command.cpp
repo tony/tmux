@@ -110,6 +110,6 @@ Result<commands::CommandOutcome> ListPanesCommand::execute(commands::CommandInvo
             }
         }
     }
-    return commands::CommandOutcome{std::move(output), commands::ClientContinuation::exit};
+    return commands::CommandOutcome{std::move(output), commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

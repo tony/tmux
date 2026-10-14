@@ -12,12 +12,16 @@
 #include <string>
 
 namespace tmux_cxx {
+namespace commands {
+class CommandQueue;
+}
 /** @brief Own one tmux client's attachment and terminal route independently of retained sessions.
  */
 struct Client {
     /** @brief Create one unidentified connection-lifetime client at its admission revision. */
-    Client(ClientId identity, std::uint64_t admitted_revision)
-        : id(identity), revision(admitted_revision) {}
+    Client(ClientId identity, std::uint64_t admitted_revision);
+    /** @brief Release connection-owned terminal and queued work while preserving sessions. */
+    ~Client();
     ClientId id;                      ///< Stable identity for this connection lifetime.
     std::optional<SessionId> session; ///< Currently attached retained session.
     std::optional<SessionId>
@@ -32,5 +36,10 @@ struct Client {
     bool stock_identification_complete =
         false;              ///< Stock identification completed before command execution.
     std::uint64_t revision; ///< Most recent client mutation in the server revision sequence.
+
+  private:
+    friend class ClientCommandQueue;
+    std::unique_ptr<commands::CommandQueue>
+        command_queue_; ///< Owned groups and continuations with destruction defined out of line.
 };
 } // namespace tmux_cxx

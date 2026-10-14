@@ -1,9 +1,9 @@
 #include "protocol/tmux/accepted_client_protocol.hpp"
 
+#include "client/client_command_queue.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_catalog.hpp"
 #include "protocol/native/framing.hpp"
-#include "protocol/tmux/control/command_line.hpp"
 #include "protocol/tmux/control/limits.hpp"
 #include "protocol/tmux/payload_codec.hpp"
 #include "session/session_event_reader.hpp"
@@ -22,18 +22,6 @@ namespace {
 /** @brief Test whether one validated message belongs to the selected identification catalog. */
 bool is_identification_message(const TmuxProtocolProfile &profile, TmuxMessage message) {
     return std::ranges::contains(profile.identification.messages, message);
-}
-
-/** @brief Invoke one admitted registered command under its declared compatibility policy. */
-Result<commands::CommandOutcome> execute_registered_command(
-    Server &server, ClientId client_id, const commands::CommandCatalog &command_catalog,
-    const StockConnectionCompatibility &compatibility, std::span<const std::string> arguments) {
-    if (compatibility.support == CapabilitySupport::unsupported) {
-        return std::unexpected(TmuxError{TmuxErrorCode::unsupported,
-                                         "requested stock connection mode is unsupported"});
-    }
-    commands::CommandInvocation invocation{server, client_id};
-    return command_catalog.invoke(invocation, arguments);
 }
 
 /** @brief Classify the supported client mode after rejecting known control variants. */
@@ -75,8 +63,8 @@ const TmuxProtocolProfile &AcceptedClientProtocol::validation_profile() const {
     if (const auto *awaiting_control = std::get_if<AwaitingControlStartCommandPhase>(&phase_)) {
         return awaiting_control->admission.profile;
     }
-    if (const auto *command_output = std::get_if<OneShotCommandOutputPhase>(&phase_)) {
-        return command_output->admission.profile;
+    if (const auto *running = std::get_if<RunningCommandListPhase>(&phase_)) {
+        return running->admission.profile;
     }
     if (const auto *attached = std::get_if<AttachedTerminalPhase>(&phase_)) {
         return attached->admission.profile;
@@ -139,17 +127,19 @@ Result<AcceptedClientProtocol::TransportAction>
 AcceptedClientProtocol::advance_server_driven_output(Server &server,
                                                      const ClientSnapshot &client_snapshot) {
     try {
-        if (auto *attached = std::get_if<AttachedTerminalPhase>(&phase_);
-            attached && !client_snapshot.session) {
+        if (auto *attached = attached_terminal_admission(); attached && !client_snapshot.session) {
             if (client_snapshot.detached_from.empty()) {
                 throw std::logic_error("detached client has no session name");
             }
             Bytes session_name(client_snapshot.detached_from.begin(),
                                client_snapshot.detached_from.end());
             session_name.push_back(0);
-            queue_server_frame(encode_imsg(message_number(TmuxMessage::detach), session_name,
-                                           attached->admission.profile));
-            auto stock_admission = std::move(attached->admission);
+            queue_server_frame(
+                encode_imsg(message_number(TmuxMessage::detach), session_name, attached->profile));
+            auto stock_admission = std::move(*attached);
+            if (auto queue = ClientCommandQueue::borrow(server, client_id_); queue) {
+                queue->get().clear();
+            }
             phase_.emplace<DetachingTerminalPhase>(std::move(stock_admission),
                                                    Clock::now() + std::chrono::milliseconds(250));
         }
@@ -186,13 +176,18 @@ AcceptedClientProtocol::advance_control_mode(ControlModeReadiness readiness, Ser
                 throw std::runtime_error(input_batch.error().message);
             }
             for (const auto &command_line : input_batch->command_lines) {
-                invoke_control_command(server, command_catalog, control_sequence, command_line);
+                invoke_control_command(server, command_catalog, command_line);
             }
             if (input_batch->exit_requested || readiness.input_closed) {
+                if (auto queue = ClientCommandQueue::borrow(server, client_id_); queue) {
+                    queue->get().clear();
+                }
                 auto stock_admission = std::move(control_mode->admission);
                 auto channel = std::move(control_mode->channel);
                 phase_.emplace<DrainingControlModePhase>(std::move(stock_admission),
                                                          std::move(channel));
+            } else {
+                advance_commands(server, command_catalog, control_sequence);
             }
         }
         if (readiness.output_ready) {
@@ -318,6 +313,9 @@ void AcceptedClientProtocol::complete_identification(
     auto compatibility = TmuxCompatibilityPolicy{}.assess(
         *identifying->selected_profile, ProtocolDirection::stock_client_to_cxx_server,
         connection_mode);
+    if (compatibility.support == CapabilitySupport::unsupported) {
+        throw std::invalid_argument("requested stock connection mode is unsupported");
+    }
     compatibility.commands = command_catalog.spellings();
     auto selected_profile = *identifying->selected_profile;
     if (connection_mode == ConnectionMode::control) {
@@ -351,152 +349,12 @@ void AcceptedClientProtocol::complete_identification(
         StockClientAdmission{std::move(selected_profile), std::move(compatibility)});
 }
 
-void AcceptedClientProtocol::invoke_client_command(Server &server,
-                                                   const commands::CommandCatalog &command_catalog,
-                                                   std::span<const std::uint8_t> payload,
-                                                   control::CommandSequence &control_sequence) {
-    if (std::holds_alternative<IdentifyingPhase>(phase_)) {
-        queue_command_exit(1);
-        return;
-    }
-    if (auto *awaiting_control = std::get_if<AwaitingControlStartCommandPhase>(&phase_)) {
-        auto stock_admission = std::move(awaiting_control->admission);
-        auto control_channel = std::move(awaiting_control->channel);
-        auto session_event_cursor = std::move(awaiting_control->session_event_cursor);
-        auto decoded_arguments = decode_command_arguments(stock_admission.profile, payload);
-        auto command_outcome =
-            decoded_arguments
-                ? execute_registered_command(server, client_id_, command_catalog,
-                                             stock_admission.compatibility, *decoded_arguments)
-                : Result<commands::CommandOutcome>(std::unexpected(decoded_arguments.error()));
-        const bool succeeded = command_outcome.has_value();
-        const std::string command_output =
-            succeeded ? std::move(command_outcome->output) : command_outcome.error().message;
-        const auto control_outcome =
-            succeeded ? control::CommandOutcome::succeeded : control::CommandOutcome::failed;
-        if (auto command_result_queued = control_channel->queue_command_result(
-                stock_admission.profile.control_mode,
-                control_sequence.next(control::CommandOrigin::initial), control_outcome,
-                command_output);
-            !command_result_queued) {
-            throw std::runtime_error(command_result_queued.error().message);
-        }
-        phase_.emplace<ControlModePhase>(
-            std::move(stock_admission), std::move(control_channel),
-            control::SessionNotificationFeed{std::move(session_event_cursor)});
-        return;
-    }
-    auto *awaiting_command = std::get_if<AwaitingOneShotCommandPhase>(&phase_);
-    if (!awaiting_command) {
-        throw std::invalid_argument("stock command is invalid in the current client phase");
-    }
-    auto stock_admission = std::move(awaiting_command->admission);
-    auto decoded_arguments = decode_command_arguments(stock_admission.profile, payload);
-    auto command_outcome =
-        decoded_arguments
-            ? execute_registered_command(server, client_id_, command_catalog,
-                                         stock_admission.compatibility, *decoded_arguments)
-            : Result<commands::CommandOutcome>(std::unexpected(decoded_arguments.error()));
-    const int command_status = command_outcome ? 0 : 1;
-    if (command_outcome &&
-        command_outcome->continuation == commands::ClientContinuation::attached) {
-        if (!command_outcome->output.empty()) {
-            throw std::logic_error("attached command returned command-stream output");
-        }
-        auto interactive_compatibility = TmuxCompatibilityPolicy{}.assess(
-            stock_admission.profile, ProtocolDirection::stock_client_to_cxx_server,
-            ConnectionMode::interactive);
-        interactive_compatibility.commands = command_catalog.spellings();
-        retain_protocol_quirks(stock_admission.compatibility, interactive_compatibility);
-        if (auto compatibility_update = StockClientLifecycle::update_stock_compatibility(
-                server, client_id_, interactive_compatibility);
-            !compatibility_update) {
-            throw std::runtime_error(compatibility_update.error().message);
-        }
-        queue_server_frame(
-            encode_imsg(message_number(TmuxMessage::ready), {}, stock_admission.profile));
-        stock_admission.compatibility = std::move(interactive_compatibility);
-        phase_.emplace<AttachedTerminalPhase>(std::move(stock_admission));
-        return;
-    }
-    std::string command_output = command_outcome ? std::move(command_outcome->output)
-                                                 : command_outcome.error().message + "\n";
-    if (command_output.empty()) {
-        phase_.emplace<AwaitingOneShotCommandPhase>(std::move(stock_admission));
-        queue_command_exit(command_status);
-        return;
-    }
-    HostPayloadWriter open_payload(stock_admission.profile);
-    open_payload.write_u32(1);
-    open_payload.write_u32(command_outcome ? 1 : 2);
-    open_payload.write_u32(0);
-    queue_server_frame(encode_imsg(message_number(TmuxMessage::write_open), open_payload.bytes(),
-                                   stock_admission.profile));
-    phase_.emplace<OneShotCommandOutputPhase>(std::move(stock_admission), std::move(command_output),
-                                              command_status);
-}
-
-void AcceptedClientProtocol::invoke_control_command(Server &server,
-                                                    const commands::CommandCatalog &command_catalog,
-                                                    control::CommandSequence &control_sequence,
-                                                    std::string_view command_line) {
-    auto *control_mode = std::get_if<ControlModePhase>(&phase_);
-    if (!control_mode) {
-        throw std::logic_error("control command requires an active control client");
-    }
-    auto parsed_arguments = control::parse_command_line(command_line);
-    auto command_outcome =
-        parsed_arguments
-            ? execute_registered_command(server, client_id_, command_catalog,
-                                         control_mode->admission.compatibility, *parsed_arguments)
-            : Result<commands::CommandOutcome>(std::unexpected(parsed_arguments.error()));
-    const bool succeeded = command_outcome.has_value();
-    std::string command_output =
-        succeeded ? std::move(command_outcome->output) : command_outcome.error().message;
-    if (!parsed_arguments) {
-        command_output.insert(0, "parse error: ");
-    }
-    const auto control_outcome =
-        succeeded ? control::CommandOutcome::succeeded : control::CommandOutcome::failed;
-    if (auto command_result_queued = control_mode->channel->queue_command_result(
-            control_mode->admission.profile.control_mode,
-            control_sequence.next(control::CommandOrigin::control_input), control_outcome,
-            command_output);
-        !command_result_queued) {
-        throw std::runtime_error(command_result_queued.error().message);
-    }
-}
-
-void AcceptedClientProtocol::continue_command_output(std::span<const std::uint8_t> payload) {
-    auto *command_output = std::get_if<OneShotCommandOutputPhase>(&phase_);
-    if (!command_output) {
-        throw std::invalid_argument("stock command has no output stream awaiting acknowledgement");
-    }
-    const auto &wire_profile = command_output->admission.profile;
-    HostPayloadReader acknowledgement(wire_profile, payload);
-    if (acknowledgement.read_u32() != 1 || acknowledgement.read_u32() != 0 ||
-        !acknowledgement.finished()) {
-        throw std::invalid_argument("invalid stock output-stream acknowledgement");
-    }
-    for (std::size_t offset = 0; offset < command_output->bytes.size(); offset += 8192) {
-        HostPayloadWriter data_payload(wire_profile);
-        data_payload.write_u32(1);
-        const auto output_fragment = std::string_view(command_output->bytes).substr(offset, 8192);
-        data_payload.write_bytes(output_fragment);
-        queue_server_frame(encode_imsg(message_number(TmuxMessage::write_data),
-                                       data_payload.bytes(), wire_profile));
-    }
-    HostPayloadWriter close_payload(wire_profile);
-    close_payload.write_u32(1);
-    queue_server_frame(
-        encode_imsg(message_number(TmuxMessage::write_close), close_payload.bytes(), wire_profile));
-    const int exit_status = command_output->exit_status;
-    queue_command_exit(exit_status);
-}
-
 void AcceptedClientProtocol::resize_attached_client(Server &server,
                                                     std::span<const std::uint8_t> payload) {
-    if (!std::holds_alternative<AttachedTerminalPhase>(phase_) || !payload.empty()) {
+    if (std::holds_alternative<DetachingTerminalPhase>(phase_) && payload.empty()) {
+        return;
+    }
+    if (!attached_terminal_admission() || !payload.empty()) {
         throw std::invalid_argument("stock resize requires an attached ordinary client");
     }
     auto client_resize = ResizeClient::execute(server, {client_id_});
@@ -507,7 +365,7 @@ void AcceptedClientProtocol::resize_attached_client(Server &server,
 
 void AcceptedClientProtocol::complete_client_exit(Server &server,
                                                   std::span<const std::uint8_t> payload) {
-    auto *attached = std::get_if<AttachedTerminalPhase>(&phase_);
+    auto *attached = attached_terminal_admission();
     auto *detaching = std::get_if<DetachingTerminalPhase>(&phase_);
     if ((!attached && !detaching) || !payload.empty()) {
         throw std::invalid_argument("stock EXITING requires an attached ordinary client");
@@ -518,8 +376,10 @@ void AcceptedClientProtocol::complete_client_exit(Server &server,
             throw std::runtime_error(client_detachment.error().message);
         }
     }
-    const auto &wire_profile =
-        attached ? attached->admission.profile : detaching->admission.profile;
+    const auto &wire_profile = attached ? attached->profile : detaching->admission.profile;
+    if (auto queue = ClientCommandQueue::borrow(server, client_id_); queue) {
+        queue->get().clear();
+    }
     queue_server_frame(encode_imsg(message_number(TmuxMessage::exited), {}, wire_profile));
     phase_.emplace<ClosingTransportPhase>();
 }

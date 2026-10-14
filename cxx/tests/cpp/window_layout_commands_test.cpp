@@ -115,8 +115,10 @@ TEST(WindowLayoutCommands, AliasesAndFlagsResolveSharedWindow) {
                                                               : WindowLayoutPreset::even_vertical));
         const auto result = catalogs->stock_commands.invoke(invocation, test.arguments);
         ASSERT_TRUE(result) << (result ? "" : result.error().message);
-        EXPECT_TRUE(result->output.empty());
-        EXPECT_EQ(result->continuation, commands::ClientContinuation::exit);
+        const auto *outcome = std::get_if<commands::CommandOutcome>(&*result);
+        ASSERT_NE(outcome, nullptr);
+        EXPECT_TRUE(outcome->output.empty());
+        EXPECT_EQ(outcome->continuation, commands::ClientContinuation::unchanged);
         const auto panes = server.panes(session->window);
         ASSERT_TRUE(panes);
         ASSERT_EQ(panes->size(), 2U);

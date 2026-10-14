@@ -111,7 +111,9 @@ def read_terminal_until(descriptor: int, needle: bytes) -> bytes:
     with selectors.DefaultSelector() as ready:
         ready.register(descriptor, selectors.EVENT_READ)
         while needle not in output:
-            assert ready.select(timeout=0.7), f"terminal did not render {needle!r}"
+            assert ready.select(timeout=0.7), (
+                f"terminal did not render {needle!r}: {bytes(output)!r}"
+            )
             output.extend(os.read(descriptor, 65536))
             assert len(output) <= 1048576
     return bytes(output)
@@ -427,9 +429,7 @@ def test_stock_control_mode_executes_registered_commands(server: str, fixture: s
                 "unattached_control_channel_stays_open",
             ]
             assert "rename-session" in compatibility.commands
-            assert any(
-                "one registered command per line" in value for value in compatibility.limitations
-            )
+            assert any("registered command groups" in value for value in compatibility.limitations)
 
             client.stdin.write(b"rename-session -t control renamed\n")
             client.stdin.flush()
@@ -443,7 +443,7 @@ def test_stock_control_mode_executes_registered_commands(server: str, fixture: s
             assert renamed[end_index].split()[1:] == renamed[0].split()[1:]
             assert renamed.index(renamed_notice) > end_index
 
-            client.stdin.write(b"list-sessions -F #{session_name}\n")
+            client.stdin.write(b"list-sessions -F '#{session_name}'\n")
             client.stdin.flush()
             listed = read_control_block(client.stdout.fileno()).splitlines()
             assert listed[0].split()[-1] == b"1"
@@ -451,7 +451,7 @@ def test_stock_control_mode_executes_registered_commands(server: str, fixture: s
             assert listed[-1].startswith(b"%end ")
             assert listed[-1].split()[1:] == listed[0].split()[1:]
 
-            client.stdin.write(b"new-session -d -s forbidden /bin/cat ; list-sessions\n")
+            client.stdin.write(b"new-session -d -s forbidden /bin/cat ; list-sessions -Z\n")
             client.stdin.flush()
             rejected = read_control_block(client.stdout.fileno()).splitlines()
             assert rejected[0].split()[-1] == b"1"
@@ -539,7 +539,7 @@ def test_stock_control_attachment_streams_new_pane_output(server: str, fixture: 
             assert len(detached) == 1
             assert detached[0].session is None
             assert detached[0].detached_from == "control-second"
-            client.stdin.write(b"list-sessions -F #{session_name}\n")
+            client.stdin.write(b"list-sessions -F '#{session_name}'\n")
             client.stdin.flush()
             listed = read_control_block(client.stdout.fileno())
             assert b"control-renamed" in listed

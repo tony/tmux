@@ -20,6 +20,6 @@ RenameSessionCommand::execute(commands::CommandInvocation &invocation, Request r
     if (!renamed) {
         return std::unexpected(renamed.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

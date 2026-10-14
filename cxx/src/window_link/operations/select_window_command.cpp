@@ -23,6 +23,6 @@ SelectWindowCommand::execute(commands::CommandInvocation &invocation, Request re
     if (auto selected = SelectWindow::execute(invocation.server, {link->id}); !selected) {
         return std::unexpected(selected.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

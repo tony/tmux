@@ -15,25 +15,41 @@ std::vector<std::string> CommandCatalog::spellings() const {
     return spellings;
 }
 
-Result<CommandOutcome> CommandCatalog::invoke(CommandInvocation &invocation,
-                                              std::span<const std::string> arguments) const {
+Result<Command> CommandCatalog::prepare(std::span<const std::string> arguments) const {
     if (arguments.empty()) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "explicit registered command required"});
     }
-    if (std::ranges::find(arguments, ";") != arguments.end()) {
+    if (arguments.size() > command_group_argument_limit) {
         return std::unexpected(
-            TmuxError{TmuxErrorCode::invalid_argument, "command groups are not yet supported"});
+            TmuxError{TmuxErrorCode::invalid_argument, "command argument count exceeds 1000"});
+    }
+    std::size_t argument_bytes = 0;
+    for (const auto &argument : arguments) {
+        if (argument.size() >= command_group_byte_limit - argument_bytes)
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "command arguments exceed 64 KiB"});
+        argument_bytes += argument.size() + 1;
     }
     auto command = std::ranges::lower_bound(commands_, arguments.front(), {}, &Entry::name);
     if (command == commands_.end() || command->name != arguments.front()) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "unsupported stock command"});
     }
-    auto command_outcome = command->adapter(invocation, arguments.subspan(1));
-    if (!command_outcome) {
-        command_outcome.error().operation = command->name;
+    auto execution = command->adapter(arguments.subspan(1));
+    if (!execution) {
+        execution.error().operation = command->canonical_name;
+        return std::unexpected(execution.error());
     }
-    return command_outcome;
+    return Command{std::string(command->canonical_name), argument_bytes, std::move(*execution),
+                   command->continuation, command->output};
+}
+
+Result<CommandReply> CommandCatalog::invoke(CommandInvocation &invocation,
+                                            std::span<const std::string> arguments) const {
+    auto command = prepare(arguments);
+    if (!command)
+        return std::unexpected(command.error());
+    return command->execute(invocation);
 }
 } // namespace tmux_cxx::commands

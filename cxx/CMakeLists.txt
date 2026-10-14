@@ -168,6 +168,10 @@ add_library(tmux_cxx_connection STATIC
   src/connection/stock_server_operation_catalog.cpp
   src/connection/stock_server_operation_registry.cpp
   src/connection/native_server_channel.cpp
+  src/wait_channel/operations/wait_for_signal_connection.cpp
+  src/wait_channel/operations/signal_wait_channel_connection.cpp
+  src/wait_channel/operations/lock_wait_channel_connection.cpp
+  src/wait_channel/operations/unlock_wait_channel_connection.cpp
   src/session/session_event_stream.cpp
   src/session/register_stock_server_operations.cpp
   src/session/operations/create_session_native_adapter.cpp
@@ -254,8 +258,9 @@ add_library(tmux_cxx_server STATIC
   src/session/operations/read_session_events.cpp
   src/session/operations/wait_session_events.cpp
   src/session/session_event_journal.cpp src/session/session_event_reader.cpp
-  src/client/client_terminal.cpp src/client/client_terminal_routing.cpp
+  src/client/client.cpp src/client/client_terminal.cpp src/client/client_terminal_routing.cpp
   src/client/client_key_input.cpp
+  src/client/client_command_queue.cpp
   src/client/client_view.cpp src/client/client_view_refresh.cpp src/client/stock_client_lifecycle.cpp
   src/client/register_operations.cpp
   src/client/register_key_bindings.cpp src/client/operations/detach_client_key_binding.cpp
@@ -264,7 +269,9 @@ add_library(tmux_cxx_server STATIC
   src/client/operations/detach_client.cpp src/client/operations/resize_client.cpp
   src/client/operations/read_stock_client_compatibility.cpp
   src/protocol/native/operation_catalog.cpp src/protocol/native/operation_registry.cpp
-  src/protocol/tmux/accepted_client_protocol.cpp src/protocol/tmux/control/channel.cpp
+  src/protocol/tmux/accepted_client_protocol.cpp src/protocol/tmux/accepted_client_commands.cpp
+  src/protocol/tmux/accepted_client_output.cpp
+  src/protocol/tmux/control/channel.cpp
   src/protocol/tmux/control/session_notification_feed.cpp
   src/protocol/tmux/control/selected_session_output_feed.cpp
   src/protocol/tmux/control/command_line.cpp src/protocol/tmux/control/command_result.cpp
@@ -273,6 +280,19 @@ add_library(tmux_cxx_server STATIC
   src/protocol/tmux/control/sessions_changed.cpp
   src/protocol/native/server_request.cpp
   src/commands/command_catalog.cpp src/commands/command_registry.cpp
+  src/commands/command_list.cpp src/commands/command_queue.cpp src/commands/command_text.cpp
+  src/wait_channel/wait_channel_store.cpp src/wait_channel/wait_channel_wait.cpp
+  src/wait_channel/server_wait_channels.cpp src/wait_channel/native_wait_reply.cpp
+  src/wait_channel/register_operations.cpp src/wait_channel/register_commands.cpp
+  src/wait_channel/wait_for_command.cpp
+  src/wait_channel/operations/wait_for_signal.cpp
+  src/wait_channel/operations/signal_wait_channel.cpp
+  src/wait_channel/operations/lock_wait_channel.cpp
+  src/wait_channel/operations/unlock_wait_channel.cpp
+  src/wait_channel/operations/wait_for_signal_native_adapter.cpp
+  src/wait_channel/operations/signal_wait_channel_native_adapter.cpp
+  src/wait_channel/operations/lock_wait_channel_native_adapter.cpp
+  src/wait_channel/operations/unlock_wait_channel_native_adapter.cpp
   src/commands/session_target.cpp
   src/commands/tmux_format.cpp src/commands/format_target.cpp
   src/commands/format_command_options.cpp
@@ -424,6 +444,7 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
       include/tmux_cxx/paste_buffer/paste_buffer_snapshot.hpp
       include/tmux_cxx/window/window_options_snapshot.hpp
       include/tmux_cxx/window/mode_keys.hpp
+      include/tmux_cxx/wait_channel/wait_channel_wait.hpp
     VERBATIM)
   add_custom_target(binding_documentation_header ALL DEPENDS "${binding_documentation}")
 endif()
@@ -543,6 +564,7 @@ if(BUILD_TESTING)
   tmux_cxx_target(gtest_main SKIP_ANALYSIS)
   include(GoogleTest)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
+    tests/cpp/command_queue_test.cpp tests/cpp/wait_channel_test.cpp
     tests/cpp/window_layout_test.cpp
     tests/cpp/window_layout_cycle_test.cpp
     tests/cpp/window_zoom_test.cpp
@@ -637,6 +659,9 @@ if(BUILD_TESTING)
     add_test(NAME python-stock-reads COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-reads"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_reads.py")
+    add_test(NAME python-stock-command-queues COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-queues"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_command_queues.py")
     add_test(NAME python-stock-session-lifecycle COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-life" -m "not slow"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_session_lifecycle.py")
@@ -705,7 +730,8 @@ if(BUILD_TESTING)
     set_tests_properties(python-server python-shared-server python-session-events
       python-native-protocol python-stock-compatibility
       python-async-server python-async-native-requests
-      python-stock-commands python-stock-reads python-stock-session-lifecycle python-stock-copy-mode
+      python-stock-commands python-stock-reads python-stock-command-queues
+      python-stock-session-lifecycle python-stock-copy-mode
       python-layout-cycle-clients python-pane-zoom-clients
       python-copy-mode-clients python-tooling
       node-server node-server-lts PROPERTIES

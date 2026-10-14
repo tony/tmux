@@ -36,6 +36,6 @@ Result<commands::CommandOutcome> SetBufferCommand::execute(commands::CommandInvo
     if (!stored) {
         return std::unexpected(stored.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

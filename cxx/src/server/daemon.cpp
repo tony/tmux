@@ -337,7 +337,16 @@ void close_stock_client_transport(std::vector<AcceptedConnection> &connections, 
 }
 
 /** @brief Deliver stock lifecycle traffic derived from copied client attachment state. */
-void advance_stock_client_protocols(Server &server, std::vector<AcceptedConnection> &connections) {
+void advance_stock_client_protocols(Server &server, std::vector<AcceptedConnection> &connections,
+                                    const commands::CommandCatalog &catalog,
+                                    tmux_wire::control::CommandSequence &sequence) {
+    for (auto &connection : connections) {
+        auto *protocol = std::get_if<tmux_wire::AcceptedClientProtocol>(&connection.protocol_state);
+        if (protocol && connection.closure != ConnectionClosure::immediate) {
+            apply_stock_transport_action(
+                connection, protocol->advance_command_queue(server, catalog, sequence));
+        }
+    }
     const auto client_snapshots = server.clients();
     for (auto &connection : connections) {
         auto *client_protocol =
@@ -394,7 +403,8 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor) {
         for (const auto client : ClientViewRefresh::queue_invalidated(server)) {
             close_stock_client_transport(connections, client);
         }
-        advance_stock_client_protocols(server, connections);
+        advance_stock_client_protocols(server, connections, api_catalogs->stock_commands,
+                                       control_command_sequence);
         dispose_closed_connections(server, connections, now);
         std::vector<pollfd> poll_descriptors{{stock_listener.descriptor(), POLLIN, 0},
                                              {native_listener.descriptor(), POLLIN, 0},
@@ -415,6 +425,18 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor) {
                     const int milliseconds = static_cast<int>(std::max<std::int64_t>(0, remaining));
                     poll_timeout_ms = poll_timeout_ms < 0 ? milliseconds
                                                           : std::min(poll_timeout_ms, milliseconds);
+                }
+                if (const auto command_deadline = client_protocol->next_command_deadline(server)) {
+                    const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
+                                               *command_deadline - Clock::now())
+                                               .count();
+                    const auto milliseconds =
+                        static_cast<int>(std::max<std::int64_t>(0, remaining));
+                    poll_timeout_ms = poll_timeout_ms < 0 ? milliseconds
+                                                          : std::min(poll_timeout_ms, milliseconds);
+                }
+                if (client_protocol->command_queue_runnable(server)) {
+                    poll_timeout_ms = 0;
                 }
             }
             short connection_events = POLLIN;

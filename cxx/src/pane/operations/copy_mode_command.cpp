@@ -18,6 +18,6 @@ Result<commands::CommandOutcome> CopyModeCommand::execute(commands::CommandInvoc
     if (auto entered = EnterCopyMode::execute(invocation.server, request); !entered) {
         return std::unexpected(entered.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

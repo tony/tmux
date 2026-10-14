@@ -1,6 +1,7 @@
 #include "client/register_commands.hpp"
 #include "client/register_operations.hpp"
 #include "client/stock_client_lifecycle.hpp"
+#include "commands/command_list.hpp"
 #include "commands/command_registry.hpp"
 #include "commands/set_option_command.hpp"
 #include "pane/register_commands.hpp"
@@ -22,6 +23,84 @@
 #include <gtest/gtest.h>
 
 namespace tmux_cxx {
+namespace {
+/** @brief Reuse valid command syntax with an undeclared attachment transition. */
+struct UnknownCommandContinuation : CreateSessionCommand {
+    static constexpr commands::CommandDescription description{
+        "new-session", CreateSessionCommand::aliases, CreateSessionCommand::operations,
+        static_cast<commands::ClientContinuation>(255)}; ///< Controlled invalid delivery metadata.
+};
+/** @brief Reuse valid command syntax with an undeclared output classification. */
+struct UnknownCommandOutput : CreateSessionCommand {
+    static constexpr commands::CommandDescription description{
+        "new-session", CreateSessionCommand::aliases, CreateSessionCommand::operations,
+        commands::ClientContinuation::unchanged,
+        static_cast<commands::CommandOutput>(255)}; ///< Controlled invalid output metadata.
+};
+} // namespace
+
+/** @brief Reject undeclared delivery metadata before reserving command names or aliases. */
+TEST(CommandRegistry, UndeclaredDeliveryMetadataRejectsBeforeRegistration) {
+    commands::CommandRegistry continuation_registry;
+    const auto continuation = continuation_registry.add<UnknownCommandContinuation>();
+    EXPECT_FALSE(continuation);
+    if (!continuation)
+        EXPECT_EQ(continuation.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_TRUE(continuation_registry.add<CreateSessionCommand>());
+
+    commands::CommandRegistry output_registry;
+    const auto output = output_registry.add<UnknownCommandOutput>();
+    EXPECT_FALSE(output);
+    if (!output)
+        EXPECT_EQ(output.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_TRUE(output_registry.add<CreateSessionCommand>());
+}
+
+/** @brief Declared output rejects ordinary groups mixing printing and attachment before effects.
+ */
+TEST(CommandRegistry, PrintingAndAttachmentRejectBeforeEffects) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto session = server.create_session("preflight", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto client = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(client);
+    const auto client_revision = server.clients().front().revision;
+    const auto session_revision = server.sessions().front().revision;
+    for (const auto &printed : std::vector<std::string>{"ls", "lsw", "lsp", "display -p marker"}) {
+        const auto list = commands::CommandList::from_control_text(
+            catalogs->stock_commands, "setb -b rejected before; attach -t preflight; " + printed);
+        ASSERT_TRUE(list);
+        const auto supported = list->require_separate_printing_and_attachment();
+        ASSERT_FALSE(supported);
+        EXPECT_EQ(supported.error().code, TmuxErrorCode::unsupported);
+        EXPECT_FALSE(server.read_paste_buffer("rejected"));
+        EXPECT_FALSE(server.clients().front().session);
+        EXPECT_EQ(server.clients().front().revision, client_revision);
+        EXPECT_EQ(server.sessions().front().revision, session_revision);
+    }
+    const auto supported = commands::CommandList::from_control_text(
+        catalogs->stock_commands,
+        "attach -t preflight; setb -b allowed after; wait-for preflight-gate");
+    ASSERT_TRUE(supported);
+    EXPECT_TRUE(supported->require_separate_printing_and_attachment());
+    const auto preceding_output = commands::CommandList::from_control_text(
+        catalogs->stock_commands, "ls; attach -t preflight");
+    ASSERT_TRUE(preceding_output);
+    EXPECT_FALSE(preceding_output->require_separate_printing_and_attachment());
+    const std::vector<std::string> attach{"attach", "-t", "preflight"};
+    const auto prepared = catalogs->stock_commands.prepare(attach);
+    ASSERT_TRUE(prepared);
+    EXPECT_EQ(prepared->continuation(), commands::ClientContinuation::attached);
+    EXPECT_EQ(prepared->output(), commands::CommandOutput::none);
+    const std::vector<std::string> print{"ls"};
+    const auto printed = catalogs->stock_commands.prepare(print);
+    ASSERT_TRUE(printed);
+    EXPECT_EQ(printed->continuation(), commands::ClientContinuation::unchanged);
+    EXPECT_EQ(printed->output(), commands::CommandOutput::printed);
+}
+
 /** @brief Scope-selecting option commands require both concrete assignment operations at startup.
  */
 TEST(CommandRegistry, SetOptionRequiresBothScopedOperations) {
@@ -195,8 +274,10 @@ TEST(CommandRegistry, AliasesAndValidationShareServerOperations) {
     std::vector<std::string> list{"ls", "-F", "#{session_name}:#{pane_id}"};
     auto output = command_catalog->invoke(invocation, list);
     ASSERT_TRUE(output);
-    EXPECT_EQ(output->output, "next:%1\n");
-    EXPECT_EQ(output->continuation, commands::ClientContinuation::exit);
+    const auto *outcome = std::get_if<commands::CommandOutcome>(&*output);
+    ASSERT_NE(outcome, nullptr);
+    EXPECT_EQ(outcome->output, "next:%1\n");
+    EXPECT_EQ(outcome->continuation, commands::ClientContinuation::unchanged);
     std::vector<std::string> invalid{"new-session", "-d", "-s", "another", "cat", "ignored"};
     EXPECT_FALSE(command_catalog->invoke(invocation, invalid));
     EXPECT_EQ(server.sessions().size(), 1);

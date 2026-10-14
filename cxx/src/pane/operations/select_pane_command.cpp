@@ -44,6 +44,6 @@ Result<commands::CommandOutcome> SelectPaneCommand::execute(commands::CommandInv
     if (auto selected = SelectPane::execute(invocation.server, request); !selected) {
         return std::unexpected(selected.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

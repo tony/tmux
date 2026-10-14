@@ -14,8 +14,9 @@ struct DisplayMessageCommand {
         "display"}; ///< Alternate tmux spelling.
     /** @brief Borrow display-message spellings and every declared query used to capture its
      * context. */
-    static constexpr commands::CommandDescription description{"display-message", aliases,
-                                                              commands::format_target_operations};
+    static constexpr commands::CommandDescription description{
+        "display-message", aliases, commands::format_target_operations,
+        commands::ClientContinuation::unchanged, commands::CommandOutput::printed};
     /** @brief Require printing or discovery, rejecting unsupported status messages and conflicting
      * format arguments. */
     static Result<Request> read(std::span<const std::string> arguments);

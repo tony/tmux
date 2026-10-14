@@ -18,7 +18,9 @@ struct ListSessionsCommand {
     ///< Actual topology, client, selection, window, layout, and pane observation dependencies.
     /** @brief Borrow command spellings and every declared query used to capture complete session
      * context. */
-    static constexpr commands::CommandDescription description{"list-sessions", aliases, operations};
+    static constexpr commands::CommandDescription description{
+        "list-sessions", aliases, operations, commands::ClientContinuation::unchanged,
+        commands::CommandOutput::printed};
     /** @brief Accept an optional format expression and reject undeclared options. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Compile before enumeration and format captured session topology without reparsing

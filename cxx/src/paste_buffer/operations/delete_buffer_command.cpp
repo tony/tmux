@@ -16,6 +16,6 @@ DeleteBufferCommand::execute(commands::CommandInvocation &invocation, Request re
         !deleted) {
         return std::unexpected(deleted.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

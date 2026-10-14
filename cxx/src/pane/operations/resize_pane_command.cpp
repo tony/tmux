@@ -102,7 +102,7 @@ Result<commands::CommandOutcome> ResizePaneCommand::execute(commands::CommandInv
                                                             Request request) {
     /** @brief Finish stock output without exposing the operation's copied native result. */
     const auto completed = [](const auto &) {
-        return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+        return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
     };
     return std::visit(
         /** @brief Invoke the typed operation selected by the validated stock request. */

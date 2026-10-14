@@ -44,7 +44,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
             std::abort();
         }
     }
-    (void)tmux_cxx::protocol::tmux::control::parse_command_line(
+    (void)tmux_cxx::protocol::tmux::control::parse_command_list(
         std::string_view(reinterpret_cast<const char *>(data), size));
     return 0;
 } catch (...) {

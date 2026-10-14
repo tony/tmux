@@ -1,0 +1,76 @@
+#include "commands/command_list.hpp"
+
+#include "commands/command_catalog.hpp"
+#include "commands/command_text.hpp"
+
+namespace tmux_cxx::commands {
+Result<CommandList> CommandList::prepare(const CommandCatalog &catalog,
+                                         std::vector<std::vector<std::string>> arguments) {
+    std::deque<Command> commands;
+    std::size_t argument_count = 0;
+    std::size_t argument_bytes = 0;
+    for (const auto &values : arguments) {
+        if (values.size() > command_group_argument_limit - argument_count)
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "command group exceeds 1000 arguments"});
+        argument_count += values.size();
+        auto command = catalog.prepare(values);
+        if (!command)
+            return std::unexpected(command.error());
+        if (command->argument_bytes() > command_group_byte_limit - argument_bytes)
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "command group arguments exceed 64 KiB"});
+        argument_bytes += command->argument_bytes();
+        commands.push_back(std::move(*command));
+    }
+    return CommandList{std::move(commands), argument_bytes};
+}
+
+Result<CommandList> CommandList::from_control_text(const CommandCatalog &catalog,
+                                                   std::string_view text) {
+    auto arguments = parse_command_list(text);
+    if (!arguments)
+        return std::unexpected(arguments.error());
+    return prepare(catalog, std::move(*arguments));
+}
+
+Result<CommandList> CommandList::from_arguments(const CommandCatalog &catalog,
+                                                std::span<const std::string> arguments) {
+    if (arguments.empty() || arguments.size() > command_group_argument_limit)
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "packed group requires 1..1000 arguments"});
+    std::size_t bytes = 0;
+    for (const auto &argument : arguments) {
+        if (argument.size() >= command_group_byte_limit - bytes)
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "packed group arguments exceed 64 KiB"});
+        bytes += argument.size() + 1;
+    }
+    std::vector<std::vector<std::string>> commands;
+    std::vector<std::string> command;
+    for (const auto &value : arguments) {
+        std::string argument = value;
+        bool separator = false;
+        if (argument.ends_with(';')) {
+            argument.pop_back();
+            if (argument.ends_with('\\')) {
+                argument.back() = ';';
+            } else {
+                separator = true;
+            }
+        }
+        if (!separator || !argument.empty())
+            command.push_back(std::move(argument));
+        if (separator) {
+            if (command.empty())
+                return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                                 "packed group contains an empty command"});
+            commands.push_back(std::move(command));
+            command.clear();
+        }
+    }
+    if (!command.empty())
+        commands.push_back(std::move(command));
+    return prepare(catalog, std::move(commands));
+}
+} // namespace tmux_cxx::commands

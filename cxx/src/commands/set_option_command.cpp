@@ -121,7 +121,7 @@ execute_session_assignment(commands::CommandInvocation &invocation,
     if (!assignment) {
         return std::unexpected(assignment.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace
 
@@ -154,7 +154,7 @@ SetOptionCommand::execute_window(commands::CommandInvocation &invocation,
     if (!assignment) {
         return std::unexpected(assignment.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 
 Result<commands::CommandOutcome> SetOptionCommand::execute(commands::CommandInvocation &invocation,

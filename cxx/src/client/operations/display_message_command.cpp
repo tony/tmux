@@ -100,6 +100,6 @@ DisplayMessageCommand::execute(commands::CommandInvocation &invocation, Request 
             return std::unexpected(appended.error());
         }
     }
-    return commands::CommandOutcome{std::move(output), commands::ClientContinuation::exit};
+    return commands::CommandOutcome{std::move(output), commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

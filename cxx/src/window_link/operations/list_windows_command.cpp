@@ -78,6 +78,6 @@ ListWindowsCommand::execute(commands::CommandInvocation &invocation, Request req
             }
         }
     }
-    return commands::CommandOutcome{std::move(output), commands::ClientContinuation::exit};
+    return commands::CommandOutcome{std::move(output), commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

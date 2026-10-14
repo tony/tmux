@@ -19,7 +19,8 @@ constexpr std::uint64_t known_capabilities =
     capability_mask(Capability::metadata_observation) |
     capability_mask(Capability::session_options) | capability_mask(Capability::window_lifecycle) |
     capability_mask(Capability::window_names) | capability_mask(Capability::window_options) |
-    capability_mask(Capability::copy_mode) | capability_mask(Capability::pane_zoom);
+    capability_mask(Capability::copy_mode) | capability_mask(Capability::pane_zoom) |
+    capability_mask(Capability::wait_channels);
 ///< Declared native capability bits in version one.
 
 /** @brief Own a server-advertised operation without retaining received traffic. */

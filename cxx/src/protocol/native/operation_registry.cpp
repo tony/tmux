@@ -40,6 +40,11 @@ OperationRegistry::freeze(std::span<const OperationDescription> required) && {
             return std::unexpected(
                 TmuxError{TmuxErrorCode::invalid_argument, "undeclared native operation effect"});
         }
+        if (registration.description.execution != OperationExecution::immediate &&
+            registration.description.execution != OperationExecution::may_wait) {
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "undeclared native operation scheduling"});
+        }
     }
     for (std::size_t i = 0; i < required.size(); ++i) {
         const auto &description = required[i];
@@ -58,7 +63,8 @@ OperationRegistry::freeze(std::span<const OperationDescription> required) && {
             registered_operation->description.name != description.name ||
             registered_operation->description.effect != description.effect ||
             registered_operation->description.required_capabilities !=
-                description.required_capabilities) {
+                description.required_capabilities ||
+            registered_operation->description.execution != description.execution) {
             return std::unexpected(
                 TmuxError{TmuxErrorCode::invalid_argument,
                           "public operation is missing or its registration differs",

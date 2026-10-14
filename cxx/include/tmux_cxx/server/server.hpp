@@ -18,6 +18,7 @@
 #include <tmux_cxx/session/session_window_selection_snapshot.hpp>
 #include <tmux_cxx/terminal/terminal_snapshot.hpp>
 #include <tmux_cxx/tmux_error.hpp>
+#include <tmux_cxx/wait_channel/wait_channel_wait.hpp>
 #include <tmux_cxx/window/layout_preset.hpp>
 #include <tmux_cxx/window/operations/set_window_option.hpp>
 #include <tmux_cxx/window/window_layout_snapshot.hpp>
@@ -34,6 +35,7 @@
 
 namespace tmux_cxx {
 class StockClientLifecycle;
+class ClientCommandQueue;
 class ClientTerminalRouting;
 class ClientViewRefresh;
 class LatestClientWindowSize;
@@ -54,6 +56,16 @@ class Server {
     Server &operator=(const Server &) = delete;
     /** @brief Borrow the server identity until server destruction. */
     const std::string &server_instance() const;
+    /** @brief Consume a remembered signal or own one bounded or indefinite wait registration. */
+    Result<WaitChannelWait> wait_for_signal(std::string_view channel,
+                                            std::optional<std::uint32_t> timeout_ms = 750);
+    /** @brief Signal all current channel waiters using tmux's remembered-signal rules. */
+    Result<void> signal_wait_channel(std::string_view channel);
+    /** @brief Acquire a global channel lock or own one FIFO lock-wait registration. */
+    Result<WaitChannelWait> lock_wait_channel(std::string_view channel,
+                                              std::optional<std::uint32_t> timeout_ms = 750);
+    /** @brief Transfer or release a global channel lock independently of wait-object disposal. */
+    Result<void> unlock_wait_channel(std::string_view channel);
     /** @brief Create a persistent session with a real PTY; reject invalid or duplicate names before
      * spawning.
      *
@@ -225,6 +237,7 @@ class Server {
 
   private:
     friend class StockClientLifecycle;
+    friend class ClientCommandQueue;
     friend class ClientTerminalRouting;
     friend class ClientViewRefresh;
     friend class LatestClientWindowSize;

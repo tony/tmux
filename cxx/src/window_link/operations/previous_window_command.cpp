@@ -21,6 +21,6 @@ PreviousWindowCommand::execute(commands::CommandInvocation &invocation, Request 
     if (!selected) {
         return std::unexpected(selected.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

@@ -32,6 +32,10 @@ enum class ClientTerminalRouteOutcome {
 /** @brief Route attached-client terminal readiness without selecting or composing redraws. */
 class ClientTerminalRouting {
   public:
+    /** @brief Show a genuine command error through an attached client's existing bounded feedback.
+     */
+    static Result<void> report_command_error(Server &server, ClientId client,
+                                             const TmuxError &error);
     /** @brief Capture attached client descriptors until the next client lifecycle mutation. */
     static std::vector<ClientTerminalRoute> capture(const Server &server);
     /** @brief Route terminal I/O with one shared key allowance across target and capacity changes.

@@ -17,7 +17,8 @@ struct WaitSessionEvents {
     static constexpr protocol::native::OperationDescription description{
         protocol::native::OperationId{27}, "session.wait_events",
         protocol::native::OperationEffect::query,
-        protocol::native::capability_mask(protocol::native::Capability::metadata_observation)};
+        protocol::native::capability_mask(protocol::native::Capability::metadata_observation),
+        protocol::native::OperationExecution::may_wait};
     /** @brief Decode one cursor and wait duration before server access. */
     static Request read(protocol::native::NativePayloadReader &reader);
     /** @brief Complete on retained events or return an empty batch at the bounded deadline. */

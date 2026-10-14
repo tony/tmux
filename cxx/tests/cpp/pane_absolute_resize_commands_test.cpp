@@ -94,8 +94,10 @@ TEST(PaneAbsoluteResizeCommands, SharedGeometryAndRejectedFormsPreserveOwnership
     const std::vector<std::string> both{"resizep", "-y", "8", "-t", target, "-x", "25"};
     const auto resized = catalogs->stock_commands.invoke(invocation, both);
     ASSERT_TRUE(resized) << (resized ? "" : resized.error().message);
-    EXPECT_TRUE(resized->output.empty());
-    EXPECT_EQ(resized->continuation, commands::ClientContinuation::exit);
+    const auto *outcome = std::get_if<commands::CommandOutcome>(&*resized);
+    ASSERT_NE(outcome, nullptr);
+    EXPECT_TRUE(outcome->output.empty());
+    EXPECT_EQ(outcome->continuation, commands::ClientContinuation::unchanged);
     auto panes = server.panes(session->window);
     ASSERT_TRUE(panes);
     ASSERT_EQ(panes->size(), 3U);

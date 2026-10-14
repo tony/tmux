@@ -215,6 +215,17 @@ class ServerConnection {
     /** @brief Await a nonempty byte pattern with a deadline of 1..750 milliseconds. */
     Result<std::string> wait_pane_output(PaneId pane, std::string needle,
                                          std::uint32_t timeout_ms = 500);
+    /** @brief Consume a remembered named signal or await one for 1..750 milliseconds. */
+    Result<void> wait_for_signal(std::string channel, std::uint32_t timeout_ms = 750);
+    /** @brief Signal a server-global named channel, waking waiters or remembering the transition.
+     */
+    Result<void> signal_wait_channel(std::string channel);
+    /** @brief Acquire a server-global named lock within 1..750 milliseconds; closing does not
+     * unlock it. */
+    Result<void> lock_wait_channel(std::string channel, std::uint32_t timeout_ms = 750);
+    /** @brief Release a server-global named lock explicitly, transferring it to a queued contender.
+     */
+    Result<void> unlock_wait_channel(std::string channel);
     /** @brief Close this facade's request admission while preserving persistent sessions.
      *
      * Scoped views cancel their request; ordinary connections close shared channel admission. */

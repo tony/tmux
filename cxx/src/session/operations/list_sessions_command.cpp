@@ -47,6 +47,7 @@ ListSessionsCommand::execute(commands::CommandInvocation &invocation, Request re
         if (auto appended = commands::append_command_output(command_output, "\n"); !appended)
             return std::unexpected(appended.error());
     }
-    return commands::CommandOutcome{std::move(command_output), commands::ClientContinuation::exit};
+    return commands::CommandOutcome{std::move(command_output),
+                                    commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

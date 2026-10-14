@@ -28,6 +28,6 @@ RenameWindowCommand::execute(commands::CommandInvocation &invocation, Request re
     if (!renamed) {
         return std::unexpected(renamed.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

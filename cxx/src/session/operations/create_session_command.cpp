@@ -16,6 +16,6 @@ CreateSessionCommand::execute(commands::CommandInvocation &invocation, Request r
     if (!created) {
         return std::unexpected(created.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::exit};
+    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

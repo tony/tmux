@@ -43,6 +43,13 @@ struct UnknownEffectRename : RegisteredRename {
         native::OperationId{4098}, "session.unknown_effect",
         static_cast<native::OperationEffect>(255)}; ///< Controlled invalid effect metadata.
 };
+/** @brief Present a valid operation shape with an undeclared scheduling classification. */
+struct UnknownExecutionRename : RegisteredRename {
+    static constexpr native::OperationDescription description{
+        native::OperationId{4100}, "session.unknown_execution", native::OperationEffect::mutation,
+        0,
+        static_cast<native::OperationExecution>(255)}; ///< Controlled invalid scheduling metadata.
+};
 /** @brief Reuse a rename identity under a distinct operation name. */
 struct RepeatedRenameId : RegisteredRename {
     static constexpr native::OperationDescription description{
@@ -115,6 +122,9 @@ TEST(NativeOperationRegistry, DuplicateAndLateRegistrationFail) {
     native::OperationRegistry invalid_effect;
     ASSERT_TRUE(invalid_effect.add<UnknownEffectRename>());
     EXPECT_FALSE(std::move(invalid_effect).freeze());
+    native::OperationRegistry invalid_execution;
+    ASSERT_TRUE(invalid_execution.add<UnknownExecutionRename>());
+    EXPECT_FALSE(std::move(invalid_execution).freeze());
 }
 
 /** @brief Missing or changed public operation descriptions prevent lookup from freezing. */
@@ -128,6 +138,9 @@ TEST(NativeOperationRegistry, PublicContractMustMatchRegisteredOperations) {
                                      native::OperationEffect::query},
         native::OperationDescription{native::OperationId{4096}, "session.test_rename",
                                      native::OperationEffect::mutation, 1},
+        native::OperationDescription{native::OperationId{4096}, "session.test_rename",
+                                     native::OperationEffect::mutation, 0,
+                                     native::OperationExecution::may_wait},
     };
     for (const auto &description : mismatches) {
         native::OperationRegistry candidate;
