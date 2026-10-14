@@ -1,0 +1,180 @@
+#include "client/stock_client_lifecycle.hpp"
+#include "pane/operations/resize_pane_command.hpp"
+#include "protocol/native/operation_registry.hpp"
+#include "server/api_catalogs.hpp"
+
+#include <tmux_cxx/pane/operations/resize_pane_to.hpp>
+#include <tmux_cxx/server/server.hpp>
+
+#include <gtest/gtest.h>
+#include <limits>
+#include <string>
+#include <variant>
+#include <vector>
+
+namespace tmux_cxx {
+/** @brief Stock pane resizing requires both relative and absolute operations before startup. */
+TEST(PaneAbsoluteResizeCommands, DependenciesRequireBothOperations) {
+    for (const bool relative_only : {true, false}) {
+        protocol::native::OperationRegistry operations;
+        if (relative_only) {
+            ASSERT_TRUE(operations.add<ResizePane>());
+        } else {
+            ASSERT_TRUE(operations.add<ResizePaneTo>());
+        }
+        const auto native = std::move(operations).freeze();
+        ASSERT_TRUE(native);
+        commands::CommandRegistry commands;
+        ASSERT_TRUE(commands.add<ResizePaneCommand>());
+        const auto frozen = std::move(commands).freeze(*native);
+        ASSERT_FALSE(frozen);
+        EXPECT_EQ(frozen.error().code, TmuxErrorCode::invalid_argument);
+    }
+}
+
+/** @brief Absolute flags retain optional dimensions and accept only bounded positive cell counts.
+ */
+TEST(PaneAbsoluteResizeCommands, TypedRequestsPreserveDimensions) {
+    const std::vector<std::string> both{"-y", "8", "-t", "%7", "-x", "25"};
+    const auto parsed = ResizePaneCommand::read(both);
+    ASSERT_TRUE(parsed);
+    const auto *absolute = std::get_if<ResizePaneTo::Request>(&*parsed);
+    ASSERT_NE(absolute, nullptr);
+    EXPECT_EQ(absolute->pane, PaneId{7});
+    EXPECT_EQ(absolute->columns, 25U);
+    EXPECT_EQ(absolute->rows, 8U);
+
+    const std::vector<std::string> columns{"-t", "%7", "-x", "2147483647"};
+    const auto maximum = ResizePaneCommand::read(columns);
+    ASSERT_TRUE(maximum);
+    absolute = std::get_if<ResizePaneTo::Request>(&*maximum);
+    ASSERT_NE(absolute, nullptr);
+    EXPECT_EQ(absolute->columns,
+              static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()));
+    EXPECT_FALSE(absolute->rows);
+
+    const std::vector<std::string> rows{"-y", "1", "-t", "%7"};
+    const auto minimum = ResizePaneCommand::read(rows);
+    ASSERT_TRUE(minimum);
+    absolute = std::get_if<ResizePaneTo::Request>(&*minimum);
+    ASSERT_NE(absolute, nullptr);
+    EXPECT_FALSE(absolute->columns);
+    EXPECT_EQ(absolute->rows, 1U);
+
+    const std::vector<std::string> relative{"-R", "-t", "%7", "2"};
+    const auto movement = ResizePaneCommand::read(relative);
+    ASSERT_TRUE(movement);
+    const auto *border = std::get_if<ResizePane::Request>(&*movement);
+    ASSERT_NE(border, nullptr);
+    EXPECT_EQ(border->pane, PaneId{7});
+    EXPECT_EQ(border->direction, PaneResizeDirection::right);
+    EXPECT_EQ(border->cells, 2U);
+}
+
+/** @brief Absolute commands resize shared panes and reject ambiguous input without touching copy
+ * state. */
+TEST(PaneAbsoluteResizeCommands, SharedGeometryAndRejectedFormsPreserveOwnership) {
+    Server server;
+    const auto session = server.create_session("absolute-command", "/bin/cat");
+    const auto other = server.create_session("absolute-linked", "/bin/cat");
+    ASSERT_TRUE(session);
+    ASSERT_TRUE(other);
+    ASSERT_TRUE(server.split_pane(session->pane, PaneSplitOrientation::left_right, "/bin/cat"));
+    ASSERT_TRUE(server.split_pane(session->pane, PaneSplitOrientation::top_bottom, "/bin/cat"));
+    ASSERT_TRUE(server.select_pane(session->pane));
+    const auto shared = server.link_window(session->window, other->id, 7);
+    ASSERT_TRUE(shared);
+    const auto client = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(client);
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    commands::CommandInvocation invocation{server, *client};
+    const std::string target = "%" + std::to_string(session->pane.value);
+
+    const std::vector<std::string> both{"resizep", "-y", "8", "-t", target, "-x", "25"};
+    const auto resized = catalogs->stock_commands.invoke(invocation, both);
+    ASSERT_TRUE(resized) << (resized ? "" : resized.error().message);
+    EXPECT_TRUE(resized->output.empty());
+    EXPECT_EQ(resized->continuation, commands::ClientContinuation::exit);
+    auto panes = server.panes(session->window);
+    ASSERT_TRUE(panes);
+    ASSERT_EQ(panes->size(), 3U);
+    EXPECT_EQ(panes->front().id, session->pane);
+    EXPECT_EQ(panes->front().columns, 25U);
+    EXPECT_EQ(panes->front().rows, 8U);
+    EXPECT_TRUE(panes->front().active);
+    EXPECT_EQ(server.window_links(other->id)->back().id, shared->id);
+
+    const std::vector<std::string> relative{"resize-pane", "-R", "-t", target, "2"};
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, relative));
+    EXPECT_EQ(server.panes(session->window)->front().columns, 27U);
+    const std::vector<std::string> columns{"resize-pane", "-t", target, "-x", "26"};
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, columns));
+    EXPECT_EQ(server.panes(session->window)->front().columns, 26U);
+    EXPECT_EQ(server.panes(session->window)->front().rows, 8U);
+    const std::vector<std::string> rows{"resizep", "-y", "9", "-t", target};
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, rows));
+    EXPECT_EQ(server.panes(session->window)->front().columns, 26U);
+    EXPECT_EQ(server.panes(session->window)->front().rows, 9U);
+
+    ASSERT_TRUE(server.enter_copy_mode(session->pane));
+    ASSERT_TRUE(server.begin_copy_selection(session->pane));
+    const auto before = server.window(session->window);
+    const auto copy_before = server.copy_mode(session->pane);
+    const auto text_before = server.read_pane_text(session->pane);
+    ASSERT_TRUE(before);
+    ASSERT_TRUE(copy_before);
+    ASSERT_TRUE(copy_before->mode);
+    ASSERT_TRUE(copy_before->mode->selection);
+    ASSERT_TRUE(text_before);
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, rows));
+    EXPECT_EQ(server.window(session->window)->revision, before->revision);
+    EXPECT_EQ(server.copy_mode(session->pane)->display_revision, copy_before->display_revision);
+
+    for (const std::vector<std::string> &arguments :
+         {std::vector<std::string>{"resize-pane"},
+          {"resize-pane", "-t", target},
+          {"resize-pane", "-x", "25"},
+          {"resize-pane", "-t", target, "-x"},
+          {"resize-pane", "-t", target, "-x", ""},
+          {"resize-pane", "-t", target, "-x", "0"},
+          {"resize-pane", "-t", target, "-y", "0"},
+          {"resize-pane", "-t", target, "-x", "-1"},
+          {"resize-pane", "-t", target, "-y", "2147483648"},
+          {"resize-pane", "-t", target, "-x", "4294967296"},
+          {"resize-pane", "-t", target, "-x", "50%"},
+          {"resize-pane", "-t", target, "-y", "25%"},
+          {"resize-pane", "-t", target, "-x", "25", "-x", "26"},
+          {"resize-pane", "-t", target, "-y", "8", "-y", "9"},
+          {"resize-pane", "-t", target, "-x", "25", "-y", "0"},
+          {"resize-pane", "-t", target, "-x", "25", "-R"},
+          {"resize-pane", "-U", "-t", target, "-y", "8"},
+          {"resize-pane", "-t", target, "-x", "25", "2"},
+          {"resize-pane", "-t", target, "-x", "25", "-Z"},
+          {"resize-pane", "-t", target, "-y", "8", "-T"},
+          {"resize-pane", "-t", target, "-x", "25", "-t", target},
+          {"resize-pane", "-t", "%0", "-x", "25"},
+          {"resize-pane", "-t", "%999999", "-x", "25"}}) {
+        const auto rejected = catalogs->stock_commands.invoke(invocation, arguments);
+        ASSERT_FALSE(rejected);
+        const auto after = server.window(session->window);
+        const auto copy_after = server.copy_mode(session->pane);
+        const auto text_after = server.read_pane_text(session->pane);
+        ASSERT_TRUE(after);
+        ASSERT_TRUE(copy_after);
+        ASSERT_TRUE(copy_after->mode);
+        ASSERT_TRUE(copy_after->mode->selection);
+        ASSERT_TRUE(text_after);
+        EXPECT_EQ(after->revision, before->revision);
+        EXPECT_EQ(after->pane, before->pane);
+        EXPECT_EQ(copy_after->display_revision, copy_before->display_revision);
+        EXPECT_EQ(copy_after->mode->selection->anchor, copy_before->mode->selection->anchor);
+        EXPECT_EQ(copy_after->mode->selection->end, copy_before->mode->selection->end);
+        EXPECT_EQ(copy_after->mode->lines, copy_before->mode->lines);
+        EXPECT_EQ(text_after->revision, text_before->revision);
+        EXPECT_EQ(server.panes(session->window)->front().columns, 26U);
+        EXPECT_EQ(server.panes(session->window)->front().rows, 9U);
+        EXPECT_EQ(server.window_links(other->id)->back().id, shared->id);
+    }
+}
+} // namespace tmux_cxx

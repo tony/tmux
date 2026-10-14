@@ -53,8 +53,9 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
         "has-session and kill-session require -t exact session names or $identities; implicit "
         "targets, -a/-C/-g flags, and extra operands are unsupported");
     report.limitations.push_back(
-        "resize-pane requires one of -L/-R/-U/-D, exact -t %pane, and a count in 1..2147483647; "
-        "absolute sizes, zoom, mouse resizing, implicit targets, and layout notifications are "
+        "resize-pane requires exact -t %pane and a direction with an optional count or -x/-y "
+        "dimensions in 1..2147483647; zero, percentages, mixed forms, duplicate flags, zoom, "
+        "mouse resizing, implicit targets, and layout notifications are "
         "unsupported");
     report.limitations.push_back(
         "select-layout requires exact -t session:index and a named preset or -n/-p; "

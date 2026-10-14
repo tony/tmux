@@ -489,6 +489,7 @@ if(BUILD_TESTING)
     tests/cpp/pane_copy_mode_test.cpp
     tests/cpp/pane_copy_resize_test.cpp
     tests/cpp/pane_absolute_resize_test.cpp
+    tests/cpp/pane_absolute_resize_commands_test.cpp
     tests/cpp/copy_mode_commands_test.cpp
     tests/cpp/option_test.cpp
     tests/cpp/stock_server_operation_catalog_test.cpp
@@ -575,6 +576,12 @@ if(BUILD_TESTING)
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/pl-cref"
       -m slow "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_layout_cycles.py")
     set_tests_properties(python-layout-cycle-reference PROPERTIES
+      ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    add_test(NAME python-pane-absolute-reference COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/pa-ref"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_absolute_resize.py")
+    set_tests_properties(python-pane-absolute-reference PROPERTIES
       ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
       WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     # Layout reference matrices retain five-second bounds outside the mid loop.

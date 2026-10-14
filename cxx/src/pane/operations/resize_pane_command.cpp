@@ -3,6 +3,7 @@
 #include "pane/pane_target.hpp"
 
 #include <charconv>
+#include <concepts>
 #include <limits>
 #include <optional>
 
@@ -11,7 +12,20 @@ namespace {
 /** @brief Return the resize grammar supported before any layout effects. */
 TmuxError resize_pane_syntax_error() {
     return {TmuxErrorCode::invalid_argument,
-            "supported syntax: resize-pane -L|-R|-U|-D -t %pane [cells]"};
+            "supported syntax: resize-pane -t %pane (-L|-R|-U|-D [cells] | -x columns [-y rows] | "
+            "-y rows)"};
+}
+
+/** @brief Parse a complete positive cell count within stock tmux's signed integer bound. */
+std::optional<std::uint32_t> resize_cell_count(std::string_view argument) {
+    std::uint32_t count = 0;
+    const auto parsed = std::from_chars(argument.data(), argument.data() + argument.size(), count);
+    if (parsed.ec != std::errc{} || count == 0 ||
+        count > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()) ||
+        parsed.ptr != argument.data() + argument.size()) {
+        return std::nullopt;
+    }
+    return count;
 }
 } // namespace
 
@@ -19,10 +33,12 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
     std::optional<PaneId> pane;
     std::optional<PaneResizeDirection> direction;
     std::optional<std::uint32_t> cells;
+    std::optional<std::uint32_t> columns;
+    std::optional<std::uint32_t> rows;
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         const auto &argument = arguments[index];
         if (argument == "-L" || argument == "-R" || argument == "-U" || argument == "-D") {
-            if (direction) {
+            if (direction || columns || rows) {
                 return std::unexpected(resize_pane_syntax_error());
             }
             if (argument == "-L") {
@@ -34,6 +50,18 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
             } else {
                 direction = PaneResizeDirection::down;
             }
+        } else if (argument == "-x" || argument == "-y") {
+            if (direction || cells || ++index == arguments.size()) {
+                return std::unexpected(resize_pane_syntax_error());
+            }
+            auto &dimension = argument == "-x" ? columns : rows;
+            if (dimension) {
+                return std::unexpected(resize_pane_syntax_error());
+            }
+            dimension = resize_cell_count(arguments[index]);
+            if (!dimension) {
+                return std::unexpected(resize_pane_syntax_error());
+            }
         } else if (argument == "-t") {
             if (pane || ++index == arguments.size()) {
                 return std::unexpected(resize_pane_syntax_error());
@@ -43,26 +71,37 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
                 return std::unexpected(resize_pane_syntax_error());
             }
         } else {
-            std::uint32_t count = 0;
-            const auto parsed =
-                std::from_chars(argument.data(), argument.data() + argument.size(), count);
-            if (cells || index + 1 != arguments.size() || parsed.ec != std::errc{} || count == 0 ||
-                count > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()) ||
-                parsed.ptr != argument.data() + argument.size()) {
+            if (columns || rows || cells || index + 1 != arguments.size()) {
                 return std::unexpected(resize_pane_syntax_error());
             }
-            cells = count;
+            cells = resize_cell_count(argument);
+            if (!cells) {
+                return std::unexpected(resize_pane_syntax_error());
+            }
         }
     }
-    if (!pane || !direction) {
+    if (!pane || (!direction && !columns && !rows)) {
         return std::unexpected(resize_pane_syntax_error());
     }
-    return Request{*pane, *direction, cells.value_or(1)};
+    if (direction) {
+        return Request{ResizePane::Request{*pane, *direction, cells.value_or(1)}};
+    }
+    return Request{ResizePaneTo::Request{*pane, columns, rows}};
 }
 
 Result<commands::CommandOutcome> ResizePaneCommand::execute(commands::CommandInvocation &invocation,
                                                             Request request) {
-    if (auto resized = ResizePane::execute(invocation.server, request); !resized) {
+    const auto resized = std::visit(
+        /** @brief Invoke the typed operation selected by the validated stock request. */
+        [&invocation](auto resize) -> Result<PaneSnapshot> {
+            if constexpr (std::same_as<decltype(resize), ResizePane::Request>) {
+                return ResizePane::execute(invocation.server, resize);
+            } else {
+                return ResizePaneTo::execute(invocation.server, resize);
+            }
+        },
+        request);
+    if (!resized) {
         return std::unexpected(resized.error());
     }
     return commands::CommandOutcome{"", commands::ClientContinuation::exit};
