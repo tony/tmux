@@ -3,10 +3,27 @@
 #include "commands/command_catalog.hpp"
 #include "commands/command_text.hpp"
 
+#include <atomic>
+#include <limits>
+
 namespace tmux_cxx::commands {
-Result<CommandList> CommandList::prepare(const CommandCatalog &catalog,
-                                         std::vector<std::vector<std::string>> arguments) {
-    std::deque<Command> commands;
+namespace {
+/** @brief Assign a process-wide definition identity without wrapping into a live or empty group.
+ */
+Result<CommandGroupId> next_command_group_id() {
+    static std::atomic<std::uint64_t> next{1};
+    auto value = next.load(std::memory_order_relaxed);
+    while (value != std::numeric_limits<std::uint64_t>::max()) {
+        if (next.compare_exchange_weak(value, value + 1, std::memory_order_relaxed))
+            return CommandGroupId{value};
+    }
+    return std::unexpected(
+        TmuxError{TmuxErrorCode::backpressure, "command group identities exhausted"});
+}
+} // namespace
+Result<CommandList> CommandList::from_parsed(const CommandCatalog &catalog,
+                                             std::vector<std::vector<std::string>> arguments) {
+    std::vector<CommandDefinition> commands;
     std::size_t argument_count = 0;
     std::size_t argument_bytes = 0;
     for (const auto &values : arguments) {
@@ -14,7 +31,7 @@ Result<CommandList> CommandList::prepare(const CommandCatalog &catalog,
             return std::unexpected(
                 TmuxError{TmuxErrorCode::invalid_argument, "command group exceeds 1000 arguments"});
         argument_count += values.size();
-        auto command = catalog.prepare(values);
+        auto command = catalog.define(values);
         if (!command)
             return std::unexpected(command.error());
         if (command->argument_bytes() > command_group_byte_limit - argument_bytes)
@@ -23,7 +40,14 @@ Result<CommandList> CommandList::prepare(const CommandCatalog &catalog,
         argument_bytes += command->argument_bytes();
         commands.push_back(std::move(*command));
     }
-    return CommandList{std::move(commands), argument_bytes};
+    CommandGroupId group{};
+    if (!commands.empty()) {
+        auto assigned = next_command_group_id();
+        if (!assigned)
+            return std::unexpected(assigned.error());
+        group = *assigned;
+    }
+    return CommandList{std::move(commands), argument_bytes, group};
 }
 
 Result<CommandList> CommandList::from_control_text(const CommandCatalog &catalog,
@@ -31,7 +55,7 @@ Result<CommandList> CommandList::from_control_text(const CommandCatalog &catalog
     auto arguments = parse_command_list(text);
     if (!arguments)
         return std::unexpected(arguments.error());
-    return prepare(catalog, std::move(*arguments));
+    return from_parsed(catalog, std::move(*arguments));
 }
 
 Result<CommandList> CommandList::from_arguments(const CommandCatalog &catalog,
@@ -71,6 +95,6 @@ Result<CommandList> CommandList::from_arguments(const CommandCatalog &catalog,
     }
     if (!command.empty())
         commands.push_back(std::move(command));
-    return prepare(catalog, std::move(commands));
+    return from_parsed(catalog, std::move(commands));
 }
 } // namespace tmux_cxx::commands

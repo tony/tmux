@@ -1,7 +1,7 @@
 #include "commands/command_queue.hpp"
 
 namespace tmux_cxx::commands {
-Result<void> CommandQueue::enqueue(CommandList list, CommandSource source) {
+Result<void> CommandQueue::enqueue(const CommandList &list, CommandSource source) {
     if (list.size() == 0)
         return {};
     if (list.size() > command_queue_item_limit - item_count_ ||
@@ -10,7 +10,10 @@ Result<void> CommandQueue::enqueue(CommandList list, CommandSource source) {
             TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
     const auto items = list.size();
     const auto bytes = list.argument_bytes();
-    groups_.push_back({std::move(list), std::nullopt, source, bytes});
+    std::deque<PreparedCommand> commands;
+    for (const auto &definition : list.definitions_->commands)
+        commands.push_back(definition.prepare());
+    groups_.push_back({std::move(commands), std::nullopt, source, bytes, list.group_id()});
     item_count_ += items;
     argument_bytes_ += bytes;
     return {};
@@ -29,27 +32,40 @@ Result<void> CommandQueue::enqueue_error(TmuxError error, CommandSource source) 
         bytes > command_queue_byte_limit - argument_bytes_)
         return std::unexpected(
             TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
-    groups_.push_back({std::nullopt, std::move(error), source, bytes});
+    groups_.push_back({{}, std::move(error), source, bytes, {}});
     ++item_count_;
     argument_bytes_ += bytes;
     return {};
 }
 
-void CommandQueue::discard_group() {
+void CommandQueue::discard_head_group() {
     const auto &group = groups_.front();
-    item_count_ -= group.list ? group.list->size() : 1;
+    item_count_ -= group.error ? 1 : group.commands.size();
     argument_bytes_ -= group.remaining_bytes;
     groups_.pop_front();
 }
 
+void CommandQueue::discard_failed_group() {
+    const auto failed = groups_.front().id;
+    for (auto group = groups_.begin(); group != groups_.end();) {
+        if (group->id != failed) {
+            ++group;
+            continue;
+        }
+        item_count_ -= group->commands.size();
+        argument_bytes_ -= group->remaining_bytes;
+        group = groups_.erase(group);
+    }
+}
+
 bool CommandQueue::finish_command() {
     auto &group = groups_.front();
-    const auto bytes = group.list->commands_.front().argument_bytes();
-    group.list->commands_.pop_front();
+    const auto bytes = group.commands.front().argument_bytes();
+    group.commands.pop_front();
     group.remaining_bytes -= bytes;
     argument_bytes_ -= bytes;
     --item_count_;
-    if (group.list->size() != 0)
+    if (!group.commands.empty())
         return false;
     groups_.pop_front();
     return true;
@@ -62,11 +78,11 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(CommandInvocation &in
     const auto source = group.source;
     if (group.error) {
         auto error = std::move(*group.error);
-        discard_group();
+        discard_head_group();
         return CommandQueueEvent{source, CommandQueueEventKind::fired,
                                  std::unexpected(std::move(error)), true};
     }
-    auto &command = group.list->commands_.front();
+    auto &command = group.commands.front();
     if (pending_) {
         auto resumed = pending_->resume(invocation);
         if (resumed && !*resumed)
@@ -75,7 +91,7 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(CommandInvocation &in
         if (!resumed) {
             resumed.error().operation = command.name();
             auto error = std::move(resumed.error());
-            discard_group();
+            discard_failed_group();
             return CommandQueueEvent{source, CommandQueueEventKind::resumed,
                                      std::unexpected(std::move(error)), true};
         }
@@ -87,7 +103,7 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(CommandInvocation &in
     auto reply = command.execute(invocation);
     if (!reply) {
         auto error = std::move(reply.error());
-        discard_group();
+        discard_failed_group();
         return CommandQueueEvent{source, CommandQueueEventKind::fired,
                                  std::unexpected(std::move(error)), true};
     }
@@ -102,7 +118,7 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(CommandInvocation &in
         const TmuxError error{TmuxErrorCode::invalid_argument,
                               "pending command requires a continuation",
                               std::string(command.name())};
-        discard_group();
+        discard_failed_group();
         return CommandQueueEvent{source, CommandQueueEventKind::fired, std::unexpected(error),
                                  true};
     }

@@ -18,9 +18,11 @@ struct CommandDescription {
     ///< Successful command-stream output inspected before a group begins execution.
 };
 
-/** @brief Require typed argument parsing before a stock command reaches server behavior. */
+/** @brief Require value-owned, copyable request definitions before commands reach server behavior.
+ */
 template <class StockCommand>
 concept RegisteredCommand =
+    std::copy_constructible<typename StockCommand::Request> &&
     requires(CommandInvocation &invocation, std::span<const std::string> arguments,
              typename StockCommand::Request request) {
         { StockCommand::description } -> std::convertible_to<CommandDescription>;
@@ -39,20 +41,23 @@ class CommandRegistry {
     template <RegisteredCommand StockCommand> Result<void> add() {
         /** @brief Parse one concrete request without executing server behavior. */
         auto command_adapter =
-            +[](std::span<const std::string> arguments) -> Result<Command::Execution> {
+            +[](std::span<const std::string> arguments) -> Result<CommandDefinition::Preparation> {
             auto request = StockCommand::read(arguments);
             if (!request) {
                 return std::unexpected(request.error());
             }
-            return Command::Execution{
-                /** @brief Execute the owned typed request once and preserve immediate or pending
-                 * replies. */
-                [request = std::move(*request)](
-                    CommandInvocation &invocation) mutable -> Result<CommandReply> {
-                    auto reply = StockCommand::execute(invocation, std::move(request));
-                    if (!reply)
-                        return std::unexpected(reply.error());
-                    return CommandReply{std::move(*reply)};
+            return CommandDefinition::Preparation{
+                /** @brief Copy this immutable request into an independent one-shot execution. */
+                [request = std::move(*request)]() -> PreparedCommand::Execution {
+                    return PreparedCommand::Execution{
+                        /** @brief Execute the owned typed request once and preserve immediate or
+                         * pending replies. */
+                        [request](CommandInvocation &invocation) mutable -> Result<CommandReply> {
+                            auto reply = StockCommand::execute(invocation, std::move(request));
+                            if (!reply)
+                                return std::unexpected(reply.error());
+                            return CommandReply{std::move(*reply)};
+                        }};
                 }};
         };
         return add_registration(StockCommand::description, command_adapter);

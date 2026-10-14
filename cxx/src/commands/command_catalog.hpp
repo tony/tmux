@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command.hpp"
+#include "commands/command_definition.hpp"
 
 #include <tmux_cxx/tmux_error.hpp>
 
@@ -14,9 +14,11 @@ class CommandRegistry;
 /** @brief Provide immutable stock-command lookup after startup registration succeeds. */
 class CommandCatalog {
   public:
-    /** @brief Own one typed request after resolving its supported spelling and parsing arguments.
-     */
-    Result<Command> prepare(std::span<const std::string> arguments) const;
+    /** @brief Validate one command into a reusable typed definition without retaining argument
+     * spans. */
+    Result<CommandDefinition> define(std::span<const std::string> arguments) const;
+    /** @brief Resolve and parse one command into an independently owned one-shot request. */
+    Result<PreparedCommand> prepare(std::span<const std::string> arguments) const;
     /** @brief Prepare and execute one command without command-specific transport branching. */
     Result<CommandReply> invoke(CommandInvocation &invocation,
                                 std::span<const std::string> arguments) const;
@@ -25,8 +27,9 @@ class CommandCatalog {
 
   private:
     friend class CommandRegistry;
-    /** @brief Erase typed preparation while the returned execution owns its concrete request. */
-    using CommandAdapter = Result<Command::Execution> (*)(std::span<const std::string>);
+    /** @brief Erase typed parsing while the returned const factory retains its concrete definition.
+     */
+    using CommandAdapter = Result<CommandDefinition::Preparation> (*)(std::span<const std::string>);
     /** @brief Pair one supported command spelling with its validated invocation adapter. */
     struct Entry {
         std::string_view name;           ///< Canonical spelling or explicitly registered alias.

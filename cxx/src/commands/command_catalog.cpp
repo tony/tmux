@@ -15,7 +15,7 @@ std::vector<std::string> CommandCatalog::spellings() const {
     return spellings;
 }
 
-Result<Command> CommandCatalog::prepare(std::span<const std::string> arguments) const {
+Result<CommandDefinition> CommandCatalog::define(std::span<const std::string> arguments) const {
     if (arguments.empty()) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "explicit registered command required"});
@@ -36,13 +36,20 @@ Result<Command> CommandCatalog::prepare(std::span<const std::string> arguments) 
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "unsupported stock command"});
     }
-    auto execution = command->adapter(arguments.subspan(1));
-    if (!execution) {
-        execution.error().operation = command->canonical_name;
-        return std::unexpected(execution.error());
+    auto preparation = command->adapter(arguments.subspan(1));
+    if (!preparation) {
+        preparation.error().operation = command->canonical_name;
+        return std::unexpected(preparation.error());
     }
-    return Command{std::string(command->canonical_name), argument_bytes, std::move(*execution),
-                   command->continuation, command->output};
+    return CommandDefinition{std::string(command->canonical_name), argument_bytes,
+                             std::move(*preparation), command->continuation, command->output};
+}
+
+Result<PreparedCommand> CommandCatalog::prepare(std::span<const std::string> arguments) const {
+    auto definition = define(arguments);
+    if (!definition)
+        return std::unexpected(definition.error());
+    return definition->prepare();
 }
 
 Result<CommandReply> CommandCatalog::invoke(CommandInvocation &invocation,

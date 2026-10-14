@@ -40,8 +40,9 @@ class CommandQueue {
     CommandQueue(const CommandQueue &) = delete;
     /** @brief Prevent assigning duplicate client queue ownership. */
     CommandQueue &operator=(const CommandQueue &) = delete;
-    /** @brief Admit a prepared group atomically within this client's item and byte bounds. */
-    Result<void> enqueue(CommandList list, CommandSource source);
+    /** @brief Prepare independent requests and admit them atomically within this client's bounds.
+     */
+    Result<void> enqueue(const CommandList &list, CommandSource source);
     /** @brief Admit one ordered preparation error without discarding earlier submissions. */
     Result<void> enqueue_error(TmuxError error, CommandSource source);
     /** @brief Advance one initial command or continuation without blocking another client queue. */
@@ -63,15 +64,19 @@ class CommandQueue {
   private:
     /** @brief Retain one group or one ordered error with independent removal accounting. */
     struct Group {
-        std::optional<CommandList> list; ///< Prepared commands, absent for an ordered error.
-        std::optional<TmuxError> error;  ///< Preparation error, absent for a prepared group.
-        CommandSource source;            ///< Stable input origin for every event from this group.
-        std::size_t remaining_bytes;     ///< Argument or error bytes still owned by this group.
+        std::deque<PreparedCommand> commands; ///< Independently owned requests, empty for an error.
+        std::optional<TmuxError> error;       ///< Preparation error, absent for a prepared group.
+        CommandSource source;        ///< Stable input origin for every event from this group.
+        std::size_t remaining_bytes; ///< Argument or error bytes still owned by this group.
+        CommandGroupId id;           ///< Parsed failure group; ordered preparation errors use zero.
     };
     /** @brief Retire one completed command and remove its group only after the final item. */
     bool finish_command();
     /** @brief Discard only the head group and release its remaining admission accounting. */
-    void discard_group();
+    void discard_head_group();
+    /** @brief Remove this failing definition's later queued executions without affecting other
+     * groups. */
+    void discard_failed_group();
     std::deque<Group> groups_;              ///< Client-local groups in admission order.
     std::optional<PendingCommand> pending_; ///< Move-owned suspension of the current head command.
     std::size_t item_count_ = 0;            ///< Admitted commands and errors not yet retired.

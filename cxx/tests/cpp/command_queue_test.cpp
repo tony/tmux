@@ -71,6 +71,7 @@ struct AwaitState {
     unsigned resumes = 0;     ///< Continuation invocations across readiness turns.
     unsigned retirements = 0; ///< Destroyed continuation-owned leases.
     std::optional<commands::CommandClock::time_point> deadline; ///< Borrowed scheduling fact.
+    std::optional<TmuxError> failure; ///< Recoverable error delivered at test readiness.
 };
 /** @brief Prove queue cancellation destroys the continuation's owned resources. */
 struct AwaitLease {
@@ -108,6 +109,8 @@ struct AwaitProbeCommand {
             ++lease->state->resumes;
             if (!lease->state->ready)
                 return std::optional<commands::CommandOutcome>{};
+            if (lease->state->failure)
+                return std::unexpected(*lease->state->failure);
             return std::optional{
                 commands::CommandOutcome{"released", commands::ClientContinuation::unchanged}};
         };
@@ -158,7 +161,7 @@ TEST(CommandQueue, PreparationOwnsRequestsAndRejectsWholeMalformedGroups) {
     EXPECT_FALSE(server.read_paste_buffer("never"));
     const auto preparations = WriteProbeCommand::reads;
     commands::CommandQueue queue;
-    ASSERT_TRUE(queue.enqueue(std::move(*list), commands::CommandSource::startup));
+    ASSERT_TRUE(queue.enqueue(*list, commands::CommandSource::startup));
     const auto first = queue.advance_one(invocation);
     ASSERT_TRUE(first && first->outcome);
     EXPECT_EQ(first->source, commands::CommandSource::startup);
@@ -172,6 +175,43 @@ TEST(CommandQueue, PreparationOwnsRequestsAndRejectsWholeMalformedGroups) {
     EXPECT_EQ(WriteProbeCommand::reads, preparations);
     EXPECT_TRUE(queue.empty());
     EXPECT_FALSE(queue.advance_one(invocation));
+}
+
+/** @brief Reuse parsed definitions after execution and cancellation without consuming their typed
+ * requests. */
+TEST(CommandQueue, DefinitionsSurviveExecutionAndCancellation) {
+    WriteProbeCommand::reads = 0;
+    std::optional<commands::CommandList> list;
+    {
+        const auto catalog = probe_catalog();
+        ASSERT_TRUE(catalog);
+        const std::string input = "pw retained payload";
+        auto parsed = commands::CommandList::from_control_text(*catalog, input);
+        ASSERT_TRUE(parsed);
+        list = std::move(*parsed);
+    }
+    EXPECT_EQ(WriteProbeCommand::reads, 1U);
+    Server server;
+    commands::CommandInvocation invocation{server, ClientId{1}};
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list, commands::CommandSource::submitted));
+    ASSERT_EQ(list->size(), 1U);
+    const auto first = queue.advance_one(invocation);
+    ASSERT_TRUE(first && first->outcome);
+    EXPECT_EQ(first->outcome->output, "payload");
+    EXPECT_EQ(*server.read_paste_buffer("retained"), "payload");
+    const auto retained = *list;
+    list.reset();
+    ASSERT_TRUE(queue.enqueue(retained, commands::CommandSource::submitted));
+    queue.clear();
+    ASSERT_EQ(retained.size(), 1U);
+    ASSERT_TRUE(queue.enqueue(retained, commands::CommandSource::submitted));
+    const auto repeated = queue.advance_one(invocation);
+    ASSERT_TRUE(repeated && repeated->outcome);
+    EXPECT_EQ(repeated->outcome->output, "payload");
+    EXPECT_EQ(*server.read_paste_buffer("retained"), "payload");
+    EXPECT_EQ(WriteProbeCommand::reads, 1U);
+    EXPECT_TRUE(queue.empty());
 }
 
 /** @brief Distinguish packed trailing separators from escaped literal semicolons. */
@@ -208,7 +248,7 @@ TEST(CommandQueue, PackedArgumentsKeepTheirOwnSeparatorGrammar) {
         EXPECT_TRUE(no_op);
         if (no_op) {
             EXPECT_EQ(no_op->size(), 0U);
-            EXPECT_TRUE(no_op_queue.enqueue(std::move(*no_op), commands::CommandSource::submitted));
+            EXPECT_TRUE(no_op_queue.enqueue(*no_op, commands::CommandSource::submitted));
         }
         EXPECT_TRUE(no_op_queue.empty());
         EXPECT_FALSE(no_op_queue.has_runnable_work());
@@ -221,7 +261,7 @@ TEST(CommandQueue, PackedArgumentsKeepTheirOwnSeparatorGrammar) {
     Server server;
     commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
-    ASSERT_TRUE(queue.enqueue(std::move(*list), commands::CommandSource::startup));
+    ASSERT_TRUE(queue.enqueue(*list, commands::CommandSource::startup));
     ASSERT_TRUE(queue.advance_one(invocation)->outcome);
     ASSERT_TRUE(queue.advance_one(invocation)->outcome);
     EXPECT_EQ(*server.read_paste_buffer("tail"), "one");
@@ -244,8 +284,8 @@ TEST(CommandQueue, WaitingPreservesOtherQueuesAndFiresOnce) {
     commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
     commands::CommandQueue sibling;
-    ASSERT_TRUE(queue.enqueue(std::move(*held), commands::CommandSource::submitted));
-    ASSERT_TRUE(sibling.enqueue(std::move(*independent), commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(*held, commands::CommandSource::submitted));
+    ASSERT_TRUE(sibling.enqueue(*independent, commands::CommandSource::submitted));
     const auto started = queue.advance_one(invocation);
     ASSERT_TRUE(started && started->outcome);
     EXPECT_EQ(started->kind, commands::CommandQueueEventKind::fired);
@@ -286,10 +326,10 @@ TEST(CommandQueue, ErrorsDropOneGroupAndPreserveLaterSubmissions) {
     Server server;
     commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
-    ASSERT_TRUE(queue.enqueue(std::move(*failed), commands::CommandSource::startup));
+    ASSERT_TRUE(queue.enqueue(*failed, commands::CommandSource::startup));
     ASSERT_TRUE(queue.enqueue_error({TmuxErrorCode::invalid_argument, "parse rejected"},
                                     commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.enqueue(std::move(*later), commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(*later, commands::CommandSource::submitted));
     ASSERT_TRUE(queue.advance_one(invocation)->outcome);
     const auto failed_event = queue.advance_one(invocation);
     ASSERT_TRUE(failed_event && !failed_event->outcome);
@@ -307,6 +347,96 @@ TEST(CommandQueue, ErrorsDropOneGroupAndPreserveLaterSubmissions) {
     EXPECT_TRUE(queue.empty());
 }
 
+/** @brief Failure removes later uses of the same stored group while preserving unrelated work and
+ * other queues. */
+TEST(CommandQueue, StoredFailureGroupsRemoveLaterUses) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    const auto stored = commands::CommandList::from_control_text(
+        *catalog, "probe-write prefix kept; probe-fail; probe-write skipped never");
+    const auto later = commands::CommandList::from_control_text(*catalog, "probe-write later kept");
+    const auto separately_parsed = commands::CommandList::from_control_text(
+        *catalog, "probe-write prefix kept; probe-fail; probe-write skipped never");
+    ASSERT_TRUE(stored && later && separately_parsed);
+    const auto retained = *stored;
+    Server server;
+    commands::CommandInvocation invocation{server, ClientId{1}};
+    commands::CommandQueue queue;
+    commands::CommandQueue sibling;
+    ASSERT_TRUE(queue.enqueue(*stored, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.enqueue(*later, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(retained, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue_error({TmuxErrorCode::invalid_argument, "separate parse error"},
+                                    commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(*separately_parsed, commands::CommandSource::submitted));
+    ASSERT_TRUE(sibling.enqueue(retained, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    const auto failed = queue.advance_one(invocation);
+    ASSERT_TRUE(failed && !failed->outcome);
+    EXPECT_TRUE(failed->list_finished);
+    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    EXPECT_EQ(*server.read_paste_buffer("later"), "kept");
+    const auto parse_error = queue.advance_one(invocation);
+    ASSERT_TRUE(parse_error);
+    ASSERT_FALSE(parse_error->outcome);
+    EXPECT_EQ(parse_error->outcome.error().message, "separate parse error");
+    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    const auto separate_failure = queue.advance_one(invocation);
+    ASSERT_TRUE(separate_failure && !separate_failure->outcome);
+    EXPECT_TRUE(queue.empty());
+    EXPECT_FALSE(server.read_paste_buffer("skipped"));
+    ASSERT_TRUE(sibling.advance_one(invocation)->outcome);
+    EXPECT_EQ(*server.read_paste_buffer("prefix"), "kept");
+    ASSERT_TRUE(queue.enqueue(retained, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+}
+
+/** @brief Cancel one repeated suspension independently and retain unrelated work after another
+ * execution's resume failure. */
+TEST(CommandQueue, RepeatedSuspensionsOwnTheirFailureAndCancellation) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    const auto state = std::make_shared<AwaitState>();
+    AwaitProbeCommand::current = state;
+    const auto held =
+        commands::CommandList::from_control_text(*catalog, "probe-wait; probe-write skipped never");
+    const auto later = commands::CommandList::from_control_text(*catalog, "probe-write later kept");
+    ASSERT_TRUE(held && later);
+    Server server;
+    commands::CommandInvocation invocation{server, ClientId{1}};
+    commands::CommandQueue queue;
+    commands::CommandQueue sibling;
+    ASSERT_TRUE(queue.enqueue(*held, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.enqueue(*held, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue_error({TmuxErrorCode::invalid_argument, "retained diagnostic"},
+                                    commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(*later, commands::CommandSource::submitted));
+    ASSERT_TRUE(sibling.enqueue(*held, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    ASSERT_TRUE(sibling.advance_one(invocation)->outcome);
+    sibling.clear();
+    EXPECT_EQ(state->retirements, 1U);
+    EXPECT_TRUE(queue.waiting());
+    state->failure = TmuxError{TmuxErrorCode::invalid_argument, "continuation rejected"};
+    state->ready = true;
+    const auto failed = queue.advance_one(invocation);
+    ASSERT_TRUE(failed && !failed->outcome);
+    EXPECT_EQ(failed->kind, commands::CommandQueueEventKind::resumed);
+    EXPECT_EQ(failed->outcome.error().operation, "probe-wait");
+    EXPECT_EQ(state->retirements, 2U);
+    EXPECT_EQ(state->executions, 2U);
+    EXPECT_EQ(state->resumes, 1U);
+    EXPECT_FALSE(queue.waiting());
+    const auto diagnostic = queue.advance_one(invocation);
+    ASSERT_TRUE(diagnostic && !diagnostic->outcome);
+    EXPECT_EQ(diagnostic->outcome.error().message, "retained diagnostic");
+    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    EXPECT_EQ(*server.read_paste_buffer("later"), "kept");
+    EXPECT_FALSE(server.read_paste_buffer("skipped"));
+    EXPECT_TRUE(queue.empty());
+    EXPECT_TRUE(sibling.empty());
+}
+
 /** @brief Queue cancellation retires pending ownership and bounded admission rejects before
  * effects. */
 TEST(CommandQueue, CancellationAndAdmissionPreserveEffects) {
@@ -320,7 +450,7 @@ TEST(CommandQueue, CancellationAndAdmissionPreserveEffects) {
     Server server;
     commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
-    ASSERT_TRUE(queue.enqueue(std::move(*held), commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(*held, commands::CommandSource::submitted));
     ASSERT_TRUE(queue.advance_one(invocation)->outcome);
     queue.clear();
     EXPECT_EQ(state->retirements, 1U);
@@ -329,11 +459,11 @@ TEST(CommandQueue, CancellationAndAdmissionPreserveEffects) {
     for (unsigned index = 0; index < 256; ++index) {
         auto list = commands::CommandList::from_control_text(*catalog, "probe-write never value");
         ASSERT_TRUE(list);
-        ASSERT_TRUE(queue.enqueue(std::move(*list), commands::CommandSource::submitted));
+        ASSERT_TRUE(queue.enqueue(*list, commands::CommandSource::submitted));
     }
     auto excess = commands::CommandList::from_control_text(*catalog, "probe-write never overflow");
     ASSERT_TRUE(excess);
-    const auto rejected = queue.enqueue(std::move(*excess), commands::CommandSource::submitted);
+    const auto rejected = queue.enqueue(*excess, commands::CommandSource::submitted);
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, TmuxErrorCode::backpressure);
     EXPECT_FALSE(server.read_paste_buffer("never"));
@@ -342,11 +472,11 @@ TEST(CommandQueue, CancellationAndAdmissionPreserveEffects) {
     for (unsigned index = 0; index < 4; ++index) {
         auto list = commands::CommandList::from_arguments(*catalog, large);
         ASSERT_TRUE(list);
-        ASSERT_TRUE(queue.enqueue(std::move(*list), commands::CommandSource::submitted));
+        ASSERT_TRUE(queue.enqueue(*list, commands::CommandSource::submitted));
     }
     auto oversized = commands::CommandList::from_arguments(*catalog, large);
     ASSERT_TRUE(oversized);
-    EXPECT_FALSE(queue.enqueue(std::move(*oversized), commands::CommandSource::submitted));
+    EXPECT_FALSE(queue.enqueue(*oversized, commands::CommandSource::submitted));
     EXPECT_FALSE(server.read_paste_buffer("never"));
     EXPECT_FALSE(
         commands::CommandList::from_arguments(*catalog, std::vector<std::string>(1001, "x")));

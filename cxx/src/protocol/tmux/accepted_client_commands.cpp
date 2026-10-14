@@ -19,8 +19,8 @@ namespace {
 /** @brief Admit a prepared group or its ordered error without invoking command behavior. */
 void admit_command_list(commands::CommandQueue &queue, Result<commands::CommandList> list,
                         commands::CommandSource source) {
-    auto admitted = list ? queue.enqueue(std::move(*list), source)
-                         : queue.enqueue_error(std::move(list.error()), source);
+    auto admitted =
+        list ? queue.enqueue(*list, source) : queue.enqueue_error(std::move(list.error()), source);
     if (!admitted) {
         throw std::length_error(admitted.error().message);
     }
