@@ -1,0 +1,1 @@
+#{?#{==:#{session_windows},7},#{session_name},#{session_attached}}

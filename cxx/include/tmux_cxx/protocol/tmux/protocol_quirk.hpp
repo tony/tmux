@@ -13,6 +13,8 @@ enum class ProtocolQuirk : std::uint8_t {
     copy_keys_store_server_buffer,
     layout_requests_validate_before_effects,
     zoom_resize_commits_final_geometry,
+    pane_history_bytes_use_terminal_storage,
+    format_line_uses_enumeration_ordinal,
 };
 
 /** @brief Declare where one adjustment applies and the fidelity change users can observe. */
@@ -81,6 +83,29 @@ constexpr ProtocolQuirkDescription protocol_quirk(ProtocolQuirk quirk) {
             "zoom transitions omit stock tmux's intermediate unzoom-resize-rezoom terminal "
             "reflows and resize signals",
             true};
+    case ProtocolQuirk::pane_history_bytes_use_terminal_storage:
+        return {
+            quirk,
+            "pane_history_bytes_use_terminal_storage",
+            ProtocolDirection::stock_client_to_cxx_server,
+            static_cast<std::uint8_t>((1U << static_cast<unsigned>(ConnectionMode::command)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::control))),
+            "the C++ terminal owns libvterm storage and separate retained history cells",
+            "history_bytes measures live libvterm allocation requests plus retained C++ history "
+            "cell capacity, including parser and primary/alternate screens; allocator headers, "
+            "deque storage, and allocator overhead are excluded; stock grid accounting differs",
+            true};
+    case ProtocolQuirk::format_line_uses_enumeration_ordinal:
+        return {quirk,
+                "format_line_uses_enumeration_ordinal",
+                ProtocolDirection::stock_client_to_cxx_server,
+                static_cast<std::uint8_t>((1U << static_cast<unsigned>(ConnectionMode::command)) |
+                                          (1U << static_cast<unsigned>(ConnectionMode::control))),
+                "listing ordinals follow the tested tmux 3.4 enumeration convention",
+                "line is the zero-based prefilter ordinal, reset per session for list-windows and "
+                "per window for list-panes; tmux 3.7 uses prefilter counts for those commands; "
+                "line is absent from display-message",
+                true};
     }
     return {quirk,     "unknown", ProtocolDirection::stock_client_to_cxx_server, 0, "unknown",
             "unknown", true};

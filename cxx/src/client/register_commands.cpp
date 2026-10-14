@@ -1,9 +1,13 @@
 #include "register_commands.hpp"
 
 #include "operations/attach_session_command.hpp"
+#include "operations/display_message_command.hpp"
 
 namespace tmux_cxx {
 Result<void> register_client_commands(commands::CommandRegistry &registry) {
+    if (auto registration = registry.add<DisplayMessageCommand>(); !registration) {
+        return registration;
+    }
     return registry.add<AttachSessionCommand>();
 }
 } // namespace tmux_cxx

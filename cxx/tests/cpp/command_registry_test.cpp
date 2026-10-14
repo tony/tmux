@@ -14,6 +14,8 @@
 #include "session/register_operations.hpp"
 #include "window/operations/new_window_command.hpp"
 #include "window/operations/select_layout_command.hpp"
+#include "window/register_operations.hpp"
+#include "window_link/register_operations.hpp"
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/session/operations/list_sessions.hpp>
 
@@ -172,6 +174,9 @@ TEST(CommandRegistry, AliasesAndValidationShareServerOperations) {
     protocol::native::OperationRegistry operations;
     ASSERT_TRUE(register_session_operations(operations));
     ASSERT_TRUE(register_client_operations(operations));
+    ASSERT_TRUE(register_window_operations(operations));
+    ASSERT_TRUE(register_window_link_operations(operations));
+    ASSERT_TRUE(register_pane_operations(operations));
     auto operation_catalog = std::move(operations).freeze();
     ASSERT_TRUE(operation_catalog);
     commands::CommandRegistry command_registry;
@@ -215,6 +220,9 @@ TEST(CommandRegistry, SplitWindowUsesTypedPaneOperation) {
     protocol::native::OperationRegistry operations;
     ASSERT_TRUE(register_session_operations(operations));
     ASSERT_TRUE(register_pane_operations(operations));
+    ASSERT_TRUE(register_client_operations(operations));
+    ASSERT_TRUE(register_window_operations(operations));
+    ASSERT_TRUE(register_window_link_operations(operations));
     auto operation_catalog = std::move(operations).freeze();
     ASSERT_TRUE(operation_catalog);
     commands::CommandRegistry command_registry;

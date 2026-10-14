@@ -250,7 +250,14 @@ add_library(tmux_cxx_server STATIC
   src/protocol/tmux/control/sessions_changed.cpp
   src/protocol/native/server_request.cpp
   src/commands/command_catalog.cpp src/commands/command_registry.cpp
-  src/commands/session_target.cpp src/commands/session_format.cpp
+  src/commands/session_target.cpp
+  src/commands/tmux_format.cpp src/commands/format_target.cpp
+  src/commands/format_command_options.cpp
+  src/session/format_fields.cpp src/window_link/format_fields.cpp
+  src/window/format_fields.cpp src/pane/format_fields.cpp
+  src/window_link/operations/list_windows_command.cpp
+  src/pane/operations/list_panes_command.cpp
+  src/client/operations/display_message_command.cpp
   src/commands/register_option_commands.cpp src/commands/set_option_command.cpp
   src/key_table/single_byte_key_parser.cpp
   src/key_table/key_table_catalog.cpp src/key_table/key_binding_registry.cpp
@@ -524,6 +531,7 @@ if(BUILD_TESTING)
     tests/cpp/session_target_test.cpp
     tests/cpp/session_window_selection_test.cpp
     tests/cpp/read_layout_status_test.cpp
+    tests/cpp/tmux_format_test.cpp
     tests/cpp/session_commands_test.cpp
     tests/cpp/control_channel_test.cpp
     tests/cpp/key_table_test.cpp
@@ -549,7 +557,7 @@ if(BUILD_TESTING)
   add_executable(stock_server_client_test tests/cpp/stock_server_client_test.cpp)
   target_link_libraries(stock_server_client_test PRIVATE tmux_cxx_connection)
   tmux_cxx_target(stock_server_client_test)
-  foreach(fuzz_component native_protocol tmux_protocol terminal_state)
+  foreach(fuzz_component native_protocol tmux_protocol terminal_state tmux_format)
     set(fuzz_input "${fuzz_component}_fuzz_input")
     add_library(${fuzz_input} OBJECT "tests/cpp/fuzz/${fuzz_component}.cpp")
     target_include_directories(${fuzz_input} PRIVATE src include)
@@ -603,6 +611,9 @@ if(BUILD_TESTING)
     add_test(NAME python-stock-commands COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-command"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_commands.py")
+    add_test(NAME python-stock-reads COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-reads"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_reads.py")
     add_test(NAME python-stock-session-lifecycle COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-life" -m "not slow"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_session_lifecycle.py")
@@ -670,7 +681,7 @@ if(BUILD_TESTING)
     set_tests_properties(python-server python-shared-server python-session-events
       python-native-protocol python-stock-compatibility
       python-async-server python-async-native-requests
-      python-stock-commands python-stock-session-lifecycle python-stock-copy-mode
+      python-stock-commands python-stock-reads python-stock-session-lifecycle python-stock-copy-mode
       python-layout-cycle-clients python-pane-zoom-clients
       python-copy-mode-clients python-tooling
       node-server node-server-lts PROPERTIES

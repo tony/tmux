@@ -1,0 +1,63 @@
+#pragma once
+
+#include "commands/command.hpp"
+#include "commands/tmux_format_context.hpp"
+
+#include <tmux_cxx/client/operations/list_clients.hpp>
+#include <tmux_cxx/pane/operations/list_panes.hpp>
+#include <tmux_cxx/pane/operations/read_pane_status.hpp>
+#include <tmux_cxx/session/operations/list_sessions.hpp>
+#include <tmux_cxx/session/operations/read_session_window_selection.hpp>
+#include <tmux_cxx/window/operations/read_window.hpp>
+#include <tmux_cxx/window/operations/read_window_layout.hpp>
+#include <tmux_cxx/window/operations/read_window_zoom.hpp>
+#include <tmux_cxx/window_link/operations/list_window_links.hpp>
+
+#include <array>
+#include <vector>
+
+namespace tmux_cxx::commands {
+/** @brief Declare every typed query used by format target capture and row materialization. */
+inline constexpr std::array format_target_operations{
+    ListSessions::description.id,    ListClients::description.id,
+    ListWindowLinks::description.id, ReadSessionWindowSelection::description.id,
+    ReadWindow::description.id,      ReadWindowLayout::description.id,
+    ReadWindowZoom::description.id,  ListPanes::description.id,
+    ReadPaneStatus::description.id};
+/** @brief Retain one session's indexed memberships and selection for coherent command context. */
+struct FormatSessionTarget {
+    SessionFormatValues values; ///< Session identity, membership count, and attached-client count.
+    std::vector<WindowLinkSnapshot> links; ///< Memberships ordered by session-local index.
+    WindowLinkId current;                  ///< Session's selected membership.
+    std::optional<WindowLinkId> previous;  ///< Most recently selected surviving alternative.
+};
+/** @brief Capture session topology once without assigning shared windows an exclusive parent. */
+struct FormatTargets {
+    Server &server; ///< Server observed through declared typed operations.
+    std::vector<FormatSessionTarget> sessions; ///< Session contexts ordered by name.
+    std::optional<SessionId> attached; ///< Session attached to the invoking client, when present.
+};
+/** @brief Retain one membership's format context and complete logical pane order. */
+struct FormatWindowTarget {
+    TmuxFormatContext context; ///< Owned membership, shared window, and active-pane observations.
+    std::vector<PaneSnapshot> panes; ///< Logical pane order including hidden panes.
+};
+/** @brief Capture declared topology queries and the invoking client's current attachment once. */
+Result<FormatTargets> capture_format_targets(CommandInvocation &invocation);
+/** @brief Resolve a target's session context or an unambiguous current attachment within captured
+ * topology. */
+Result<const FormatSessionTarget *> resolve_format_session(const FormatTargets &targets,
+                                                           std::optional<std::string_view> target);
+/** @brief Materialize one session membership's shared window and active-pane facts through typed
+ * queries. */
+Result<FormatWindowTarget> capture_format_window(const FormatTargets &targets,
+                                                 const FormatSessionTarget &session,
+                                                 const WindowLinkSnapshot &link);
+/** @brief Replace only pane context with a live status query and its preserved logical ordinal. */
+Result<void> select_format_pane(const FormatTargets &targets, FormatWindowTarget &window,
+                                PaneId pane);
+/** @brief Resolve exact pane, window, or session targets while preserving the selected session
+ * membership. */
+Result<FormatWindowTarget> resolve_format_target(const FormatTargets &targets,
+                                                 std::optional<std::string_view> target);
+} // namespace tmux_cxx::commands

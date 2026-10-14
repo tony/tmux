@@ -283,13 +283,13 @@ def sanitizers() -> None:
 
 
 def fuzzing() -> None:
-    """Fuzz instrumented wire and terminal invariants with bounded seed replay."""
+    """Fuzz instrumented wire, terminal, and format invariants with bounded seed replay."""
     run([str(ROOT / ".venv/bin/cmake"), "--build", "--preset", "sanitize"])
     directory = ROOT / "_build/fuzz"
     directory.mkdir(parents=True, exist_ok=True)
     artifacts = directory / "failures"
     artifacts.mkdir(exist_ok=True)
-    for component in ("native_protocol", "tmux_protocol", "terminal_state"):
+    for component in ("native_protocol", "tmux_protocol", "terminal_state", "tmux_format"):
         seeds = ROOT / "tests/cpp/fuzz/corpus" / component
         inputs = tuple(seeds.iterdir())
         if not inputs or any(

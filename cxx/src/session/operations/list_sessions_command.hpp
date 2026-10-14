@@ -1,7 +1,7 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
-#include <tmux_cxx/session/operations/list_sessions.hpp>
+#include "commands/format_target.hpp"
 
 #include <array>
 
@@ -14,13 +14,15 @@ struct ListSessionsCommand {
     };
     /** @brief Declared alternate stock spellings for this command. */
     static constexpr std::array<std::string_view, 1> aliases{"ls"};
-    static constexpr std::array operations{
-        ListSessions::description.id}; ///< Required native operation.
-    /** @brief Borrowed spellings and the required native operation identity. */
+    static constexpr auto &operations = commands::format_target_operations;
+    ///< Actual topology, client, selection, window, layout, and pane observation dependencies.
+    /** @brief Borrow command spellings and every declared query used to capture complete session
+     * context. */
     static constexpr commands::CommandDescription description{"list-sessions", aliases, operations};
     /** @brief Accept an optional format expression and reject undeclared options. */
     static Result<Request> read(std::span<const std::string> arguments);
-    /** @brief Format materialized snapshots without reparsing substituted session names. */
+    /** @brief Compile before enumeration and format captured session topology without reparsing
+     * substituted names. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
                                                     Request request);
 };

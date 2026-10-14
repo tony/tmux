@@ -23,6 +23,8 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
     }
     (void)activate_protocol_quirk(report, ProtocolQuirk::layout_requests_validate_before_effects);
     (void)activate_protocol_quirk(report, ProtocolQuirk::zoom_resize_commits_final_geometry);
+    (void)activate_protocol_quirk(report, ProtocolQuirk::pane_history_bytes_use_terminal_storage);
+    (void)activate_protocol_quirk(report, ProtocolQuirk::format_line_uses_enumeration_ordinal);
     report.evidence.push_back("descriptor-bearing identification selected the framing profile");
     report.verification = CompatibilityVerification::tested_subset;
     report.evidence.push_back(profile.layout == legacy_profile.layout
@@ -38,6 +40,24 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
     report.limitations.push_back(
         "paste preserves bytes except LF-to-CR separators; tmux 3.7 default escaping of unsafe "
         "bytes is not implemented");
+    report.limitations.push_back(
+        "list-windows/lsw accepts -a/-t/-F/-f; list-panes/lsp also accepts -s; "
+        "display-message/display supports -p, optional -l, or -a, with -F or one message; "
+        "repeated flags, nonprinting status messages, and other flags are unsupported");
+    report.limitations.push_back(
+        "read targets use the attached or sole session; ambiguous unattached or linked "
+        "%pane/@window targets require session:index[.pane_index]; prefixes, patterns, "
+        "relative targets, and activity-based default selection are unsupported");
+    report.limitations.push_back(
+        "missing display-message targets expand empty entity context; list targets fail; "
+        "membership and pane base indices start at zero and are not configurable");
+    report.limitations.push_back(
+        "formats support captured entity fields, aliases, escapes, modern condition/value "
+        "pairs with optional fallback, ==/!=/&&/||, and empty unknown fields; jobs, other "
+        "modifiers, option/environment lookup, and subscriptions are unsupported");
+    report.limitations.push_back(
+        "formats are bounded to 64 KiB and 32 nested fields, with 1 MiB command output; "
+        "list-sessions retains name-only default output and supports only an optional -F");
     report.limitations.push_back(
         "new-window supports [-d] -t session[:index] -n literal-name [command]; omitted indices "
         "start at zero, and implicit targets, automatic naming, formats, and other flags are "
