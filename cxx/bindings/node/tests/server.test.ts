@@ -488,7 +488,72 @@ async function serverOperations(): Promise<void> {
     code: "not_found",
     operation: "pane.copy_mode",
   });
+  const cycleSession = await client.createSession("layout-cycle", "/bin/cat");
+  const cycleLinked = await client.createSession("layout-cycle-linked", "/bin/cat");
+  const cycleLink = await client.linkWindow(cycleSession.window, cycleLinked.id, 4);
+  await client.selectWindow(cycleLink.id);
+  const cycleSelected = await client.selectLayout(cycleSession.window, "even-horizontal");
+  await client.sendPaneInput(cycleSession.pane, Buffer.from("cycle\n"));
+  await client.waitPaneOutput(cycleSession.pane, Buffer.from("cycle\r\n"));
+  await client.enterCopyMode(cycleSession.pane);
+  await client.moveCopyCursorTo(cycleSession.pane, "history_start");
+  await client.moveCopyCursorTo(cycleSession.pane, "line_start");
+  await client.beginCopySelection(cycleSession.pane);
+  await client.moveCopyCursor(cycleSession.pane, "right");
+  const cycleFrozen = await client.copyMode(cycleSession.pane);
+  expect(cycleFrozen.mode).not.toBeNull();
+  expect(cycleFrozen.mode?.selection).toMatchObject({ end: { column: 1 } });
+  const cycleNext = await client.nextLayout(cycleSession.window);
+  expect(cycleNext.id).toBe(cycleSession.window);
+  expect(cycleNext.pane).toBe(cycleSession.pane);
+  expect([cycleNext.rows, cycleNext.columns]).toEqual([cycleSelected.rows, cycleSelected.columns]);
+  expect(cycleNext.revision).toBeGreaterThan(cycleSelected.revision);
+  const cycleRestored = await client.previousLayout(cycleSession.window);
+  expect(cycleRestored.revision).toBeGreaterThan(cycleNext.revision);
+  expect((await client.selectLayout(cycleSession.window, "even-horizontal")).revision).toBe(
+    cycleRestored.revision,
+  );
+  expect(await client.copyMode(cycleSession.pane)).toEqual(cycleFrozen);
+  expect((await client.windowLinks(cycleLinked.id))[1].window).toBe(cycleSession.window);
+  const cycleSecond = await client.splitPane(cycleSession.pane, "top_bottom", "/bin/cat");
+  await client.selectPane(cycleSession.pane);
+  await client.nextLayout(cycleSession.window);
+  const cycleHorizontal = await client.previousLayout(cycleSession.window);
+  let cycleWrapped = cycleHorizontal;
+  for (let index = 0; index < 7; ++index) {
+    // oxlint-disable-next-line no-await-in-loop -- Each cycle depends on the preceding window intent.
+    cycleWrapped = await client.nextLayout(cycleSession.window);
+    expect(cycleWrapped.id).toBe(cycleSession.window);
+    expect(cycleWrapped.pane).toBe(cycleSession.pane);
+  }
+  expect(cycleWrapped.revision).toBeGreaterThan(cycleHorizontal.revision);
+  const cyclePanes = await client.panes(cycleSession.window);
+  expect(
+    cyclePanes.map(
+      /** Retain logical identities while cycling physical layouts. */
+      (pane) => pane.id,
+    ),
+  ).toEqual([cycleSession.pane, cycleSecond.id]);
+  expect(cyclePanes[0].active).toBe(true);
+  expect(cyclePanes[1].active).toBe(false);
+  expect(cyclePanes[0].top).toBe(cyclePanes[1].top);
+  expect(cyclePanes[0].left).toBeLessThan(cyclePanes[1].left);
+  await client.killSession(cycleLinked.id);
+  expect((await client.previousLayout(cycleSession.window)).id).toBe(cycleSession.window);
+  await client.killSession(cycleSession.id);
+  await expect(client.nextLayout(cycleSession.window)).rejects.toMatchObject({
+    code: "not_found",
+    operation: "window.next_layout",
+  });
+  await expect(client.previousLayout(cycleSession.window)).rejects.toMatchObject({
+    code: "not_found",
+    operation: "window.previous_layout",
+  });
   client.close();
+  await expect(client.nextLayout(session.window)).rejects.toMatchObject({
+    code: "closed",
+    operation: "window.next_layout",
+  });
   await expect(client.enterCopyMode(session.pane)).rejects.toMatchObject({
     code: "closed",
     operation: "pane.enter_copy_mode",

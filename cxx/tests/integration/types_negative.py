@@ -5,6 +5,9 @@ def consumer(client: ServerConnection) -> None:
     """Require argument, return-assignment, and missing-export diagnostics."""
     client.rename_session("not-an-id", "next")
     client.select_layout(1, "even-horizontal")
+    client.next_layout("not-a-window")
+    client.previous_layout("not-a-window")
+    wrong_layout: str = client.next_layout(1)
     client.set_window_option("not-a-window", "mode-keys", "vi")
     client.window_options("not-a-window")
     client.enter_copy_mode("not-a-pane")
@@ -17,3 +20,4 @@ def consumer(client: ServerConnection) -> None:
     client.absent_export()
     print(wrong)
     print(wrong_copy)
+    print(wrong_layout)

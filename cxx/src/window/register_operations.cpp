@@ -1,6 +1,8 @@
 #include "register_operations.hpp"
 
 #include <tmux_cxx/window/operations/create_window.hpp>
+#include <tmux_cxx/window/operations/next_layout.hpp>
+#include <tmux_cxx/window/operations/previous_layout.hpp>
 #include <tmux_cxx/window/operations/read_window.hpp>
 #include <tmux_cxx/window/operations/read_window_options.hpp>
 #include <tmux_cxx/window/operations/rename_window.hpp>
@@ -19,6 +21,12 @@ Result<void> register_window_operations(protocol::native::OperationRegistry &reg
         return registration;
     }
     if (auto registration = registry.add<SelectLayout>(); !registration) {
+        return registration;
+    }
+    if (auto registration = registry.add<NextLayout>(); !registration) {
+        return registration;
+    }
+    if (auto registration = registry.add<PreviousLayout>(); !registration) {
         return registration;
     }
     if (auto registration = registry.add<SetWindowOption>(); !registration) {

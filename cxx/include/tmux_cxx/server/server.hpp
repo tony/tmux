@@ -107,8 +107,12 @@ class Server {
     Result<WindowSnapshot> rename_window(WindowId window, std::string name);
     /** @copybrief tmux_cxx::ServerConnection::select_layout
      *
-     * An identical partition tree preserves the revision. */
+     * An unchanged preset and partition tree preserve the revision. */
     Result<WindowSnapshot> select_layout(WindowId window, WindowLayoutPreset preset);
+    /** @copybrief tmux_cxx::ServerConnection::next_layout */
+    Result<WindowSnapshot> next_layout(WindowId window);
+    /** @copybrief tmux_cxx::ServerConnection::previous_layout */
+    Result<WindowSnapshot> previous_layout(WindowId window);
     /** @copybrief tmux_cxx::ServerConnection::create_window
      *
      * Names require UTF-8, at most 128 bytes, and no ASCII controls or DEL. */

@@ -19,6 +19,7 @@ Result<WindowSnapshot> Server::select_layout(WindowId window_id, WindowLayoutPre
     if (!changed) {
         return std::unexpected(changed.error());
     }
+    const bool preset_changed = window_state.last_layout_preset != preset;
     if (*changed) {
         auto resized =
             state_->resize_pane_terminals(candidate.panes(), window_state.layout.panes());
@@ -27,8 +28,12 @@ Result<WindowSnapshot> Server::select_layout(WindowId window_id, WindowLayoutPre
         }
         window_state.size = candidate.size();
         window_state.layout = std::move(candidate);
+        window_state.last_layout_preset = preset;
         window_state.revision = ++state_->revision;
         state_->commit_pane_copy_resizes(*resized);
+    } else if (preset_changed) {
+        window_state.last_layout_preset = preset;
+        window_state.revision = ++state_->revision;
     }
     return window(window_id);
 }

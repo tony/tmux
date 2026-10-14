@@ -38,6 +38,11 @@ def create_session(socket: str, record: Path) -> None:
         second = connection.split_pane(session.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT)
         third = connection.split_pane(second.id, tmux_cxx.PaneSplitOrientation.TOP_BOTTOM)
         connection.select_pane(session.pane)
+        advanced = connection.next_layout(session.window)
+        restored = connection.previous_layout(session.window)
+        assert advanced.id == restored.id == session.window
+        assert advanced.pane == restored.pane == session.pane
+        assert restored.revision > advanced.revision
         arranged = connection.select_layout(
             session.window, tmux_cxx.WindowLayoutPreset.MAIN_VERTICAL_MIRRORED
         )

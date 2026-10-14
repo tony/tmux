@@ -55,6 +55,9 @@ def consumer(client: ServerConnection) -> SessionSnapshot:
     assert renamed_window.name
     arranged: WindowSnapshot = client.select_layout(created.window, WindowLayoutPreset.TILED)
     assert arranged.pane == pane
+    next_layout: WindowSnapshot = client.next_layout(created.window)
+    previous_layout: WindowSnapshot = client.previous_layout(created.window)
+    assert next_layout.id == previous_layout.id == created.window
     client.set_window_option(None, "mode-keys", "vi")
     client.set_window_option(created.window, "mode-keys", "emacs")
     window_options: WindowOptionsSnapshot = client.window_options(created.window)

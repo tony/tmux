@@ -98,8 +98,14 @@ class ServerConnection {
     /** @brief Arrange a shared window using a named tmux preset, preserving pane order and
      * selection.
      *
-     * Main layouts use default sizes; configurable sizes and custom layouts are unsupported. */
+     * Changed preset intent advances window metadata; unchanged preset and partition preserve it.
+     * Main sizes use defaults; configurable sizes and custom layouts are unsupported. */
     Result<WindowSnapshot> select_layout(WindowId window, WindowLayoutPreset preset);
+    /** @brief Arrange the next named layout, choosing even-horizontal before any preset selection.
+     */
+    Result<WindowSnapshot> next_layout(WindowId window);
+    /** @brief Arrange the previous named layout, choosing tiled before any preset selection. */
+    Result<WindowSnapshot> previous_layout(WindowId window);
     /** @brief Assign a global window default or one shared window's explicit option override. */
     Result<void> set_window_option(WindowOptionTarget target, std::string name, std::string value);
     /** @brief Copy owner-qualified effective window options or their global defaults. */

@@ -395,6 +395,10 @@ export class ServerConnection {
       | "main-vertical-mirrored"
       | "tiled",
   ): Promise<WindowSnapshot>;
+  /** Arrange the next named layout, choosing even-horizontal before any preset selection. */
+  nextLayout(window: bigint): Promise<WindowSnapshot>;
+  /** Arrange the previous named layout, choosing tiled before any preset selection. */
+  previousLayout(window: bigint): Promise<WindowSnapshot>;
   /** Select the session's previous window index, wrapping before its first membership. */
   previousWindow(session: bigint): Promise<SessionSnapshot>;
   /** Copy pane text with terminal freshness and program-input state, separately from raw bytes. */

@@ -166,6 +166,8 @@ add_library(tmux_cxx_connection STATIC
   src/window/operations/create_window_native_adapter.cpp
   src/window/operations/rename_window_native_adapter.cpp
   src/window/operations/select_layout_native_adapter.cpp
+  src/window/operations/next_layout_native_adapter.cpp
+  src/window/operations/previous_layout_native_adapter.cpp
   src/window/operations/set_window_option_native_adapter.cpp
   src/window/operations/read_window_options_native_adapter.cpp
   src/window_link/operations/select_window_native_adapter.cpp
@@ -313,6 +315,8 @@ add_library(tmux_cxx_server STATIC
   src/window/operations/create_window.cpp
   src/window/operations/rename_window.cpp src/window/operations/rename_window_command.cpp
   src/window/operations/select_layout.cpp src/window/operations/select_layout_command.cpp
+  src/window/operations/next_layout.cpp
+  src/window/operations/previous_layout.cpp
   src/window/register_commands.cpp src/window/operations/new_window_command.cpp
   src/window_link/register_operations.cpp
   src/window_link/register_commands.cpp src/window_link/window_target.cpp
@@ -470,6 +474,7 @@ if(BUILD_TESTING)
   include(GoogleTest)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
     tests/cpp/window_layout_test.cpp
+    tests/cpp/window_layout_cycle_test.cpp
     tests/cpp/command_registry_test.cpp tests/cpp/control_command_line_test.cpp
     tests/cpp/session_target_test.cpp
     tests/cpp/session_commands_test.cpp

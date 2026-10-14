@@ -56,6 +56,14 @@ async function exerciseInstalledServer(): Promise<void> {
     assert(options.revision > previousOptions.revision);
     const previousPanes = await connection.panes(window);
     assert.equal(previousPanes.length, 3);
+    const advanced = await connection.nextLayout(window);
+    const restored = await connection.previousLayout(window);
+    assert.equal(advanced.id, window);
+    assert.equal(restored.id, window);
+    assert.equal(advanced.pane, pane);
+    assert.equal(restored.pane, pane);
+    assert.equal(typeof restored.revision, "bigint");
+    assert(restored.revision > advanced.revision);
     const preset = firstRuntime ? "even-horizontal" : "tiled";
     const arranged = await connection.selectLayout(window, preset);
     assert.equal(arranged.pane, pane);

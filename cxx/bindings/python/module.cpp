@@ -518,6 +518,18 @@ NB_MODULE(_native, module) {
             nb::arg("window"), nb::arg("preset"), docs::select_layout,
             nb::call_guard<nb::gil_scoped_release>())
         .def(
+            "next_layout", /** @copybrief tmux_cxx::ServerConnection::next_layout */
+            [](ServerConnection &self, std::uint64_t window) {
+                return unwrap(self.next_layout(tmux_cxx::WindowId{window}));
+            },
+            nb::arg("window"), docs::next_layout, nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "previous_layout", /** @copybrief tmux_cxx::ServerConnection::previous_layout */
+            [](ServerConnection &self, std::uint64_t window) {
+                return unwrap(self.previous_layout(tmux_cxx::WindowId{window}));
+            },
+            nb::arg("window"), docs::previous_layout, nb::call_guard<nb::gil_scoped_release>())
+        .def(
             "set_window_option", /** @copybrief tmux_cxx::ServerConnection::set_window_option */
             [](ServerConnection &self, std::optional<std::uint64_t> target, std::string name,
                std::string value) {

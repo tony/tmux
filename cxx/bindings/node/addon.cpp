@@ -858,6 +858,8 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                     InstanceMethod("window", &NodeServerConnection::window),
                     InstanceMethod("renameWindow", &NodeServerConnection::rename_window),
                     InstanceMethod("selectLayout", &NodeServerConnection::select_layout),
+                    InstanceMethod("nextLayout", &NodeServerConnection::next_layout),
+                    InstanceMethod("previousLayout", &NodeServerConnection::previous_layout),
                     InstanceMethod("setWindowOption", &NodeServerConnection::set_window_option),
                     InstanceMethod("windowOptions", &NodeServerConnection::window_options),
                     InstanceMethod("createWindow", &NodeServerConnection::create_window),
@@ -1070,6 +1072,22 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
         return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::select_layout */
                                [window, preset](tmux_cxx::ServerConnection &connection) {
                                    return to_node_result(connection.select_layout(window, preset));
+                               });
+    }
+    /** @brief Validate window identity before queuing the next shared layout preset. */
+    Napi::Value next_layout(const Napi::CallbackInfo &info) {
+        const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
+        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::next_layout */
+                               [window](tmux_cxx::ServerConnection &connection) {
+                                   return to_node_result(connection.next_layout(window));
+                               });
+    }
+    /** @brief Validate window identity before queuing the previous shared layout preset. */
+    Napi::Value previous_layout(const Napi::CallbackInfo &info) {
+        const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
+        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::previous_layout */
+                               [window](tmux_cxx::ServerConnection &connection) {
+                                   return to_node_result(connection.previous_layout(window));
                                });
     }
     /** @brief Own option arguments before queuing a global or shared-window assignment. */

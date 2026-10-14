@@ -408,6 +408,77 @@ def test_select_layout_preserves_panes_and_resets_manual_geometry(server: str) -
     assert closed.value.code == "closed"
 
 
+def test_layout_cycles_keep_shared_window_intent_and_frozen_display(server: str) -> None:
+    """Cycling shared layout intent preserves frozen display when geometry stays unchanged."""
+    with (
+        tmux_cxx.ServerConnection(server) as creator,
+        tmux_cxx.ServerConnection(server) as observer,
+    ):
+        session = creator.create_session("layout-cycle", "/bin/cat")
+        other = creator.create_session("layout-cycle-linked", "/bin/cat")
+        shared = creator.link_window(session.window, other.id, 4)
+        creator.select_window(shared.id)
+        selected = creator.select_layout(
+            session.window, tmux_cxx.WindowLayoutPreset.EVEN_HORIZONTAL
+        )
+        creator.send_pane_input(session.pane, b"cycle\n")
+        creator.wait_pane_output(session.pane, b"cycle\r\n")
+        creator.enter_copy_mode(session.pane)
+        creator.move_copy_cursor_to(session.pane, tmux_cxx.CopyCursorDestination.HISTORY_START)
+        creator.move_copy_cursor_to(session.pane, tmux_cxx.CopyCursorDestination.LINE_START)
+        creator.begin_copy_selection(session.pane)
+        creator.move_copy_cursor(session.pane, tmux_cxx.CopyCursorDirection.RIGHT)
+        frozen = observer.copy_mode(session.pane)
+        assert frozen.mode is not None and frozen.mode.selection is not None
+        advanced = creator.next_layout(session.window)
+        assert advanced.id == session.window and advanced.pane == session.pane
+        assert (advanced.rows, advanced.columns) == (selected.rows, selected.columns)
+        assert advanced.revision > selected.revision
+        restored = creator.previous_layout(session.window)
+        assert restored.id == session.window and restored.revision > advanced.revision
+        assert (
+            creator.select_layout(
+                session.window, tmux_cxx.WindowLayoutPreset.EVEN_HORIZONTAL
+            ).revision
+            == restored.revision
+        )
+        retained = observer.copy_mode(session.pane)
+        assert retained.mode is not None and retained.mode.selection is not None
+        assert retained.display_revision == frozen.display_revision
+        assert retained.mode.lines == frozen.mode.lines
+        assert retained.mode.source_revision == frozen.mode.source_revision
+        assert retained.mode.selection.anchor.column == frozen.mode.selection.anchor.column
+        assert retained.mode.selection.end.column == frozen.mode.selection.end.column
+        assert [value.window for value in observer.sessions()] == [session.window, session.window]
+        second = creator.split_pane(session.pane, tmux_cxx.PaneSplitOrientation.TOP_BOTTOM)
+        creator.select_pane(session.pane)
+        creator.next_layout(session.window)
+        horizontal = creator.previous_layout(session.window)
+        cycled = horizontal
+        for _ in range(7):
+            cycled = creator.next_layout(session.window)
+            assert cycled.id == session.window and cycled.pane == session.pane
+        assert cycled.revision > horizontal.revision
+        panes = observer.panes(session.window)
+        assert [pane.id for pane in panes] == [session.pane, second.id]
+        assert [pane.active for pane in panes] == [True, False]
+        assert panes[0].top == panes[1].top and panes[0].left < panes[1].left
+        creator.kill_session(other.id)
+        assert observer.previous_layout(session.window).id == session.window
+        creator.kill_session(session.id)
+        with pytest.raises(tmux_cxx.TmuxError) as stale_next:
+            observer.next_layout(session.window)
+        assert stale_next.value.code == "not_found"
+        assert stale_next.value.operation == "window.next_layout"
+        with pytest.raises(tmux_cxx.TmuxError) as stale_previous:
+            observer.previous_layout(session.window)
+        assert stale_previous.value.code == "not_found"
+        assert stale_previous.value.operation == "window.previous_layout"
+    with pytest.raises(tmux_cxx.TmuxError) as closed:
+        creator.next_layout(session.window)
+    assert closed.value.code == "closed" and closed.value.operation == "window.next_layout"
+
+
 def test_named_paste_buffers_preserve_bytes_and_drive_panes(server: str) -> None:
     """Both storage and pane delivery use the compiled paste-buffer operations."""
     with tmux_cxx.ServerConnection(server) as connection:

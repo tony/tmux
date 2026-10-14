@@ -191,6 +191,26 @@ result = "window"
 parameters = [{ name = "window", kind = "window_id" }, { name = "preset", kind = "window_layout_preset" }]
 
 [[operations]]
+type = "NextLayout"
+header = "window/operations/next_layout.hpp"
+method = "next_layout"
+node = "nextLayout"
+id = 50
+identity = "window.next_layout"
+result = "window"
+parameters = [{ name = "window", kind = "window_id" }]
+
+[[operations]]
+type = "PreviousLayout"
+header = "window/operations/previous_layout.hpp"
+method = "previous_layout"
+node = "previousLayout"
+id = 51
+identity = "window.previous_layout"
+result = "window"
+parameters = [{ name = "window", kind = "window_id" }]
+
+[[operations]]
 type = "PreviousWindow"
 header = "window_link/operations/previous_window.hpp"
 method = "previous_window"

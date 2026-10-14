@@ -746,6 +746,16 @@ class ServerConnection:
         Arrange a shared window using a named tmux preset, preserving pane order and selection.
         """
 
+    def next_layout(self, window: int) -> WindowSnapshot:
+        """
+        Arrange the next named layout, choosing even-horizontal before any preset selection.
+        """
+
+    def previous_layout(self, window: int) -> WindowSnapshot:
+        """
+        Arrange the previous named layout, choosing tiled before any preset selection.
+        """
+
     def set_window_option(self, target: int | None, name: str, value: str) -> None:
         """
         Assign a global window default or one shared window's explicit option override.

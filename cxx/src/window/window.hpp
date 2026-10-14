@@ -6,6 +6,7 @@
 
 #include <tmux_cxx/identity.hpp>
 
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -23,5 +24,7 @@ struct Window {
     WindowSizePolicy size_policy;   ///< Declared policy for competing attached-client dimensions.
     std::uint64_t revision;         ///< Most recent shared-window mutation.
     options::OptionTable options{}; ///< Local window overrides inheriting server-wide defaults.
+    std::optional<WindowLayoutPreset> last_layout_preset{};
+    ///< Last successful named choice, independent of later manual geometry changes.
 };
 } // namespace tmux_cxx

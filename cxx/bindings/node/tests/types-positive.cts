@@ -41,6 +41,10 @@ async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
     "main-horizontal-mirrored",
   );
   void arranged;
+  const nextLayout: WindowSnapshot = await client.nextLayout(session.window);
+  const previousLayout: WindowSnapshot = await client.previousLayout(session.window);
+  void nextLayout;
+  void previousLayout;
   await client.setWindowOption(null, "mode-keys", "vi");
   await client.setWindowOption(session.window, "mode-keys", "emacs");
   const windowOptions: WindowOptionsSnapshot = await client.windowOptions(session.window);

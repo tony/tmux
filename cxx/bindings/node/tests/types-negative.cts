@@ -4,6 +4,9 @@ import { ServerConnection } from "tmux-cxx";
 async function consumer(client: ServerConnection): Promise<void> {
   await client.renameSession(1, "bad-number-id");
   await client.selectLayout(1n, "even_horizontal");
+  await client.nextLayout(1);
+  await client.previousLayout("bad-window");
+  const wrongLayout: string = await client.nextLayout(1n);
   await client.setWindowOption(1, "mode-keys", "vi");
   await client.windowOptions("bad-window");
   await client.enterCopyMode(1);
@@ -18,5 +21,6 @@ async function consumer(client: ServerConnection): Promise<void> {
   client.absentExport();
   console.log(wrong);
   console.log(wrongCopy);
+  console.log(wrongLayout);
 }
 void consumer;
