@@ -235,7 +235,7 @@ def generated_contract_probe() -> None:
 
 
 def compiler_flags_cache_probe() -> None:
-    """Require changed response-file flags to invalidate cached compiler coverage."""
+    """Require response-file invalidation without repeating the preceding complete compiler scan."""
     records = compiler_inventory_records(
         [
             record
@@ -245,7 +245,12 @@ def compiler_flags_cache_probe() -> None:
     )
     record = next((record for record in records if "@" in record["command"]), None)
     cache = ROOT / "_build/reports/compiler-inventory.json"
-    original_cache = cache.read_bytes() if cache.exists() else None
+    if not cache.exists():
+        raise RuntimeError("compiler cache probe requires the complete documentation inventory")
+    original_cache = cache.read_bytes()
+    entries = json.loads(original_cache)["callables"]
+    if not entries:
+        raise RuntimeError("compiler cache probe requires nonempty coverage")
     if record is None:
         response_path = ROOT / "_build/docs/probes/compiler-flags.rsp"
         response_path.parent.mkdir(parents=True, exist_ok=True)
@@ -258,7 +263,6 @@ def compiler_flags_cache_probe() -> None:
             argument[1:] for argument in shlex.split(record["command"]) if argument.startswith("@")
         )
         response_path = Path(record["directory"]) / response
-    cached_inventory(records)
     original_read = Path.read_text
 
     def changed_flags(path: Path, encoding: str | None = None, errors: str | None = None) -> str:
@@ -274,20 +278,23 @@ def compiler_flags_cache_probe() -> None:
         """Signal that changed flags required a fresh parse without writing inventory artifacts."""
         raise RuntimeError("controlled compiler cache invalidation")
 
-    with (
-        patch("check_documentation.inventory", require_parse),
-        patch.object(Path, "read_text", changed_flags),
-    ):
-        try:
+    try:
+        with patch("check_documentation.inventory", return_value=entries):
             cached_inventory(records)
-        except RuntimeError as error:
-            if str(error) != "controlled compiler cache invalidation":
-                raise
-        else:
-            raise RuntimeError(
-                "compiler inventory reused cached coverage after response flags changed"
-            )
-    if original_cache is not None:
+        with patch("check_documentation.inventory", require_parse):
+            if cached_inventory(records) != entries:
+                raise RuntimeError("compiler cache changed unchanged-profile coverage")
+            with patch.object(Path, "read_text", changed_flags):
+                try:
+                    cached_inventory(records)
+                except RuntimeError as error:
+                    if str(error) != "controlled compiler cache invalidation":
+                        raise
+                else:
+                    raise RuntimeError(
+                        "compiler inventory reused cached coverage after response flags changed"
+                    )
+    finally:
         cache.write_bytes(original_cache)
 
 
