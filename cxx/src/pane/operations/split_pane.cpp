@@ -53,7 +53,18 @@ Result<PaneSnapshot> Server::split_pane(PaneId target, PaneSplitOrientation orie
     if (!resized) {
         return std::unexpected(resized.error());
     }
-    if (auto spawned = spawn_pane(new_pane, window.id, new_geometry->size, command); !spawned) {
+    Result<void> spawned;
+    try {
+        spawned = spawn_pane(new_pane, window.id, new_geometry->size, command);
+    } catch (...) {
+        try {
+            (void)state_->restore_pane_terminal_sizes(previous_geometry);
+        } catch (...) {
+            // Preserve the spawn exception if best-effort restoration also throws.
+        }
+        throw;
+    }
+    if (!spawned) {
         if (auto restored = state_->restore_pane_terminal_sizes(previous_geometry); !restored) {
             return std::unexpected(restored.error());
         }

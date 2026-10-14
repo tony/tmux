@@ -140,6 +140,8 @@ TEST(PaneCopyResize, SplitSpawnFailurePreservesFrozenMode) {
     expect_mode_unchanged(*before, *server.copy_mode(session->pane));
     EXPECT_EQ(server.window(session->window)->revision, window_before->revision);
     EXPECT_EQ(server.panes(session->window)->size(), 1U);
+    EXPECT_FALSE(server.read_pane_text(PaneId{session->pane.value + 1}));
+    EXPECT_EQ(server.pane_pty_descriptors().size(), 1U);
     EXPECT_EQ(server.read_pane_text(session->pane)->columns, before->mode->columns);
     const auto accepted =
         server.split_pane(session->pane, PaneSplitOrientation::left_right, "/bin/cat");

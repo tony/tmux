@@ -25,6 +25,32 @@ Result<void> Server::spawn_pane(PaneId pane_id, WindowId window_id, terminal::Ce
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "invalid or duplicate pane identity"});
     }
+    /** @brief Retire partial pane registration unless complete spawning transfers ownership to the
+     * server. */
+    class PendingPaneRegistration {
+      public:
+        /** @brief Retain cleanup responsibility before inserting either pane or program state. */
+        PendingPaneRegistration(State &state, PaneId pane) noexcept : state_(state), pane_(pane) {}
+        /** @brief Retire unfinished registration and retain any launched child for nonblocking
+         * reaping. */
+        ~PendingPaneRegistration() noexcept {
+            if (!released_) {
+                state_.retire_pane(pane_);
+            }
+        }
+        /** @brief Prevent duplicating pending-registration cleanup ownership. */
+        PendingPaneRegistration(const PendingPaneRegistration &) = delete;
+        /** @brief Prevent replacing pending-registration cleanup ownership. */
+        PendingPaneRegistration &operator=(const PendingPaneRegistration &) = delete;
+        /** @brief Transfer complete pane and program registration to the server. */
+        void release() noexcept { released_ = true; }
+
+      private:
+        State &state_;          ///< Server state outliving this spawn attempt.
+        PaneId pane_;           ///< New identity whose partial records require cleanup.
+        bool released_ = false; ///< Complete registration has transferred to the server.
+    };
+    PendingPaneRegistration registration{*state_, pane_id};
     auto &pane = *state_->panes.emplace(pane_id, std::make_unique<Pane>(pane_id, window_id, size))
                       .first->second;
     auto &pane_program = state_->pane_programs.try_emplace(pane_id).first->second;
@@ -34,7 +60,6 @@ Result<void> Server::spawn_pane(PaneId pane_id, WindowId window_id, terminal::Ce
     const auto child_process_id = ::forkpty(&pty_descriptor, nullptr, nullptr, &initial_pty_size);
     if (child_process_id < 0) {
         const auto spawn_error = posix::errno_error("forkpty");
-        state_->retire_pane(pane_id);
         return std::unexpected(spawn_error);
     }
     if (child_process_id == 0) {
@@ -56,15 +81,14 @@ Result<void> Server::spawn_pane(PaneId pane_id, WindowId window_id, terminal::Ce
     pane.pty.reset(pty_descriptor);
     auto child_adoption = pane_program.adopt(child_process_id);
     if (!child_adoption) {
-        state_->retire_pane(pane_id);
         return std::unexpected(child_adoption.error());
     }
     if (::fcntl(pty_descriptor, F_SETFD, FD_CLOEXEC) < 0 ||
         ::fcntl(pty_descriptor, F_SETFL, O_NONBLOCK) < 0) {
         const auto flag_error = posix::errno_error("PTY flags");
-        state_->retire_pane(pane_id);
         return std::unexpected(flag_error);
     }
+    registration.release();
     return {};
 }
 } // namespace tmux_cxx
