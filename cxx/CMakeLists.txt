@@ -671,7 +671,8 @@ if(BUILD_TESTING)
     tmux_cxx_add_layout_reference_test(border test_pane_border_resizing_matches_stock_layouts)
     add_test(NAME python-tooling COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-tooling"
-      "${CMAKE_SOURCE_DIR}/tests/tooling/test_bootstrap.py")
+      "${CMAKE_SOURCE_DIR}/tests/tooling/test_bootstrap.py"
+      "${CMAKE_SOURCE_DIR}/tests/tooling/test_check.py")
     add_test(NAME node-server COMMAND "${TMUX_CXX_NODE_ROOT}/bin/node"
       "${CMAKE_SOURCE_DIR}/bindings/node/node_modules/vitest/vitest.mjs" run
       --root "${CMAKE_SOURCE_DIR}/bindings/node")

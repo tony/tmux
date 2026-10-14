@@ -8,7 +8,7 @@ import os
 import signal
 import subprocess
 import time
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -33,30 +33,36 @@ def run(
     diagnostics: tuple[str, ...] = (),
     report: Path | None = None,
 ) -> None:
-    """Verify status and diagnostics, save output, and terminate the owned group on abort."""
-    remaining = DEADLINE - time.perf_counter()
-    if remaining <= 0:
-        raise RuntimeError("the complete check command exhausted its time budget")
-    with subprocess.Popen(
-        arguments,
-        cwd=cwd,
-        env=ENVIRONMENT,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        start_new_session=True,
-    ) as process:
-        try:
-            stdout, stderr = process.communicate(timeout=remaining)
-        except BaseException:
-            with suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
-            raise
-    output = stdout + stderr
+    """Preserve current output, verify diagnostics, and terminate the owned group on abort.
+
+    Reports interleave stdout/stderr by write order; unreported checks concatenate captured streams.
+    """
     if report is not None:
         report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text(output)
+    with report.open("w") if report is not None else nullcontext() as destination:
+        remaining = DEADLINE - time.perf_counter()
+        if remaining <= 0:
+            raise RuntimeError("the complete check command exhausted its time budget")
+        with subprocess.Popen(
+            arguments,
+            cwd=cwd,
+            env=ENVIRONMENT,
+            text=True,
+            stdout=destination if destination is not None else subprocess.PIPE,
+            stderr=subprocess.STDOUT if destination is not None else subprocess.PIPE,
+            start_new_session=True,
+        ) as process:
+            try:
+                remaining = DEADLINE - time.perf_counter()
+                if remaining <= 0:
+                    raise RuntimeError("the complete check command exhausted its time budget")
+                stdout, stderr = process.communicate(timeout=remaining)
+            except BaseException:
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+                raise
+    output = report.read_text() if report is not None else (stdout or "") + (stderr or "")
     expected = 1 if diagnostics else 0
     if process.returncode != expected or any(item not in output for item in diagnostics):
         print(output, end="")
@@ -393,6 +399,7 @@ def main() -> None:
         passed = True
     finally:
         elapsed = time.perf_counter() - start
+        passed = passed and elapsed < budget
         report = {
             "group": arguments.group,
             "passed": passed,

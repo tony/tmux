@@ -1,0 +1,151 @@
+"""Preserve current check evidence when an owned subprocess exceeds its deadline."""
+
+import json
+import os
+import selectors
+import signal
+import subprocess
+import sys
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, TextIO
+
+import pytest
+
+
+@dataclass
+class OwnedCheckChild:
+    """Retain one real check subprocess and its controlled readiness arguments."""
+
+    arguments: list[str]
+    process: subprocess.Popen[str] | None = None
+
+
+@pytest.fixture
+def owned_check_child(monkeypatch: pytest.MonkeyPatch) -> Iterator[OwnedCheckChild]:
+    """Retain flushed-output readiness and release the owned child and pipes after each test."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "support"))
+    from support import check
+
+    ready_read, ready_write = os.pipe()
+    control_read, control_write = os.pipe()
+    real_popen = subprocess.Popen[str]
+    script = (
+        "import os, sys\n"
+        "os.write(1, b'fresh stdout\\n')\n"
+        "os.write(2, b'fresh stderr\\n')\n"
+        "os.write(int(sys.argv[1]), b'R')\n"
+        "os.read(int(sys.argv[2]), 1)\n"
+    )
+    owned = OwnedCheckChild([sys.executable, "-c", script, str(ready_write), str(control_read)])
+
+    def start_ready_child(
+        arguments: list[str],
+        *,
+        cwd: Path,
+        env: dict[str, str],
+        text: Literal[True],
+        stdout: int | TextIO,
+        stderr: int,
+        start_new_session: bool,
+    ) -> subprocess.Popen[str]:
+        """Start a real child and observe flushed output before its communication timeout begins."""
+        owned.process = real_popen(
+            arguments,
+            cwd=cwd,
+            env=env,
+            text=text,
+            stdout=stdout,
+            stderr=stderr,
+            start_new_session=start_new_session,
+            pass_fds=(ready_write, control_read),
+        )
+        with selectors.DefaultSelector() as readiness:
+            readiness.register(ready_read, selectors.EVENT_READ)
+            assert readiness.select(timeout=0.25), "child did not signal flushed output"
+        assert os.read(ready_read, 1) == b"R"
+        return owned.process
+
+    monkeypatch.setattr(check.subprocess, "Popen", start_ready_child)
+    try:
+        yield owned
+    finally:
+        if owned.process is not None and owned.process.poll() is None:
+            os.killpg(owned.process.pid, signal.SIGKILL)
+            owned.process.wait(timeout=0.15)
+        for descriptor in (ready_read, ready_write, control_read, control_write):
+            os.close(descriptor)
+
+
+def test_timeout_replaces_stale_report_and_reaps_child(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, owned_check_child: OwnedCheckChild
+) -> None:
+    """Replace stale reports with flushed stdout and stderr when an owned child times out."""
+    from support import check
+
+    report = tmp_path / "current.log"
+    report.write_text("stale success\n")
+
+    def admitted_clock() -> float:
+        """Keep startup within admission while the real communication deadline expires."""
+        return 0.0
+
+    monkeypatch.setattr(check.time, "perf_counter", admitted_clock)
+    monkeypatch.setattr(check, "DEADLINE", 0.05)
+    with pytest.raises(subprocess.TimeoutExpired):
+        check.run(owned_check_child.arguments, report=report)
+    assert owned_check_child.process is not None
+    assert owned_check_child.process.returncode == -signal.SIGKILL
+    assert report.read_text() == "fresh stdout\nfresh stderr\n"
+
+
+def test_startup_consumes_deadline_before_communication(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, owned_check_child: OwnedCheckChild
+) -> None:
+    """Reap a ready child whose startup exhausted the original deadline before communication."""
+    from support import check
+
+    def startup_clock() -> float:
+        """Advance elapsed time after the real child starts and signals output readiness."""
+        return 0.1 if owned_check_child.process is not None else 0.0
+
+    monkeypatch.setattr(check.time, "perf_counter", startup_clock)
+    monkeypatch.setattr(check, "DEADLINE", 0.05)
+    report = tmp_path / "startup.log"
+    with pytest.raises(RuntimeError, match="exhausted its time budget"):
+        check.run(owned_check_child.arguments, report=report)
+    assert owned_check_child.process is not None
+    assert owned_check_child.process.returncode == -signal.SIGKILL
+    assert report.read_text() == "fresh stdout\nfresh stderr\n"
+
+
+def test_elapsed_budget_failure_is_recorded_in_gate_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Record failure when a successful check reaches the complete command's budget boundary."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "support"))
+    from support import check
+
+    elapsed = 0.0
+
+    def command_clock() -> float:
+        """Return the controlled command time without waiting for a real budget duration."""
+        return elapsed
+
+    def consume_budget() -> None:
+        """Reach the native check's five-second boundary without invoking a native build."""
+        nonlocal elapsed
+        elapsed = 5.0
+
+    monkeypatch.setattr(check, "ROOT", tmp_path)
+    monkeypatch.setattr(check, "DEADLINE", float("inf"))
+    monkeypatch.setattr(check, "native", consume_budget)
+    monkeypatch.setattr(check.time, "perf_counter", command_clock)
+    monkeypatch.setattr(sys, "argv", ["check.py", "native"])
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RuntimeError, match="exceeded its 5-second budget"):
+        check.main()
+    report = json.loads((tmp_path / "_build/reports/check-native.json").read_text())
+    assert report["passed"] is False
+    assert report["seconds"] == report["budget_seconds"] == 5
