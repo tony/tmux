@@ -476,16 +476,50 @@ identical terminal reflows, retained history, copy selection, or signal
 sequences. See [pane zoom usage](../README.md#pane-zoom) and
 [source provenance](attribution.md).
 
-Ordinary asyncio operations need a separate typed `AsyncServerConnection`
-backed by one C++ `NativeRequestScope` per submission. The scope must own
-cancellation, an admission-time deadline, and conservative effect status;
-all native adapters retain shared codecs, validation, and identity state.
-Python owns bounded scheduling and delivery on its captured event loop.
-Cancellation must preserve siblings and completed effects. Async closure
-must drain native completions, including repeated caller cancellation.
-Test queue pressure, long-poll progress, negotiation and admitted-request
-cancellation, uncertain mutations, cleanup, complete typing, and installed
-wheel consumers before claiming the asynchronous product complete.
+`AsyncServerConnection` now generates 53 typed operation coroutines and
+one session subscription factory from compiled Python signatures. Each
+submission owns a C++ `NativeRequestScope`; all 53 native adapters forward
+through the connection's shared scoped invocation boundary. C++ retains
+cancellation, admission-time deadlines, identity validation, and conservative
+effects. Python bounds queued, active, and undelivered work and separates
+ordinary requests from observations. The exposure contract compile-checks
+`may_wait` against each operation's pending-reply type.
+
+Real native frames prove negotiation cancellation, sibling progress,
+admitted cancellation, and queued cancellation before mutation traffic.
+A proxy withholds an actually committed daemon reply to prove uncertain
+effects without retry. Event-held workers prove queue expiry, bounded
+admission, context propagation, repeated cancellation during drainage,
+and loop-wide teardown. A controlled cleanup regression fails before
+worker retirement. Installed consumers and the full configured gates
+remain required evidence for each checkpoint; broader runtime/platform
+claims require their own checks.
+
+Node's existing `ServerConnection` already returns promises. Extend it
+through a binding-local `NodeRequestScheduler` that uses the same C++
+request scopes and preserves the typed operation/result adapters. Its
+current [operation queue](../bindings/node/addon.cpp) uses unbounded
+`Napi::AsyncWorker` admission on [libuv's shared worker pool][libuv-pool].
+Give ordinary requests and observations separately bounded workers, count
+capacity through settlement, and compile-check wait classification through
+typed operation metadata. Keep JavaScript handles and promise settlement
+on the environment thread.
+
+Add generated request options for cancellation and admission-time timeout,
+plus draining `closeAsync()` and asynchronous disposal. Environment cleanup
+must cancel scopes, retire native work, and discard undeliverable results
+through [Node-API asynchronous cleanup hooks][node-async-cleanup]. The
+current [stream adapter](../bindings/node/session_event_stream.cjs) closes
+before its asynchronous disposal has drained an admitted read. Use stable
+[`events.addAbortListener`][node-abort-listener] with listener disposal;
+check an already-aborted signal before admission. Verify effect-free
+rejection, pool saturation, real-frame cancellation, lost mutation replies,
+worker-environment termination, and installed Current/LTS consumers. These
+are remaining tasks, not properties established by the Python checkpoint.
+
+[libuv-pool]: https://docs.libuv.org/en/v1.x/threadpool.html
+[node-async-cleanup]: https://nodejs.org/api/n-api.html#napi_add_async_cleanup_hook
+[node-abort-listener]: https://nodejs.org/api/events.html#eventsaddabortlistenersignal-listener
 
 Stock read commands and typed format fields remain ahead of command queues,
 configuration, and hooks. Keep parsing, live target resolution, ordering,

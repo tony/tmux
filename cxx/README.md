@@ -317,6 +317,63 @@ rectangular selection, mouse, custom mode style, and copy-pipe commands
 remain unsupported. Terminal key fragments use a fixed 10 ms deadline;
 legacy escape-time configuration and terminfo-specific keys remain open.
 
+## Python asyncio operations
+
+`AsyncServerConnection` exposes the same typed domain methods as
+`ServerConnection`. Set `TMUX_CXX_SOCKET` to a running C++ daemon; creating
+either facade does not start one.
+
+```python
+import asyncio
+import os
+
+import tmux_cxx
+
+
+async def main() -> None:
+    """Create a persistent session and await its real program output."""
+    async with tmux_cxx.AsyncServerConnection(os.environ["TMUX_CXX_SOCKET"]) as connection:
+        session = await connection.create_session("async-work", "/bin/cat")
+        await connection.send_pane_input(session.pane, b"ready\n")
+        print(await connection.wait_pane_output(session.pane, b"ready\r\n", 500))
+
+
+asyncio.run(main())
+```
+
+The facade captures its first running event loop and rejects use on another
+loop before admitting work. Defaults are two ordinary request workers, two
+observation workers, and `max_pending=16`. Observation saturation leaves
+ordinary workers available for mutations. Capacity includes queued requests,
+active requests, and completed results awaiting loop delivery; excess work
+raises `TmuxError` with code `backpressure`.
+
+`timeout_ms` accepts `1..900` and defaults to 900 milliseconds. Each C++
+`NativeRequestScope` starts its absolute deadline at admission, including
+queue time, negotiation, sending, and receiving. Python schedules work and
+delivers completion on the captured loop; C++ retains wire handling,
+identity checks, cancellation, and domain behavior.
+
+Task cancellation drains the native worker before raising
+`RequestCancelledError`, an `asyncio.CancelledError` subclass with
+`operation`, known `server_instance`, and `effects`. Async `TmuxError`
+also carries the finalized `effects`; synchronous errors leave it `None`
+because their effect status is unmeasured.
+Directly awaiting the cancelled task retains that context; asyncio
+aggregators may replace it with a plain `CancelledError`.
+
+| `NativeRequestEffects` | Meaning |
+|---|---|
+| `NONE` | No complete side-effecting request frame was sent; queries remain effect-free. |
+| `POSSIBLE` | A complete mutation or program-input frame was sent; its effects may have occurred. |
+| `REPORTED_SUCCESS` | The accepted server identity reported successful operation completion. |
+
+Cancellation preserves completed mutations and never retries uncertain
+effects. Successful program-input admission does not prove delivery to the
+PTY or program. `close()` stops admission and signals owned work;
+`await aclose()` drains workers and delivery, including repeated caller
+cancellation. Async context exit drains automatically and preserves sessions.
+
 ## Session event streams
 
 Set `TMUX_CXX_SOCKET` to a running C++ server. Python offers the same synchronous stream as C++ plus an asyncio adapter whose cancellation closes only that observer.
@@ -329,8 +386,9 @@ import tmux_cxx
 
 
 async def main() -> None:
-    async with tmux_cxx.ServerConnection(os.environ["TMUX_CXX_SOCKET"]) as connection:
-        stream = await connection.subscribe_sessions_async()
+    """Observe a session baseline and one subsequent event or recovery gap."""
+    async with tmux_cxx.AsyncServerConnection(os.environ["TMUX_CXX_SOCKET"]) as connection:
+        stream = await connection.subscribe_sessions()
         async with stream:
             print(stream.initial.sessions)
             print(await stream.next(timeout_ms=500))
@@ -364,7 +422,7 @@ try {
 
 Each operation declares its request, result, native identity, effects, and required capabilities. Stock command descriptions declare every operation their execution may invoke. Startup checks entity registrations against the generated public operation catalog, then consumes the registry into immutable runtime lookup before opening sockets. Missing identities, changed descriptions, or undeclared capabilities/effects stop startup. Registered stock commands parse their own options and resolve targets at execution. Typed key bindings declare their table, normalized key, tmux command, and required operation; startup freezes them into an immutable `KeyTableCatalog`. Entity-local CLI adapters own their argument decoding, invocation, and usage synopsis; `main.cpp` selects the process role and invokes the immutable action catalog. The event loop handles readiness and operation-owned continuations.
 
-`protocol/native/` owns framing and version/capability negotiation. `connection/` owns native request sockets, admission, and pinned server identity. Entity-local connection adapters encode each operation. Python and Node translate values, errors, bytes, and scheduling; C++ owns tmux validation and behavior. All production inputs remain independent of the surrounding read-only C tmux tree.
+`protocol/native/` owns framing and version/capability negotiation. `connection/` owns native request sockets, admission, pinned server identity, and request-local cancellation/deadlines/effect observations. Entity-local connection adapters encode each operation through the same scoped invocation boundary. Python and Node translate values, errors, bytes, and scheduling; C++ owns tmux validation and behavior. All production inputs remain independent of the surrounding read-only C tmux tree.
 
 `observe_sessions`/`observeSessions` returns copied sessions and the first committed event after that atomic snapshot. `read_session_events`/`readSessionEvents` reads retained changes immediately; `wait_session_events`/`waitSessionEvents` waits for at most 750 milliseconds and returns an empty batch at its deadline. Native replies must retain the pinned server owner and continue the requested sequence exactly. The 4,096-record journal reports a gap after discarded history.
 

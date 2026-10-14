@@ -86,6 +86,22 @@ Process CLI actions use a smaller startup registry and immutable `ActionCatalog`
 
 `ServerConnection` separates entity-local operation adapters, connection admission/identity, and native frame exchange. `NativeRequestTransport` derives the private endpoint and owns connect, readiness, send, and receive work for one bounded request; it uses the native framing codec without moving socket ownership into the protocol. The first request negotiates the protocol version, payload bound, available operation identities, effects, and required capabilities. Negotiation and execution share one 900-millisecond absolute deadline. Requests reject missing operations and incompatible declarations before effects. Replies pin server identity, including failures; a replacement daemon rejects the old connection before mutation. Closing admission preserves sessions; admitted work can still finish.
 
+`NativeRequestScope` owns one submission's stop source, absolute deadline,
+and conservative effect observation. A request-local `ServerConnection`
+view shares the channel's negotiation and identity while retaining that
+scope. Closing the view cancels its scope; closing the ordinary facade
+closes channel admission. Transport cancellation interrupts only the
+request's socket. Scoped deadlines start before scheduling and apply to
+every send attempt as well as readiness waits. Handshake ownership uses
+RAII so failures and exceptions release negotiation and wake siblings.
+
+Effects become `possible` after a complete side-effecting frame is sent,
+and `reported_success` only after the peer's successful reply passes
+operation and server-identity checks. Queries remain `none`. These are
+client observations, not rollback or PTY-delivery guarantees. Version-one
+wire errors retain their original fields; language adapters attach local
+effect observations after native completion drains.
+
 `SessionObservation` establishes one atomic session-snapshot and next-event boundary. `ReadSessionEvents` copies the retained suffix immediately; `WaitSessionEvents` owns a bounded pending reply without blocking other server connections. Their native adapters reject a reply whose envelope owner, cursor owner, first sequence, record continuity, or following cursor disagrees with the request. The observer owns each returned cursor. The journal remains bounded derived evidence rather than authoritative server state.
 
 `SessionEventStream` owns one observation cursor, unread records from its current batch, and a cancellation scope on the shared `NativeServerChannel`. Closing the stream interrupts an admitted receive without closing the persistent server or rolling back effects. A discarded journal prefix yields `SessionEventGap` with a replacement `SessionObservation`; the stream adopts that observation's cursor before another read. It serializes cursor consumption. Callback delivery, reconnection, and resumable cursor persistence remain separate work.
@@ -102,7 +118,9 @@ Public live handles, entity generations, resumable streams, and complete protoco
 
 ## Bindings and documentation
 
-Both bindings link the same C++ connection library. Python releases the GIL for native work and materializes objects after reacquisition. Its native session stream remains synchronous; `AsyncSessionEventStream` adapts each wait through `asyncio.to_thread`, rejects overlapping reads, preserves the C++ cursor, and closes the observer before propagating task cancellation. Node workers keep JavaScript handles on the JavaScript thread; the session stream supplies one promise-backed wait at a time, pull-driven async iteration, `AbortSignal` cancellation, and asynchronous disposal. Identities and revisions use bigint. Raw bytes remain bytes or Buffers. Node translates unsigned integer representations; shared C++ owns window-index and timeout constraints. The Node-API build requires complete C++ callback exception translation, with a controlled compile failure proving the requirement.
+Both bindings link the same C++ connection library. Python releases the GIL for native work and materializes objects after reacquisition. `AsyncServerConnection` supplies explicit typed coroutines generated from compiled signatures. `AsyncRequestScheduler` bounds admitted work through captured-loop delivery and owns separate ordinary and observation pools. The exposure description's `may_wait` classification is compile-checked against each operation's pending-reply type. Python retains typed results in request-local closures rather than a heterogeneous result table. `AsyncSessionEventStream` shares bounded scheduling, rejects overlapping reads, preserves the C++ cursor, and closes its observer after cancelled work drains. Each read owns a fresh request scope; subscription creation does not impose a lifetime deadline on the stream. Explicit async closure drains native completion and joins workers outside the event loop. Legacy synchronous connections retain their asynchronous subscription convenience through the same scheduler.
+
+Node workers keep JavaScript handles on the JavaScript thread; the session stream supplies one promise-backed wait at a time, pull-driven async iteration, `AbortSignal` cancellation, and asynchronous disposal. Identities and revisions use bigint. Raw bytes remain bytes or Buffers. Node translates unsigned integer representations; shared C++ owns window-index and timeout constraints. The Node-API build requires complete C++ callback exception translation, with a controlled compile failure proving the requirement.
 
 `api/exposure.toml` maps named operations and snapshot fields to language interfaces. A shared generator emits C++ assertions and a public catalog borrowing entity-owned descriptions; it requires neither language extension runtime. The installed connection archive contains this catalog. Assertions verify identities, request fields, connection signatures, and value fields. Nanobind inspects the built module for Python stubs. Node declarations and runtime Python briefs use canonical C++ documentation.
 

@@ -1737,3 +1737,87 @@ terminal and copy fidelity, broader recovery/observation, platform evidence,
 MCP discovery and benchmarks remain open. The next binding task is the
 planned typed `AsyncServerConnection` and bounded native request scope;
 synchronous GIL release alone does not satisfy that contract.
+
+## 2026-10-14: Typed Python requests and native scopes
+
+Starting state: clean `cpp` at `a156c9ab6`. Continuation remains authorized;
+pushing remains prohibited. The restored locked environment and stock
+fixtures remain in use.
+
+`NativeRequestScope` owns one submission's cancellation, admission-time
+deadline, and conservative effects. Request-local connection views share
+negotiation and server identity. All 53 native adapters changed only their
+invocation receiver, apart from formatting; encoded arguments and result
+decoders remain shared. Transport cancellation interrupts one socket,
+complete mutation frames retain possible effects, and accepted peer success
+does not establish PTY delivery. Version-one native errors are unchanged.
+
+`AsyncServerConnection` generates 53 typed coroutines and one session
+subscription factory from compiled signatures. Separate ordinary and
+observation pools preserve mutation progress; admission stays occupied
+through loop delivery. Native deadlines include queue time. Python retains
+typed results, context variables, cancellation arguments and counts, and
+draining closure. Legacy subscription convenience uses the same scheduler.
+Direct task awaits retain `RequestCancelledError` context; asyncio
+aggregators may normalize cancelled tasks to plain `CancelledError`.
+
+Review found and corrected three lifetime/deadline defects: loop-wide
+cancellation could cancel retirement barriers before native completion;
+overlapping native stream reads could block on cursor ownership; and
+millisecond truncation rejected positive submillisecond deadlines. Protected
+retirement/join, immediate overlap backpressure, and precise socket polling
+address them. Canonical brief boundaries, generated wrapping, explicit Ruff
+configuration, and error-field replacement keep documentation and types
+deterministic without suppressing diagnostics.
+
+Missing-API RED logs precede the implementation. Both native regressions
+failed for their intended causes in `_build/async-readiness-stream-red.log`.
+A deliberate removal of cleanup protection failed the subprocess teardown
+witness in `_build/async-drain-negative.log`; protection was restored.
+A deliberately wrong wait classification fails the compiled response-type
+assertion in `_build/async-wait-contract-negative.log`. Real complete-frame
+peers and a proxy prove sibling progress, queued cancellation, and one
+actually committed mutation with a withheld reply and no retry.
+
+The configured suites contain 207 nonempty CTest entries, including 182
+native cases. Installed Python consumers await mutations, PTY traffic,
+session events, errors, and closure against the wheel's C++ daemon while
+preserving shared state for Node Current/LTS consumers.
+
+| Check | Result | Whole-command wall time | Evidence |
+|---|---|---:|---|
+| Focused native scopes, socket readiness, old/new Python async suites | PASS | 4.37 s | `_build/async-focused-green.log` |
+| Mid: native, both languages, types, formatting, generation, integration | PASS | 9.84 s | `_build/async-mid-pass.log` |
+| Final mid recheck under host contention | PASS default budget; misses stretch | 14.89 s | `_build/async-final-mid.log` |
+| Clang C++23, GCC C++23, optional Clang C++26 builds and full suites | PASS | 113.34 s | `_build/async-final-presets-command.log`, matching matrix logs |
+| Sanitizers, strict docs and three fuzz targets, run sequentially | PASS | 154.18 s | `_build/async-sanitizers-docs-fuzz-command.log`, individual reports |
+| Static analysis and fatal-diagnostic probe | PASS | 255.57 s | `_build/async-analysis.log` |
+| Installed sdist/wheel, npm artifacts, typed consumers and shared daemon | PASS | 148.7 s including command setup within the combined batch | `_build/async-packages.log`, package reports |
+| Combined package/standalone orchestration | FAIL | 300.24 s | `_build/async-packages-standalone-command.log` |
+| Cold standalone build, four workers | FAIL | 300.71 s | `_build/async-standalone-final.log` |
+| Cold standalone build, eight workers | FAIL | 300.38 s | `_build/async-standalone-parallel.log` |
+| Retained fresh-source build continuation, install, both bindings and native consumer | PASS correctness; cold timing remains FAIL | 123.24 s additional work | `_build/async-standalone-recovery-command.log`, build/install reports |
+
+The documentation gate covers 1,495 C++ callables and 608 Python contracts,
+plus Node contracts and controlled negatives. The package/standalone batch
+passed packages before its shared budget expired; standalone then exceeded
+its own unchanged budget. Retained Ninja logs show saturated compile slots
+and slow existing server units without the new scope dependency. Later
+host samples show severe CPU contention; utilization during the complete
+failed runs was not recorded. More workers did not resolve the gate, so
+that speculative tooling change was reverted. Older standalone PASS
+reports are stale and do not certify this checkpoint's cold-build timing.
+
+The retained independent source build completed, installed its products,
+loaded both bindings, and ran its external C++ consumer. First-party
+translation units came from the copied source, with no original checkout
+fallback. That continuation does not convert either cold run to PASS.
+The existing budget remains unchanged.
+
+The full goal remains active. The next binding slice is bounded Node
+request cancellation and draining environment cleanup, documented in the
+implementation plan. The cold standalone timing gate remains open, as do
+full tmux parity, richer commands/configuration/formats/hooks, observation
+and recovery, terminal fidelity, platform evidence, MCP, benchmarks, and
+the complete architectural sweep. Changes remain inside `cxx/`; nothing
+was pushed, tagged, or published.
