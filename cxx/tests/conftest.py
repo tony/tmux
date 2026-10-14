@@ -42,6 +42,15 @@ def stock_fixture_environment(binary: str) -> dict[str, str]:
     return environment
 
 
+def run_stock_command(endpoint: list[str], *arguments: str, environment: dict[str, str]) -> bytes:
+    """Run one bounded stock command and require success before returning its output bytes."""
+    completed = subprocess.run(
+        [*endpoint, *arguments], env=environment, capture_output=True, timeout=0.9
+    )
+    assert completed.returncode == 0, completed.stderr
+    return completed.stdout
+
+
 @dataclass
 class OwnedServer:
     """Retain exactly one fixture daemon and its expected exit status."""

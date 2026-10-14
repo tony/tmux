@@ -2,12 +2,13 @@
 
 import os
 import subprocess
+from functools import partial
 from pathlib import Path
 
 import pytest
 import tmux_cxx
 
-from tests.conftest import stock_fixture_environment
+from tests.conftest import run_stock_command, stock_fixture_environment
 
 
 # Independent reference servers and repeated real-client commands belong in the outer loop.
@@ -26,13 +27,7 @@ def test_absolute_pane_sizes_follow_stock_ancestors(server: str, fixture: str) -
         "while IFS= read -r token; do printf '%s ' \"$token\"; stty size; done"
     )
 
-    def run(endpoint: list[str], *arguments: str) -> bytes:
-        """Run one bounded command against this test's owned candidate or reference endpoint."""
-        result = subprocess.run(
-            [*endpoint, *arguments], env=environment, capture_output=True, timeout=0.9
-        )
-        assert result.returncode == 0, result.stderr
-        return result.stdout
+    run = partial(run_stock_command, environment=environment)
 
     def reference_panes() -> list[list[int]]:
         """Read reference pane identities, geometry, and selection in logical order."""
