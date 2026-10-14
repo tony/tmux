@@ -539,10 +539,12 @@ waiting continuations, and frozen lookup separate. Reconnection, broader
 entity observations, discovery, platform evidence, and benchmarks remain
 required; these slices do not replace the complete objective.
 
-`CommandList` prepares typed requests before group effects. Each `Client`
+`CommandList` retains reusable typed definitions validated before group effects.
+Admission creates fresh `PreparedCommand` requests. Each `Client`
 owns its bounded `CommandQueue`; waiting heads retain move-only
-continuations while other clients progress. Runtime errors retire only the
-failing group's suffix. Parsed targets resolve when commands fire.
+continuations while other clients progress. Runtime errors remove remaining
+executions of the failed definition group, including later uses in that queue.
+Independently parsed groups retain their order. Targets resolve when commands fire.
 Stock adapters deliver guarded control results or persistent stdout/stderr
 streams without operation-name branches. Observed blank-line or EOF
 cancellation clears queued work before resumption; earlier effects remain.
@@ -567,8 +569,8 @@ failure groups, deferred insertion, and explicit execution context. Its eight
 stock cases establish selected configuration ordering and error boundaries;
 they are not C++ configuration or hook integration evidence.
 
-1. Separate reusable `CommandList` definitions from `PreparedCommand` requests;
-   preserve whole-list validation, live target resolution, and current bounds.
+1. Implemented: reusable `CommandList` definitions and fresh `PreparedCommand`
+   requests, preserving validation, live target resolution, and current bounds.
 2. Add stable queue items, explicit contexts, and deferred atomic insertion.
    Preserve stored failure-group identity across repeated executions.
 3. Add server-owned scheduling, owned file acquisition, and startup completion

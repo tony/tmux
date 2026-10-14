@@ -2082,3 +2082,49 @@ automatic/explicit hook routes, and post-mutation diagnostic boundaries.
 Independent review found no material blocker and supplied those two hook
 context clarifications. Configuration, hooks, file acquisition, server-owned
 queue execution, and their full compatibility contracts remain unimplemented.
+
+## 2026-10-14: Reusable command definitions
+
+`CommandList` now shares immutable typed definitions. Registration parses each
+request once; a const-qualified C++23 factory creates a fresh `PreparedCommand`
+for each admission. Definitions outlive their parser and catalog. Cancellation
+and execution preserve them. Stored failure groups retain their identities;
+initial or resumed failure removes later uses in the same queue while retaining
+unrelated groups, diagnostics, and work in other queues. Existing admission
+bounds and whole-list validation remain enforced.
+
+Three focused regressions prove reuse, stored failure boundaries, and separate
+pending ownership. Restoring the former resumed-failure removal made its new
+test fail; the corrected behavior passes. Independent review found no material
+ownership, accounting, or iterator defect.
+
+The first documentation gate failed at 300.18 seconds. Its response-file cache
+probe forced a second complete compiler inventory. The probe now uses actual
+preceding coverage to seed only its controlled profile, checks unchanged reuse
+and changed-file invalidation, and restores cache bytes on failure. Controlled
+negatives reject a repeated scan and hidden response changes. The first failure
+remains in `_build/reusable-commands/`; final evidence is separate.
+
+| Final gate | Result | Whole command |
+|---|---|---:|
+| Mid: native, both bindings, types, formatting, generation, integration | PASS | 14.34 s |
+| Cold documentation and controlled negatives; 1859 callables | PASS | 193.21 s |
+| Native analysis, coverage, consumers, and fatal negative | PASS | 189.61 s |
+| Sanitizers and controlled negatives | PASS | 75.82 s |
+| Four fuzz targets, 8000 runs | PASS | 4.10 s |
+| Offline installed packages and consumers | PASS | 85.32 s |
+| Fresh standalone build, bindings, install, C++ consumer | PASS | 214.87 s |
+| Clang C++23, GCC C++23, Clang C++26 complete matrix | PASS | 108.83 s |
+
+All compiler variants and sanitizers pass 234 CTest entries. Final source
+fingerprints match in `_build/reusable-commands-final/`. Budgets were unchanged;
+mid and most outer gates still miss their stretch targets. The rebuilt system
+tmux 3.6 passed an owned lifecycle check; pinned 3.4/3.7 fixtures retain their
+provenance and pass four focused compatibility cases. No fixture rebuild was
+needed. This does not declare C++ compatibility with tmux 3.6.
+
+Stable items, owned command contexts, deferred insertion, server-owned queues,
+file acquisition, configuration, and hooks remain next steps. Full parity,
+remaining terminal and observation contracts, platform evidence, MCP,
+benchmarks, and the full architectural sweep remain open. Changes and commits
+stay inside `cxx/`; nothing was pushed, tagged, or published.

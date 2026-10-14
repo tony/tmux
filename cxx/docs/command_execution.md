@@ -1,7 +1,8 @@
 # Command definitions, contexts, and queue ownership
 
-This is the next implementation contract. Configuration and hooks are not yet
-implemented. [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
+Reusable definitions and fresh prepared requests are implemented. Stable queue
+items, explicit contexts, insertion, configuration, and hooks remain pending.
+[The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
 Keep one command engine. Stock input, configuration, sourced files, hooks, and
@@ -23,12 +24,18 @@ ordering, file traffic, and result delivery remain separate responsibilities.
 | `HookTable` | One owner's mutable, inherited numeric hook assignments containing command definitions |
 | `HookEvent` | Copied event facts and candidate target identities awaiting ordered delivery |
 
-The present `Command` and `CommandList` own consumable requests. Separate their
-prepared representation before storing reusable definitions. Preserve typed
-requests through execution and keep erasure at catalog preparation. An
-immutable definition can be retained by an admitted execution after its hook
-assignment is replaced. Shared ownership is justified for that immutable
-lifetime; entity state and mutable execution remain exclusively owned.
+`CommandList` shares immutable `CommandDefinition` storage. Registration parses
+each value-owned request once; a const-qualified C++23 factory copies that
+request into each move-owned `PreparedCommand`. Copies of a list retain its
+failure group. Separately parsed lists receive distinct groups, even for
+identical text. The current literal grammar produces one group per list;
+configuration grammar and stored hook assignments are not yet implemented.
+
+Definitions retain neither parser arguments nor catalog storage. Queue admission
+prepares the entire list before publishing ownership or accounting. Repeated
+admissions and cancellation preserve the definition. Mutable requests and
+continuations remain exclusively owned by each execution; shared ownership
+applies only to immutable definition lifetime.
 
 `CommandContext` carries `WindowLinkId` with its session, window, and pane
 identities. A shared window alone cannot identify session membership. Hook
@@ -148,9 +155,9 @@ hook operations retain one file each. Runtime key assignments stay under
 adapters translate file and command traffic; bindings translate types and
 lifetimes. Neither implements configuration or hook semantics.
 
-Implement reusable definitions, explicit contexts, stable items, and deferred
-insertion first. Preserve existing command and binding behavior throughout.
-Then add server-owned scheduling and file acquisition, followed by source-file
+Next implement explicit contexts, stable items, and deferred insertion.
+Preserve existing command and binding behavior throughout. Then add
+server-owned scheduling and file acquisition, followed by source-file
 and startup loading. Add owner hook tables, shared event capture, declared
 command hooks, and key command lists after the source-backed ordering and
 failure contracts are proven. Full grammar, environment, cwd, native hook
