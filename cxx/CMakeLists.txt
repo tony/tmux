@@ -179,6 +179,7 @@ add_library(tmux_cxx_connection STATIC
   src/pane/operations/wait_pane_output_native_adapter.cpp
   src/pane/operations/split_pane_native_adapter.cpp
   src/pane/operations/resize_pane_native_adapter.cpp
+  src/pane/operations/resize_pane_to_native_adapter.cpp
   src/pane/operations/select_pane_native_adapter.cpp
   src/pane/operations/list_panes_native_adapter.cpp
   src/paste_buffer/operations/set_paste_buffer_native_adapter.cpp
@@ -286,6 +287,7 @@ add_library(tmux_cxx_server STATIC
   src/pane/operations/read_copy_mode.cpp
   src/pane/operations/split_pane.cpp src/pane/operations/select_pane.cpp
   src/pane/operations/resize_pane.cpp
+  src/pane/operations/resize_pane_to.cpp
   src/pane/operations/list_panes.cpp
   src/pane/operations/send_pane_input.cpp src/pane/operations/read_pane_output.cpp
   src/pane/operations/read_pane_text.cpp
@@ -486,6 +488,7 @@ if(BUILD_TESTING)
     tests/cpp/copy_mode_test.cpp
     tests/cpp/pane_copy_mode_test.cpp
     tests/cpp/pane_copy_resize_test.cpp
+    tests/cpp/pane_absolute_resize_test.cpp
     tests/cpp/copy_mode_commands_test.cpp
     tests/cpp/option_test.cpp
     tests/cpp/stock_server_operation_catalog_test.cpp

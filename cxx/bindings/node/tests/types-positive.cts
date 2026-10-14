@@ -78,6 +78,11 @@ async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
   const nextWindow: SessionSnapshot = await client.nextWindow(session.id);
   const previousWindow: SessionSnapshot = await client.previousWindow(session.id);
   const resized: PaneSnapshot = await client.resizePane(pane, "right");
+  const absolute: PaneSnapshot = await client.resizePaneTo(pane, 30, 8);
+  await client.resizePaneTo(pane, null, 8);
+  await client.resizePaneTo(pane, undefined, 8);
+  await client.resizePaneTo(pane, 30, undefined);
+  void absolute;
   const automatic: PasteBufferSnapshot | null = await client.addPasteBuffer(Buffer.from("typed"));
   const buffers: PasteBufferSnapshot[] = await client.pasteBuffers();
   await client.pasteTopBuffer(pane);

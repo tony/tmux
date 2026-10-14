@@ -38,6 +38,9 @@ def create_session(socket: str, record: Path) -> None:
         second = connection.split_pane(session.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT)
         third = connection.split_pane(second.id, tmux_cxx.PaneSplitOrientation.TOP_BOTTOM)
         connection.select_pane(session.pane)
+        resized = connection.resize_pane_to(second.id, 30, 8)
+        assert resized.window == session.window and not resized.active
+        assert (resized.columns, resized.rows) == (30, 8)
         advanced = connection.next_layout(session.window)
         restored = connection.previous_layout(session.window)
         assert advanced.id == restored.id == session.window

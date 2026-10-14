@@ -91,6 +91,10 @@ def consumer(client: ServerConnection) -> SessionSnapshot:
     previous_window: SessionSnapshot = client.previous_window(created.id)
     assert next_window.id == previous_window.id
     resized: PaneSnapshot = client.resize_pane(pane, PaneResizeDirection.RIGHT)
+    absolute: PaneSnapshot = client.resize_pane_to(pane, columns=30, rows=8)
+    client.resize_pane_to(pane, None, 8)
+    client.resize_pane_to(pane, columns=30, rows=None)
+    assert absolute.id == pane
     assert resized.id == pane
     automatic: PasteBufferSnapshot | None = client.add_paste_buffer(b"typed bytes")
     buffers: list[PasteBufferSnapshot] = client.paste_buffers()

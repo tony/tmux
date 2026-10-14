@@ -133,6 +133,12 @@ class Server {
      * Zero movement and minimum-clamped borders preserve the window revision. */
     Result<PaneSnapshot> resize_pane(PaneId pane, PaneResizeDirection direction,
                                      std::uint32_t cells = 1);
+    /** @copybrief tmux_cxx::ServerConnection::resize_pane_to
+     *
+     * No-op preserves revisions and copy selection; terminal preparation precedes layout commit. */
+    Result<PaneSnapshot> resize_pane_to(PaneId pane,
+                                        std::optional<std::uint32_t> columns = std::nullopt,
+                                        std::optional<std::uint32_t> rows = std::nullopt);
     /** @brief Select one live pane in its shared window without changing layout geometry. */
     Result<PaneSnapshot> select_pane(PaneId pane);
     /** @brief Materialize one window's panes in logical pane order. */

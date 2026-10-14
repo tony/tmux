@@ -1,5 +1,7 @@
 /*
  * Pane border resizing follows tmux layout.c at d1fedcc9a0e98dba.
+ * Absolute sizing follows layout_resize_pane_to at tmux 3.7,
+ * revision 81f88f8517c9fc5371b56cf117530c6b477c96ac.
  * Copyright (c) 2009 Nicholas Marriott <nicholas.marriott@gmail.com>
  * Copyright (c) 2016 Stephen Kent <smkent@smkent.net>
  *
@@ -202,6 +204,7 @@ bool partitions_axis(const WindowLayout::Cell &cell, LayoutAxis axis) {
 struct PaneBorder {
     WindowLayout::Cell *parent; ///< Container partitioning the requested axis.
     std::size_t before;         ///< Child preceding the movable border.
+    std::size_t target_child;   ///< Promoted target whose extent absolute sizing changes.
 };
 /** @brief Distinguish a missing pane from one with no border along the requested axis. */
 struct PaneBorderSearch {
@@ -218,7 +221,7 @@ PaneBorderSearch pane_border(WindowLayout::Cell &cell, PaneId pane, LayoutAxis a
         if (target.found) {
             if (!target.border && partitions_axis(cell, axis)) {
                 target.border =
-                    PaneBorder{&cell, index + 1 == cell.children.size() ? index - 1 : index};
+                    PaneBorder{&cell, index + 1 == cell.children.size() ? index - 1 : index, index};
             }
             return target;
         }
@@ -292,6 +295,50 @@ bool resize_axis(WindowLayout::Cell &cell, LayoutAxis axis, std::int32_t change)
     }
     set_extent(cell, axis, changed_extent);
     return true;
+}
+
+/** @brief Transfer available cells across one pane border using tmux's ordered donors and recursive
+ * minima. */
+Result<bool> move_pane_border(const PaneBorder &border, LayoutAxis axis, bool grow,
+                              std::uint32_t cells) {
+    auto &receiver = *border.parent->children[border.before + (grow ? 0 : 1)];
+    const auto requested = cells;
+    while (cells != 0) {
+        const auto donor_index = border_donor(border, axis, grow);
+        if (!donor_index) {
+            break;
+        }
+        auto &donor = *border.parent->children[*donor_index];
+        const auto transferred = std::min(cells, spare_extent(donor, axis));
+        const auto change = static_cast<std::int32_t>(transferred);
+        if (!resize_axis(receiver, axis, change) || !resize_axis(donor, axis, -change)) {
+            return std::unexpected(TmuxError{TmuxErrorCode::protocol,
+                                             "pane resize could not preserve subtree minima"});
+        }
+        cells -= transferred;
+    }
+    return cells != requested;
+}
+
+/** @brief Size the promoted target child through its nearest matching border, reversing movement
+ * for the final child. */
+Result<bool> resize_pane_extent(WindowLayout::Cell &root, PaneId pane, LayoutAxis axis,
+                                std::uint32_t requested) {
+    const auto target = pane_border(root, pane, axis);
+    if (!target.found) {
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "pane no longer exists"});
+    }
+    if (!target.border) {
+        return false;
+    }
+    const auto &border = *target.border;
+    const auto current = extent(*border.parent->children[border.target_child], axis);
+    auto change = static_cast<std::int32_t>(requested) - static_cast<std::int32_t>(current);
+    if (border.target_child + 1 == border.parent->children.size()) {
+        change = -change;
+    }
+    return move_pane_border(border, axis, change > 0,
+                            static_cast<std::uint32_t>(change > 0 ? change : -change));
 }
 
 /** @brief Append leaf geometry in depth-first geometric traversal order. */
@@ -393,26 +440,43 @@ Result<bool> WindowLayout::resize_pane(PaneId pane, PaneResizeDirection directio
     if (!target.border || cells == 0) {
         return false;
     }
-    const auto &border = *target.border;
     const auto grow =
         direction == PaneResizeDirection::right || direction == PaneResizeDirection::down;
-    auto &receiver = *border.parent->children[border.before + (grow ? 0 : 1)];
-    const auto requested = cells;
-    while (cells != 0) {
-        const auto donor_index = border_donor(border, axis, grow);
-        if (!donor_index) {
-            break;
-        }
-        auto &donor = *border.parent->children[*donor_index];
-        const auto transferred = std::min(cells, spare_extent(donor, axis));
-        const auto change = static_cast<std::int32_t>(transferred);
-        if (!resize_axis(receiver, axis, change) || !resize_axis(donor, axis, -change)) {
-            return std::unexpected(TmuxError{TmuxErrorCode::protocol,
-                                             "pane resize could not preserve subtree minima"});
-        }
-        cells -= transferred;
+    const auto changed = move_pane_border(*target.border, axis, grow, cells);
+    if (!changed || !*changed) {
+        return changed;
     }
-    if (cells == requested) {
+    derive_layout_offsets(*candidate, 0, 0);
+    root_ = std::move(candidate);
+    return true;
+}
+
+Result<bool> WindowLayout::resize_pane_to(PaneId pane, std::optional<std::uint32_t> columns,
+                                          std::optional<std::uint32_t> rows) {
+    constexpr auto maximum = static_cast<std::uint32_t>(std::numeric_limits<int>::max());
+    if ((!columns && !rows) || (columns && (*columns == 0 || *columns > maximum)) ||
+        (rows && (*rows == 0 || *rows > maximum))) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument,
+                      "absolute pane dimensions require integers from 1 to INT_MAX"});
+    }
+    auto candidate = clone_cell(*root_);
+    bool changed = false;
+    if (columns) {
+        const auto resized = resize_pane_extent(*candidate, pane, LayoutAxis::columns, *columns);
+        if (!resized) {
+            return std::unexpected(resized.error());
+        }
+        changed = *resized;
+    }
+    if (rows) {
+        const auto resized = resize_pane_extent(*candidate, pane, LayoutAxis::rows, *rows);
+        if (!resized) {
+            return std::unexpected(resized.error());
+        }
+        changed = changed || *resized;
+    }
+    if (!changed) {
         return false;
     }
     derive_layout_offsets(*candidate, 0, 0);

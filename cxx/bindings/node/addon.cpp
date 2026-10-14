@@ -585,6 +585,16 @@ std::uint32_t uint32_arg(const Napi::CallbackInfo &info, std::size_t position) {
     return static_cast<std::uint32_t>(number);
 }
 
+/** @brief Keep omitted pane dimensions absent and validate present unsigned cell counts before
+ * queuing. */
+std::optional<std::uint32_t> optional_cell_count_arg(const Napi::CallbackInfo &info,
+                                                     std::size_t position) {
+    if (position >= info.Length() || info[position].IsUndefined() || info[position].IsNull()) {
+        return std::nullopt;
+    }
+    return uint32_arg(info, position);
+}
+
 /** @brief Translate the declared pane split spelling without accepting implicit variants. */
 tmux_cxx::PaneSplitOrientation pane_split_orientation_arg(const Napi::CallbackInfo &info,
                                                           std::size_t index) {
@@ -868,6 +878,7 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                     InstanceMethod("previousWindow", &NodeServerConnection::previous_window),
                     InstanceMethod("splitPane", &NodeServerConnection::split_pane),
                     InstanceMethod("resizePane", &NodeServerConnection::resize_pane),
+                    InstanceMethod("resizePaneTo", &NodeServerConnection::resize_pane_to),
                     InstanceMethod("selectPane", &NodeServerConnection::select_pane),
                     InstanceMethod("panes", &NodeServerConnection::panes),
                     InstanceMethod("setPasteBuffer", &NodeServerConnection::set_paste_buffer),
@@ -1170,6 +1181,17 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                                [pane, direction, cells](tmux_cxx::ServerConnection &connection) {
                                    return to_node_result(
                                        connection.resize_pane(pane, direction, cells));
+                               });
+    }
+    /** @brief Own optional absolute dimensions before queuing the shared pane resize operation. */
+    Napi::Value resize_pane_to(const Napi::CallbackInfo &info) {
+        const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
+        const auto columns = optional_cell_count_arg(info, 1);
+        const auto rows = optional_cell_count_arg(info, 2);
+        return queue_operation(info, /** @copybrief tmux_cxx::ServerConnection::resize_pane_to */
+                               [pane, columns, rows](tmux_cxx::ServerConnection &connection) {
+                                   return to_node_result(
+                                       connection.resize_pane_to(pane, columns, rows));
                                });
     }
     /** @brief Queue shared-window pane selection for a validated pane identity. */

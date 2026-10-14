@@ -45,6 +45,10 @@ class WindowLayout {
     /** @brief Move the nearest matching pane border, clamp at subtree minima, and report changed
      * geometry. */
     Result<bool> resize_pane(PaneId pane, PaneResizeDirection direction, std::uint32_t cells);
+    /** @brief Apply positive absolute columns then rows, clamp at subtree minima, and report
+     * changed geometry. */
+    Result<bool> resize_pane_to(PaneId pane, std::optional<std::uint32_t> columns,
+                                std::optional<std::uint32_t> rows);
     /** @brief Rebuild a named layout from logical pane order and report structural changes.
      *
      * Invalid presets, membership, or terminal capacity leave this tree unchanged. */

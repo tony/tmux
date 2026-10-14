@@ -88,6 +88,7 @@ KINDS = {
     "capability_support": ("protocol::tmux::CapabilitySupport", "string"),
     "compatibility_verification": ("protocol::tmux::CompatibilityVerification", "string"),
     "count": ("std::uint32_t", "number"),
+    "optional_cell_count": ("std::optional<std::uint32_t>", "number | null"),
     "boolean": ("bool", "boolean"),
     "text_lines": ("std::vector<std::string>", "string[]"),
 }

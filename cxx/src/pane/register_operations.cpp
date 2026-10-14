@@ -12,6 +12,7 @@
 #include <tmux_cxx/pane/operations/read_pane_output.hpp>
 #include <tmux_cxx/pane/operations/read_pane_text.hpp>
 #include <tmux_cxx/pane/operations/resize_pane.hpp>
+#include <tmux_cxx/pane/operations/resize_pane_to.hpp>
 #include <tmux_cxx/pane/operations/scroll_copy_mode.hpp>
 #include <tmux_cxx/pane/operations/select_pane.hpp>
 #include <tmux_cxx/pane/operations/send_pane_input.hpp>
@@ -68,6 +69,9 @@ Result<void> register_pane_operations(protocol::native::OperationRegistry &regis
     if (auto added = registry.add<ReadCopyMode>(); !added) {
         return added;
     }
-    return registry.add<ResizePane>();
+    if (auto added = registry.add<ResizePane>(); !added) {
+        return added;
+    }
+    return registry.add<ResizePaneTo>();
 }
 } // namespace tmux_cxx

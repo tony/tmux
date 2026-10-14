@@ -488,6 +488,83 @@ async function serverOperations(): Promise<void> {
     code: "not_found",
     operation: "pane.copy_mode",
   });
+  const resizeUntouched = await client.window(session.window);
+  const resizeSession = await client.createSession("resize-absolute", "/bin/cat");
+  const resizeTarget = await client.splitPane(resizeSession.pane, "left_right", "/bin/cat");
+  const resizeThird = await client.splitPane(resizeTarget.id, "top_bottom", "/bin/cat");
+  await client.selectLayout(resizeSession.window, "main-horizontal");
+  await client.selectPane(resizeSession.pane);
+  const resizedWidth = await client.resizePaneTo(resizeTarget.id, 30);
+  expect(resizedWidth).toMatchObject({
+    id: resizeTarget.id,
+    window: resizeSession.window,
+    columns: 30,
+    active: false,
+  });
+  const resizedHeight = await client.resizePaneTo(resizeTarget.id, null, 8);
+  expect(resizedHeight).toMatchObject({ columns: 30, rows: 8 });
+  const resizedBoth = await client.resizePaneTo(resizeTarget.id, 35, 10);
+  expect(resizedBoth).toMatchObject({ columns: 35, rows: 10 });
+  expect((await client.resizePaneTo(resizeTarget.id, 35, 10)).revision).toBe(resizedBoth.revision);
+  expect((await client.resizePaneTo(resizeTarget.id, undefined, 10)).revision).toBe(
+    resizedBoth.revision,
+  );
+  await client.enterCopyMode(resizeTarget.id);
+  await client.beginCopySelection(resizeTarget.id);
+  const resizeFrozen = await client.copyMode(resizeTarget.id);
+  expect(resizeFrozen.mode?.selection).toMatchObject({ anchor: { row: 0, column: 0 } });
+  expect((await client.resizePaneTo(resizeTarget.id, null, 10)).revision).toBe(
+    resizedBoth.revision,
+  );
+  expect(await client.copyMode(resizeTarget.id)).toEqual(resizeFrozen);
+  await expect(client.resizePaneTo(resizeTarget.id)).rejects.toMatchObject({
+    code: "invalid_argument",
+  });
+  await expect(client.resizePaneTo(resizeTarget.id, null, undefined)).rejects.toMatchObject({
+    code: "invalid_argument",
+  });
+  await expect(client.resizePaneTo(resizeTarget.id, 0, 10)).rejects.toMatchObject({
+    code: "invalid_argument",
+  });
+  await expect(client.resizePaneTo(resizeTarget.id, 35, 0)).rejects.toMatchObject({
+    code: "invalid_argument",
+  });
+  await expect(client.resizePaneTo(resizeTarget.id, 2 ** 31, 10)).rejects.toMatchObject({
+    code: "invalid_argument",
+  });
+  expect(
+    /** Reject nonintegral dimensions before admitting native mutation. */
+    () => client.resizePaneTo(resizeTarget.id, Number.NaN, 10),
+  ).toThrow(RangeError);
+  expect(
+    /** Reject a negative dimension before queuing a native request. */
+    () => client.resizePaneTo(resizeTarget.id, 35, -1),
+  ).toThrow(RangeError);
+  expect(
+    /** Exercise malformed runtime input without widening the public declaration. */
+    () => {
+      Reflect.apply(client.resizePaneTo.bind(client), undefined, [resizeTarget.id, "wide", 10]);
+    },
+  ).toThrow(TypeError);
+  expect(await client.copyMode(resizeTarget.id)).toEqual(resizeFrozen);
+  expect(await client.window(session.window)).toEqual(resizeUntouched);
+  expect((await client.window(resizeSession.window)).pane).toBe(resizeSession.pane);
+  expect(
+    (await client.panes(resizeSession.window)).map(
+      /** Keep logical pane identities during absolute border movement. */
+      (pane) => pane.id,
+    ),
+  ).toEqual([resizeSession.pane, resizeTarget.id, resizeThird.id]);
+  await client.nextLayout(resizeSession.window);
+  const resizeMirrored = await client.panes(resizeSession.window);
+  expect(resizeMirrored[0].top).toBeGreaterThan(resizeMirrored[1].top);
+  expect(resizeMirrored[0].active).toBe(true);
+  expect(resizeMirrored[1].active).toBe(false);
+  await client.killSession(resizeSession.id);
+  await expect(client.resizePaneTo(resizeTarget.id, 30, 8)).rejects.toMatchObject({
+    code: "not_found",
+    operation: "pane.resize_to",
+  });
   const cycleSession = await client.createSession("layout-cycle", "/bin/cat");
   const cycleLinked = await client.createSession("layout-cycle-linked", "/bin/cat");
   const cycleLink = await client.linkWindow(cycleSession.window, cycleLinked.id, 4);
@@ -550,6 +627,10 @@ async function serverOperations(): Promise<void> {
     operation: "window.previous_layout",
   });
   client.close();
+  await expect(client.resizePaneTo(session.pane, 30)).rejects.toMatchObject({
+    code: "closed",
+    operation: "pane.resize_to",
+  });
   await expect(client.nextLayout(session.window)).rejects.toMatchObject({
     code: "closed",
     operation: "window.next_layout",

@@ -427,6 +427,8 @@ export class ServerConnection {
     direction: "left" | "right" | "up" | "down",
     cells?: number,
   ): Promise<PaneSnapshot>;
+  /** Request positive absolute columns then rows while preserving window size and selection. */
+  resizePaneTo(pane: bigint, columns?: number | null, rows?: number | null): Promise<PaneSnapshot>;
   /** Select one live pane in its shared window and materialize the result. */
   selectPane(pane: bigint): Promise<PaneSnapshot>;
   /** Store up to 256 KiB under an explicit server-global paste-buffer name. */

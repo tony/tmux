@@ -589,6 +589,15 @@ NB_MODULE(_native, module) {
             nb::arg("pane"), nb::arg("direction"), nb::arg("cells") = 1, docs::resize_pane,
             nb::call_guard<nb::gil_scoped_release>())
         .def(
+            "resize_pane_to", /** @copybrief tmux_cxx::ServerConnection::resize_pane_to */
+            [](ServerConnection &self, std::uint64_t pane, std::optional<std::uint32_t> columns,
+               std::optional<std::uint32_t> rows) {
+                return unwrap(self.resize_pane_to(PaneId{pane}, columns, rows));
+            },
+            nb::arg("pane"), nb::arg("columns").none() = nb::none(),
+            nb::arg("rows").none() = nb::none(), docs::resize_pane_to,
+            nb::call_guard<nb::gil_scoped_release>())
+        .def(
             "select_pane", /** @copybrief tmux_cxx::ServerConnection::select_pane */
             [](ServerConnection &self, std::uint64_t pane) {
                 return unwrap(self.select_pane(PaneId{pane}));

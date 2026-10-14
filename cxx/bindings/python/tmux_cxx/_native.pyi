@@ -798,6 +798,13 @@ class ServerConnection:
     ) -> PaneSnapshot:
         """Move a pane border by cells, preserving window size and selection."""
 
+    def resize_pane_to(
+        self, pane: int, columns: int | None = None, rows: int | None = None
+    ) -> PaneSnapshot:
+        """
+        Request positive absolute columns then rows while preserving window size and selection.
+        """
+
     def select_pane(self, pane: int) -> PaneSnapshot:
         """Select one live pane in its shared window and materialize the result."""
 

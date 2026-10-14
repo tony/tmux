@@ -408,6 +408,63 @@ def test_select_layout_preserves_panes_and_resets_manual_geometry(server: str) -
     assert closed.value.code == "closed"
 
 
+def test_absolute_pane_size_preserves_window_and_layout_intent(server: str) -> None:
+    """Resize an inactive pane while preserving other windows and the last named layout."""
+    with tmux_cxx.ServerConnection(server) as connection:
+        unrelated = connection.create_session("resize-unrelated", "/bin/cat")
+        untouched = connection.window(unrelated.window)
+        session = connection.create_session("resize-absolute", "/bin/cat")
+        target = connection.split_pane(session.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT)
+        third = connection.split_pane(target.id, tmux_cxx.PaneSplitOrientation.TOP_BOTTOM)
+        connection.select_layout(session.window, tmux_cxx.WindowLayoutPreset.MAIN_HORIZONTAL)
+        connection.select_pane(session.pane)
+        width = connection.resize_pane_to(target.id, columns=30)
+        assert width.id == target.id and width.window == session.window
+        assert width.columns == 30 and not width.active
+        height = connection.resize_pane_to(target.id, None, 8)
+        assert (height.columns, height.rows) == (30, 8)
+        both = connection.resize_pane_to(target.id, 35, 10)
+        assert (both.columns, both.rows) == (35, 10)
+        assert connection.resize_pane_to(target.id, 35, 10).revision == both.revision
+        assert connection.resize_pane_to(target.id, rows=10).revision == both.revision
+        connection.enter_copy_mode(target.id)
+        connection.begin_copy_selection(target.id)
+        frozen = connection.copy_mode(target.id)
+        assert frozen.mode is not None and frozen.mode.selection is not None
+        assert connection.resize_pane_to(target.id, None, 10).revision == both.revision
+        retained = connection.copy_mode(target.id)
+        assert retained.mode is not None and retained.mode.selection is not None
+        assert retained.display_revision == frozen.display_revision
+        for columns, rows in ((None, None), (0, 10), (35, 0), (1 << 31, 10), (35, 1 << 31)):
+            with pytest.raises(tmux_cxx.TmuxError) as invalid:
+                connection.resize_pane_to(target.id, columns, rows)
+            assert invalid.value.code == "invalid_argument"
+            assert invalid.value.operation == "pane.resize_to"
+        with pytest.raises(TypeError):
+            connection.resize_pane_to(target.id, -1, 10)
+        after_errors = connection.copy_mode(target.id)
+        assert after_errors.mode is not None and after_errors.mode.selection is not None
+        assert after_errors.display_revision == frozen.display_revision
+        assert connection.window(unrelated.window).revision == untouched.revision
+        assert connection.window(session.window).pane == session.pane
+        assert [pane.id for pane in connection.panes(session.window)] == [
+            session.pane,
+            target.id,
+            third.id,
+        ]
+        connection.next_layout(session.window)
+        mirrored = connection.panes(session.window)
+        assert mirrored[0].top > mirrored[1].top
+        assert mirrored[0].active and not mirrored[1].active
+        connection.kill_session(session.id)
+        with pytest.raises(tmux_cxx.TmuxError) as stale:
+            connection.resize_pane_to(target.id, 30, 8)
+        assert stale.value.code == "not_found" and stale.value.operation == "pane.resize_to"
+    with pytest.raises(tmux_cxx.TmuxError) as closed:
+        connection.resize_pane_to(target.id, 30, 8)
+    assert closed.value.code == "closed" and closed.value.operation == "pane.resize_to"
+
+
 def test_layout_cycles_keep_shared_window_intent_and_frozen_display(server: str) -> None:
     """Cycling shared layout intent preserves frozen display when geometry stays unchanged."""
     with (

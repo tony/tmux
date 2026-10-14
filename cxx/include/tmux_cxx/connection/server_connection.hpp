@@ -118,6 +118,13 @@ class ServerConnection {
      * Movement clamps at subtree minima; the final child uses its preceding border. */
     Result<PaneSnapshot> resize_pane(PaneId pane, PaneResizeDirection direction,
                                      std::uint32_t cells = 1);
+    /** @brief Request positive absolute columns then rows while preserving window size and
+     * selection.
+     *
+     * Supply at least one dimension within INT_MAX; borders clamp at subtree minima. */
+    Result<PaneSnapshot> resize_pane_to(PaneId pane,
+                                        std::optional<std::uint32_t> columns = std::nullopt,
+                                        std::optional<std::uint32_t> rows = std::nullopt);
     /** @brief Select one live pane in its shared window and materialize the result. */
     Result<PaneSnapshot> select_pane(PaneId pane);
     /** @brief Materialize a shared window's panes in logical pane order. */

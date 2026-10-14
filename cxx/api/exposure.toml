@@ -391,6 +391,16 @@ result = "pane"
 parameters = [{ name = "pane", kind = "pane_id" }, { name = "direction", kind = "pane_resize_direction" }, { name = "cells", kind = "count", default = "1" }]
 
 [[operations]]
+type = "ResizePaneTo"
+header = "pane/operations/resize_pane_to.hpp"
+method = "resize_pane_to"
+node = "resizePaneTo"
+id = 52
+identity = "pane.resize_to"
+result = "pane"
+parameters = [{ name = "pane", kind = "pane_id" }, { name = "columns", kind = "optional_cell_count", default = "nullopt" }, { name = "rows", kind = "optional_cell_count", default = "nullopt" }]
+
+[[operations]]
 type = "SelectPane"
 header = "pane/operations/select_pane.hpp"
 method = "select_pane"

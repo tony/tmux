@@ -56,6 +56,10 @@ async function exerciseInstalledServer(): Promise<void> {
     assert(options.revision > previousOptions.revision);
     const previousPanes = await connection.panes(window);
     assert.equal(previousPanes.length, 3);
+    const resized = await connection.resizePaneTo(previousPanes[1].id, 30, undefined);
+    assert.equal(resized.window, window);
+    assert.equal(resized.columns, 30);
+    assert.equal(resized.active, false);
     const advanced = await connection.nextLayout(window);
     const restored = await connection.previousLayout(window);
     assert.equal(advanced.id, window);
