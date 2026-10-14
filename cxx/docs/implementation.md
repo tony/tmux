@@ -476,14 +476,14 @@ identical terminal reflows, retained history, copy selection, or signal
 sequences. See [pane zoom usage](../README.md#pane-zoom) and
 [source provenance](attribution.md).
 
-`AsyncServerConnection` now generates 56 typed operation coroutines and
+`AsyncServerConnection` now generates 60 typed operation coroutines and
 one session subscription factory from compiled Python signatures. Each
-submission owns a C++ `NativeRequestScope`; all 56 native adapters forward
+submission owns a C++ `NativeRequestScope`; all 60 native adapters forward
 through the connection's shared scoped invocation boundary. C++ retains
 cancellation, admission-time deadlines, identity validation, and conservative
 effects. Python bounds queued, active, and undelivered work and separates
-ordinary requests from observations. The exposure contract compile-checks
-`may_wait` against each operation's pending-reply type.
+ordinary requests from operations that may wait. The exposure contract
+compile-checks `may_wait` against each operation's local execution metadata.
 
 Real native frames prove negotiation cancellation, sibling progress,
 admitted cancellation, and queued cancellation before mutation traffic.
@@ -495,12 +495,12 @@ worker retirement. Installed consumers and the full configured gates
 remain required evidence for each checkpoint; broader runtime/platform
 claims require their own checks.
 
-Node's existing `ServerConnection` now retains 56 typed promise operations
+Node's existing `ServerConnection` now retains 60 typed promise operations
 and a subscription factory with generated final `RequestOptions`.
 [Typed admission](../bindings/node/addon.cpp) derives arity, facade result
 types, and pending-wait classification from generated operation contracts.
 [`NodeRequestScheduler`](../bindings/node/node_request_scheduler.hpp)
-owns separate ordinary and observation worker lanes, counts capacity through
+owns separate ordinary and waiting worker lanes, counts capacity through
 JavaScript delivery, and uses the same C++ admission-time scopes. Local
 errors include finalized effects without changing version-one wire errors.
 `closeAsync()` and asynchronous disposal drain admitted work and preserve
@@ -533,8 +533,27 @@ parity.
 Stock window/pane reads and printed display messages now use entity-owned
 immutable format catalogs, compiled grammar, and captured typed queries.
 Session reads share that context. See [stock reads](../README.md#stock-reads)
-for supported syntax, observations, bounds, and adaptations. Command queues,
-configuration, and hooks remain open. Keep parsing, live target resolution, ordering,
+for supported syntax, observations, bounds, and adaptations. Configuration
+and hooks remain open. Keep parsing, live target resolution, ordering,
 waiting continuations, and frozen lookup separate. Reconnection, broader
 entity observations, discovery, platform evidence, and benchmarks remain
 required; these slices do not replace the complete objective.
+
+`CommandList` prepares typed requests before group effects. Each `Client`
+owns its bounded `CommandQueue`; waiting heads retain move-only
+continuations while other clients progress. Runtime errors retire only the
+failing group's suffix. Parsed targets resolve when commands fire.
+Stock adapters deliver guarded control results or persistent stdout/stderr
+streams without operation-name branches. Observed blank-line or EOF
+cancellation clears queued work before resumption; earlier effects remain.
+
+`WaitChannelStore` owns server-global signal and lock state. Four typed
+operations expose waiting, signalling, locking, and unlocking through both
+bindings and stock `wait-for`. Operation execution metadata selects the
+waiting worker lane without changing native v1 wire layout. Acquired locks
+survive connection disposal and require explicit unlock. The pinned clients
+lack file-drain acknowledgements, so ordinary groups mixing printing and
+attachment reject before effects in either order. See the
+[command queue contracts](../README.md#command-groups-and-wait-channels).
+Hooks, configuration expansion, jobs, nested insertion, attached printed
+output, and full upstream command semantics remain open.

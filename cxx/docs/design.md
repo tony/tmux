@@ -4,7 +4,7 @@ The implementation separates persistent tmux entities, request connections, and 
 
 ## Entities and ownership
 
-`Server::State` owns maps of `Session`, `Window`, `WindowLink`, `Pane`, and `PaneProgram` objects, the server-global session `OptionTable`, and the ordered server-global `PasteBuffer` collection. Each `Session` owns its local option overrides and inherits missing session options from the server table. Session and window identities are allocated without reuse during the server lifetime.
+`Server::State` owns maps of `Session`, `Window`, `WindowLink`, `Pane`, `PaneProgram`, and `Client` objects, server-global option tables, the ordered `PasteBuffer` collection, and `WaitChannelStore`. Each `Session` owns its local option overrides and inherits missing session options from the server table. Session and window identities are allocated without reuse during the server lifetime.
 
 `SessionEventJournal` retains at most 4096 committed facts without becoming authoritative state. Session operations append entity-local `SessionCreatedEvent`, `SessionRenamedEvent`, and `SessionClosedEvent` values only after mutation commits. `SessionEventCursor` qualifies the next record by server lifetime; discarded history returns `observation_gap` rather than fabricated continuity.
 
@@ -76,7 +76,62 @@ Raw pane bytes, retained terminal state, composed client views, queued redraws, 
 
 Entity-local operation files implement typed requests and results. `OperationRegistry::add<Operation>()` verifies its constrained contract. Startup rejects duplicate identities, undeclared capabilities/effects, and missing or changed public descriptions before consuming the registry into an `OperationCatalog` and opening sockets. Runtime protocol code can receive only that immutable catalog. The catalog validates complete decoding before execution. A waiting operation owns a move-only continuation and deadline, allowing other connections to progress.
 
-Stock commands have a separate typed registry. Command descriptions declare aliases and every required native operation. Startup validates those references and produces a `CommandCatalog`; accepted-client traffic cannot add registrations. Parsing, target resolution, and formatting stay outside the transport loop. `select-pane` and `selectp` resolve an exact pane target through `SelectPane`; selection invalidates views through the window revision. `set-option` and `set` accept exact `-g` or `-t target` assignments for `prefix` and `prefix2`, resolve textual targets at execution, then invoke `SetSessionOption` with a closed global-or-`SessionId` target. `set-buffer`, `paste-buffer`, and `delete-buffer` invoke the typed paste-buffer operations and reject unsupported flags before effects. The control-mode parser accepts one bounded command line with quotes and escapes, then invokes the same immutable catalog. Command queues, groups, hooks, and broader options remain open.
+Stock commands have a separate typed registry. Descriptions declare aliases,
+every required native operation, attachment transitions, and output behavior.
+Startup freezes validated registrations into `CommandCatalog`.
+`CommandCatalog::prepare` owns each typed request and its one-shot execution;
+`CommandList` prepares the complete submitted group before command effects.
+Target resolution stays at execution, allowing earlier commands to create or
+select a later target. Ordinary startup preflight rejects any group containing
+both printing and attachment before effects, regardless of order. Typed
+metadata drives this check; attachment with mutations or waits remains supported.
+Control printing uses its existing delivery path. Attached output/pager delivery
+and version-dependent file completion remain open.
+
+`commands/command_text.*` owns the bounded text lexer. Quotes and literal
+backslash escapes preserve arguments; unquoted semicolons separate commands.
+Token-leading unquoted/unescaped `#` starts a comment. Whitespace/comment-only
+submissions are empty no-op lists; bare empty control lines detach at the
+channel boundary. Text permits repeated trailing separators but requires an
+initial command. Packed argv has its own trailing-semicolon rule and rejects
+empty clauses. Variables, tilde, and C/octal escapes are not expanded. Groups
+allow 1000 arguments and 64 KiB of input/arguments; each client queue permits
+256 commands or ordered errors and 256 KiB of retained arguments/error text.
+
+`Client::commands` owns `CommandQueue` groups in FIFO order.
+`ClientCommandQueue` resolves a live client for each access; protocols do not
+retain entity pointers. Parsing errors enter the same FIFO without changing
+earlier submissions. Execution errors preserve prior effects and remove only
+the current group's suffix. A fired wait owns `PendingCommand`; continuation
+completion retires its head without repeating execution or another control
+guard. `%begin`/`%end` surround initial waiting admission, not eventual
+readiness. Other client queues, native requests, and PTYs continue to progress.
+Queue disposal releases waiting ownership and unstarted requests; it cannot
+undo committed effects. Hooks, shell jobs, nested insertion, full configuration
+grammar, and broader options remain open.
+
+`WaitChannelStore` owns named signal and global-lock bits, with FIFO signal and
+lock registrations. `WaitChannelWait` owns one registration and completion,
+weakly observes the store lifetime, and has an optional steady deadline.
+Polling and disposal use the server's serialized access. Expiry or cancellation
+removes only that pending registration; acquired locks remain global until
+explicit unlock. Shutdown invalidates the store, so outstanding C++ waits
+report `closed` safely. Empty unlocked/unwoken channels are reclaimed without
+changing later signal or lock transitions.
+
+Signals wake all current signal waiters. An unlocked channel remembers one
+pre-signal; a second removes that remembered state. A locked channel retains
+its woken bit until removal becomes possible. Unlock transfers acquisition to
+the oldest pending locker, or releases the global lock. `WaitForCommand`
+adapts `wait-for`/`wait` with upstream `-S`, then `-L`, then `-U` precedence.
+`WaitForSignal`, `SignalWaitChannel`, `LockWaitChannel`, and `UnlockWaitChannel`
+declare native identities 58–61, mutation effects, and `wait_channels`.
+Wait/lock return typed `WaitChannelWait`; native adapters retain it in
+`PendingReply`, and stock execution retains it in `PendingCommand`.
+The kernel contains no wire bytes or blocking threads. Native waits require
+1..750 ms, defaulting to 750; stock waits are indefinite. The store permits
+256 channels and 256 pending registrations, with names of 1..128 bytes without
+NUL. All operations validate before channel changes.
 
 Format fields use immutable `FormatFieldCatalog<Owner>` declarations under
 `session/`, `window_link/`, `window/`, and `pane/`. Getter types determine
@@ -129,10 +184,10 @@ Public live handles, entity generations, resumable streams, and complete protoco
 
 ## Bindings and documentation
 
-Both bindings link the same C++ connection library. Python releases the GIL for native work and materializes objects after reacquisition. `AsyncServerConnection` supplies explicit typed coroutines generated from compiled signatures. `AsyncRequestScheduler` bounds admitted work through captured-loop delivery and owns separate ordinary and observation pools. The exposure description's `may_wait` classification is compile-checked against each operation's pending-reply type. Python retains typed results in request-local closures rather than a heterogeneous result table. `AsyncSessionEventStream` shares bounded scheduling, rejects overlapping reads, preserves the C++ cursor, and closes its observer after cancelled work drains. Each read owns a fresh request scope; subscription creation does not impose a lifetime deadline on the stream. Explicit async closure drains native completion and joins workers outside the event loop. Legacy synchronous connections retain their asynchronous subscription convenience through the same scheduler.
+Both bindings link the same C++ connection library. Python releases the GIL for native work and materializes objects after reacquisition. `AsyncServerConnection` supplies explicit typed coroutines generated from compiled signatures. `AsyncRequestScheduler` bounds admitted work through captured-loop delivery and owns separate ordinary and waiting pools. The exposure description's `may_wait` classification is compile-checked against `OperationDescription::execution`; typed waiting results need not contain protocol bytes. This metadata selects binding workers without changing native version-one schemas. Python retains typed results in request-local closures rather than a heterogeneous result table. `AsyncSessionEventStream` shares bounded scheduling, rejects overlapping reads, preserves the C++ cursor, and closes its observer after cancelled work drains. Each read owns a fresh request scope; subscription creation does not impose a lifetime deadline on the stream. Explicit async closure drains native completion and joins workers outside the event loop. Legacy synchronous connections retain their asynchronous subscription convenience through the same scheduler.
 
 Node's `ServerConnection` uses binding-local `NodeRequestScheduler` C++
-workers for ordinary requests and pending observations. Generated
+workers for ordinary and waiting requests. Generated
 `NodeOperationContract<Operation>` supplies positional arity, result types,
 and compile-checked wait classification. Each admission owns the shared
 native scope; capacity remains occupied through JavaScript delivery.
@@ -163,7 +218,7 @@ Doxygen 1.18 generates HTML/XML with strict warnings and brief-only contracts pe
 
 `TmuxProtocolProfile` declares the two source-backed Linux x86_64 imsg layouts, frame bounds, descriptor markers, and mandatory version mask. `StockProfileDetector` reports incomplete, matched, ambiguous, or unknown framing evidence. A descriptor marker selects the layout; ordinary headers do not identify it. Detection admits at most 64 KiB before selection, and stock identification expires after 250 milliseconds.
 
-`TmuxCompatibilityPolicy` separates framing from role/mode support. `StockConnectionCompatibility` retains the selected profile, release evidence or uncertainty, support tier, capability fidelity, registered spellings, active quirks, and limitations. A wire match never establishes a release or complete baseline. Accepted-client identification accumulates flag evidence so a later frame cannot erase an admission constraint, and flags cannot change after completion. The current control subset admits single `-C`; it rejects echo-disabled `-CC`, `no-output`, `pause-after`, `wait-exit`, and grouped syntax before effects. Reports declare attachment, notification, buffering, and recovery limits, including connection closure after a metadata observation gap.
+`TmuxCompatibilityPolicy` separates framing from role/mode support. `StockConnectionCompatibility` retains the selected profile, release evidence or uncertainty, support tier, capability fidelity, registered spellings, active quirks, and limitations. A wire match never establishes a release or complete baseline. Accepted-client identification accumulates flag evidence so a later frame cannot erase an admission constraint, and flags cannot change after completion. The current control subset admits single `-C`; it rejects echo-disabled `-CC`, `no-output`, `pause-after`, and `wait-exit` before effects. Reports declare attachment, notification, buffering, and recovery limits, including connection closure after a metadata observation gap.
 
 A one-shot stock command awaiting its output-stream acknowledgement rejects a second command before that command's effects. Control mode uses its descriptor channel only after the packed startup command completes. Its shared guard counter, 64-KiB line and readiness budgets, 1000-argument limit, 128-command turn limit, and 1-MiB output bound are explicit adapter policy.
 
@@ -232,16 +287,16 @@ Real unmodified tmux 3.4 and 3.7 clients exercise the declared command subset, i
 
 The default build uses Clang 23 with host libstdc++ consistently. The locked libc++ lacks the required `std::move_only_function` facility. Both bindings remain enabled by default. The Linux sanitizer preset instruments native targets, both bindings, nanobind's runtime, and libvterm with ASan/UBSan; recoverable sanitizer reports are disabled. Extension hosts preload the matching shared runtime. Fixtures keep that injection out of unrelated shell programs. Two narrow leak suppressions cover Node OpenSSL initialization and Vitest's external Rolldown DSO, independently reproduced without our addon. First-party memory faults, arithmetic overflow, and leaks remain fatal through controlled probes. Protocol, terminal, and compiled-format fuzz targets retain bounded regression inputs and run with leak, address, and undefined-behavior detection active.
 
-The locked Ubuntu 26.04 GCC 15.2 toolchain configures and builds both bindings and
-passes all configured native, Python, Node Current, and Node LTS tests. Its
+The `gcc` preset selects the locked Ubuntu 26.04 GCC 15.2 toolchain for both
+bindings and the configured native, Python, Node Current, and Node LTS tests. Its
 libstdc++ and libgcc runtime files match the Ubuntu 26.04 host files byte for
 byte. Current upstream GCC remains an open gate.
 
-A clean native install consumer has exercised the exported server target and
-its installed terminal dependency with locked Clang 23. A
-fresh Python wheel consumer and an extracted npm-tarball consumer exercise the
-real server. The Python sdist carries the digest-verified libvterm archive,
-excludes local dependency trees, rebuilds a wheel offline, and installs it in a
+Native install checks consume the exported server target and its installed
+terminal dependency with locked Clang 23. Python wheel and npm-tarball
+consumer checks exercise the real server. The Python sdist carries the
+digest-verified libvterm archive, excludes local dependency trees, rebuilds a
+wheel offline, and installs it in a
 fresh environment. The prebuilt npm artifact declares no runtime dependency
 on its build-only `node-addon-api` headers and installs from an empty cache.
 The standalone source gate copies no build state or dependency tree, restores

@@ -4,9 +4,58 @@ A C++23 tmux implementation in development. One C++ daemon owns persistent sessi
 
 The current implementation supports creating, listing, renaming, and deleting sessions; creating and renaming windows, selecting session-owned window memberships, and linking and unlinking windows; splitting, resizing, selecting, listing, and zooming panes; sending or observing pane bytes and interpreted text; frozen copy-mode navigation and character selection; and creating, listing, reading, deleting, and pasting named or automatic buffers. Each window owns its pane layout, each pane retains its PTY, terminal parser, screen, and bounded history, and the server owns paste buffers independently of panes and clients. Session deletion preserves windows linked into other sessions. Connection disposal preserves sessions. Pane deletion schedules child termination and reaping without blocking other requests.
 
-Stock tmux 3.4 and 3.7 clients can use the declared command subset, including `has-session`, `kill-session`, `new-window`, `rename-window`, `select-window`, `next-window`, `previous-window`, `list-windows`, `list-panes`, `display-message`, `split-window`, `resize-pane`, `select-pane`, `copy-mode`, `send-keys -X`, `set-buffer`, `paste-buffer`, and `delete-buffer`, plus attach, detach, resize, and input. `set-buffer data` creates an automatic buffer; default paste skips named buffers and requires an exact pane target. Stock `list-buffers`, delete-after, custom separators, raw paste, bracketed paste, and richer copy modes remain open. Ordinary-client redraw composes the visible panes, basic ASCII borders, and the active-pane cursor from copied state. A zoomed window displays one fullscreen pane while retaining every hidden pane and program. Capability-sensitive border glyphs and styles, configurable mode styling, control-mode format subscriptions, and broader command compatibility remain unfinished. A profile-selected C++ adapter can query session names from owned tmux 3.4 and 3.7 servers. The retained terminal component establishes tested parser behavior, not complete terminal fidelity. [GOAL.md](GOAL.md) retains the complete objective; [the implementation plan](docs/implementation.md) tracks its milestones.
+Stock tmux 3.4 and 3.7 clients can use the declared command subset, including `has-session`, `kill-session`, `new-window`, `rename-window`, `select-window`, `next-window`, `previous-window`, `list-windows`, `list-panes`, `display-message`, `split-window`, `resize-pane`, `select-pane`, `copy-mode`, `send-keys -X`, `set-buffer`, `paste-buffer`, `delete-buffer`, and `wait-for`, plus attach, detach, resize, and input. `set-buffer data` creates an automatic buffer; default paste skips named buffers and requires an exact pane target. Stock `list-buffers`, delete-after, custom separators, raw paste, bracketed paste, and richer copy modes remain open. Ordinary-client redraw composes the visible panes, basic ASCII borders, and the active-pane cursor from copied state. A zoomed window displays one fullscreen pane while retaining every hidden pane and program. Capability-sensitive border glyphs and styles, configurable mode styling, control-mode format subscriptions, and broader command compatibility remain unfinished. A profile-selected C++ adapter can query session names from owned tmux 3.4 and 3.7 servers. The retained terminal component establishes tested parser behavior, not complete terminal fidelity. [GOAL.md](GOAL.md) retains the complete objective; [the implementation plan](docs/implementation.md) tracks its milestones.
 
-Single `-C` clients from tmux 3.4 and 3.7 can run an initial registered command and later newline-delimited registered commands with matching `%begin`, `%end`, and `%error` guards. Attached control clients can switch sessions, receive selection changes, observe new raw bytes from linked panes, and receive committed session catalog and rename notifications. Attachment and switching establish fresh per-pane output baselines, so earlier raw bytes are not replayed. The adapter bounds command lines, argument count, commands per readiness turn, queued output, pane output, and a 4096-record metadata journal. Echo-disabled `-CC`, `no-output`, `pause-after`, and `wait-exit` are rejected during identification before command effects. Command groups, configuration grammar, asynchronous commands, other notifications, pause/continue, control-mode format subscriptions, and control-client gap resynchronization remain unsupported. The named `unattached_control_channel_stays_open` quirk exposes the deliberate user-facing difference from stock tmux: an unattached limited client stays open after its initial command.
+Single `-C` clients from tmux 3.4 and 3.7 can submit registered command groups at startup and on later input lines, with matching `%begin`, `%end`, and `%error` guards for each command. Attached control clients can switch sessions, receive selection changes, observe new raw bytes from linked panes, and receive committed session catalog and rename notifications. Attachment and switching establish fresh per-pane output baselines, so earlier raw bytes are not replayed. The adapter bounds command lines, argument count, commands per readiness turn, queued output, pane output, and a 4096-record metadata journal. Echo-disabled `-CC`, `no-output`, `pause-after`, and `wait-exit` are rejected during identification before command effects. Other notifications, pause/continue, control-mode format subscriptions, and control-client gap resynchronization remain unsupported. The named `unattached_control_channel_stays_open` quirk exposes the deliberate user-facing difference from stock tmux: an unattached limited client stays open after its initial command.
+
+## Command groups and wait channels
+
+Each client has its own FIFO. The complete submitted group is parsed before
+command effects; targets resolve when each command executes. A runtime error
+preserves earlier effects and skips that group's remaining commands. Later
+submitted lines retain their order. A waiting head suspends only its client;
+resumption retires the wait without invoking its command again. Control waits
+emit `%end` when registered, so that guard does not prove the wait has finished.
+Disconnecting a command client cancels its pending registrations and unstarted
+commands, without rolling back effects or unlocking an acquired global lock.
+
+Text accepts single/double quotes, literal backslash escapes, unquoted
+semicolon separators, and unquoted token-leading `#` comments. Quoted or escaped
+`#` and semicolons remain literal. Comment-only and whitespace lines produce
+no commands or guards; an empty control input line detaches. Variables and
+tilde remain literal; C/octal escapes and broader configuration syntax are
+unimplemented. Packed argv instead splits trailing unescaped semicolons;
+leading or consecutive empty clauses reject the group. Groups allow 1000
+arguments and 64 KiB; each client queue holds at most 256 commands/errors
+and 256 KiB of arguments/error text.
+
+`wait-for` (`wait`) waits indefinitely; `-S` signals, `-L` acquires a global
+lock, and `-U` explicitly unlocks it. Combined flags use `-S`, then `-L`, then
+`-U` precedence. Signals wake all current waiters. On an unlocked channel,
+one pre-signal satisfies the next wait; two pre-signals clear it. While locked,
+the remembered signal persists. Unlock transfers the lock to the oldest
+pending lock waiter, or releases it when none remain.
+
+| Native connection API (C++/Python; Node) | Behavior |
+|---|---|
+| `wait_for_signal`; `waitForSignal` | Consume a remembered signal or await a signal |
+| `signal_wait_channel`; `signalWaitChannel` | Wake signal waiters or update the remembered signal |
+| `lock_wait_channel`; `lockWaitChannel` | Acquire a global lock or await FIFO transfer |
+| `unlock_wait_channel`; `unlockWaitChannel` | Explicitly transfer or release a global lock |
+
+These typed operations use native identities 58–61 and the `wait_channels`
+capability. Native wait/lock durations require 1..750 ms and default to 750;
+expiry reports `timeout`. Python's synchronous methods block for that wait;
+`AsyncServerConnection` and Node use their separate wait worker pools. The
+server permits 256 live channels and 256 pending registrations combined.
+Names require 1..128 bytes without NUL. Cancelling a contender removes only
+its registration; acquired locks remain held until explicit unlock.
+
+Ordinary startup groups containing both printing and attachment reject before
+effects, regardless of command order. Groups combining attachment with mutations
+or waits remain supported, as does control printing. Attached output/pager
+delivery, version-dependent file completion, shell-job commands, nested command
+insertion, hooks, and full configuration parsing remain open.
 
 ## Stock reads
 
@@ -168,18 +217,17 @@ $ _build/tools/just/just standalone-check
 ```
 
 Checks preserve source files. Formatting recipes are separate. The locked
-`just` lists recipe groups when invoked without arguments. The release build
-and exported CMake package pass with locked Clang 23. The complete configured
-suite also passes with the locked Ubuntu 26.04 GCC 15 toolchain. The source
+`just` lists recipe groups when invoked without arguments. The presets select
+locked Clang 23 or the locked Ubuntu 26.04 GCC 15 toolchain. The source
 distribution carries the verified libvterm source archive and excludes local
 dependency trees; the npm package installs its prebuilt addon without runtime
-dependencies. A clean source copy builds both bindings and an installed native
-consumer without borrowing first-party sources from the working tree. Current
-upstream GCC, broader binding lifetimes, and daemon discovery remain open.
+dependencies. The standalone check rebuilds both bindings and an installed
+native consumer without borrowing first-party sources from the working tree.
+Current upstream GCC, broader binding lifetimes, and daemon discovery remain open.
 The package check installs an sdist-built Python wheel and the npm artifact
 into separate consumers, rejects build-tree loader overrides, and runs both
-bindings against the wheel's packaged daemon. Python and the same addon under
-locked Node Current and LTS verify shared mutations, real shell output,
+bindings against the wheel's packaged daemon. Its Python and Node Current/LTS
+consumer workloads check shared mutations, real shell output,
 errors, and session persistence. The transcript is retained in
 `_build/reports/packages.log`.
 
@@ -414,8 +462,8 @@ asyncio.run(main())
 
 The facade captures its first running event loop and rejects use on another
 loop before admitting work. Defaults are two ordinary request workers, two
-observation workers, and `max_pending=16`. Observation saturation leaves
-ordinary workers available for mutations. Capacity includes queued requests,
+waiting workers, and `max_pending=16`. Waiting requests use a separate pool,
+leaving ordinary workers available for other requests. Capacity includes queued requests,
 active requests, and completed results awaiting loop delivery; excess work
 raises `TmuxError` with code `backpressure`.
 
@@ -480,7 +528,7 @@ request cancels only its C++ scope and rejects after native retirement.
 `ConnectionOptions` sets the default `timeoutMs` and positive unsigned
 32-bit integer `maxPending`, `requestWorkers`, and `waitWorkers`. Defaults
 are 900 milliseconds, 16 pending requests, and two workers per lane.
-Ordinary requests and observation waits use independent C++ worker pools.
+Ordinary and waiting requests use independent C++ worker pools.
 Capacity includes queued, active, and completed requests awaiting JavaScript
 delivery; excess work rejects with `TmuxError.code === "backpressure"`.
 
@@ -540,7 +588,7 @@ try {
 ```
 
 Each Node stream read starts a fresh C++ request scope and consumes the
-connection's bounded observation lane. Subscription creation does not
+connection's bounded waiting lane. Subscription creation does not
 limit stream lifetime. Disposal cancels an admitted read and waits for
 its delivery before releasing the observer; sibling observers survive.
 
@@ -556,7 +604,7 @@ Each operation declares its request, result, native identity, effects, and requi
 
 `subscribe_sessions`/`subscribeSessions` creates a `SessionEventStream` that owns that baseline, its cursor, buffered records, cancellation, and gap recovery. A discarded prefix produces one `SessionEventGap` with a replacement atomic observation, then later reads continue from its cursor. C++ and Python expose bounded synchronous `next` calls; Python also provides `subscribe_sessions_async`, asynchronous iteration, and task-cancellation cleanup while releasing the GIL during native waits. Node exposes promise-based `next`, a pull-driven `AsyncIterable`, `AbortSignal` cancellation, and asynchronous disposal without blocking the JavaScript thread. One stream admits one read at a time. Callback delivery, reconnection, and resumable cursors remain open.
 
-`AcceptedClientProtocol` retains tmux wire state for one accepted client; the server event loop owns its socket and the server model owns the corresponding `Client`. A closed variant gives identification, one-shot command admission/output, terminal attachment/detachment, control mode, control-output draining, and transport closing exclusive state and ownership. `protocol/tmux/control/` owns the bounded control channel, command-line subset, guarded result blocks, shared server command numbering, `SelectedSessionOutputFeed`, and `SessionNotificationFeed`. Raw pane offsets and committed metadata cursors remain separate observer-owned baselines. `StockCommandExchange` retains the shorter one-command reverse wire state used by `StockServerConnection`. Shared tmux codecs and profile declarations contain no role lifecycle. Reverse operations remain entity-local and typed; raw stock argv exchange is private to their adapters.
+`AcceptedClientProtocol` retains tmux wire state for one accepted client; the server event loop owns its socket and the server model owns the corresponding `Client`. A closed variant gives identification, running command groups and output, terminal attachment/detachment, control mode, control-output draining, and transport closing exclusive state and ownership. `commands/` owns text grammar, prepared `CommandList` values, and each client's `CommandQueue`. `wait_channel/` owns server-global signals, locks, registrations, and their typed operations. `protocol/tmux/control/` owns the bounded control channel, guarded result blocks, shared server command numbering, `SelectedSessionOutputFeed`, and `SessionNotificationFeed`. Raw pane offsets and committed metadata cursors remain separate observer-owned baselines. `StockCommandExchange` retains the shorter one-command reverse wire state used by `StockServerConnection`. Shared tmux codecs and profile declarations contain no role lifecycle. Reverse operations remain entity-local and typed; raw stock argv exchange is private to their adapters.
 
 `terminal/` owns retained libvterm state independently of PTYs and client rendering. `ClientViewRefresh` selects and queues current-state window redraws; `ClientTerminalRouting` applies descriptor readiness; `ClientKeyInput` retains each client's active key table and bounded undecided input; `ClientTerminal` owns delivery and restoration. Input reaches the selected pane only after key-table lookup. `set-option -g prefix|prefix2 value` changes inherited defaults; `set-option -t target prefix|prefix2 value` changes one resolved session through the same typed operation. Supported values are `None`, one ASCII byte, and `C-a` through `C-z`. The prefix table binds `C-b` to send the configured primary prefix, `"`/`%` to split, `z` to toggle zoom, `d` to detach, and `o` to select the next pane. It consumes unmatched prefix-table input as tmux does and retries a binding that reports effect-free backpressure. `read_pane_text`/`readPaneText` returns copied UTF-8 rows, server/pane ownership, parser freshness, and input status. `send_pane_input`/`sendPaneInput` admits at most 64 KiB per request into a bounded ordered queue; completion can precede delivery. Terminal replies retain stream order through partial PTY writes. See [ownership and observation limits](docs/design.md).
 
@@ -618,7 +666,7 @@ can report effects already performed on earlier clients.
 
 The shared-server integration test creates a PTY-backed session through the C++ CLI, mutates it through Python and Node, and inspects that same state with an unmodified tmux 3.4 client. It also exercises bytes, errors, and persistence after disposal.
 
-Separate real-client tests cover detached named creation, listing, renaming, global and targeted prefix assignment, pane splitting and selection, named-buffer storage/paste/deletion, multi-pane redraw, attachment, resize, active-pane traffic, detachment, and the guarded control-command subset with unmodified tmux 3.4 and 3.7 binaries. Control cases also cover no-replay attachment, session switching, linked-pane output, session rename/catalog notifications, and detachment after selected-session removal. The stock adapter detects the clients' distinct imsg layouts from descriptor markers. It retains unknown release evidence because both layouts use protocol integer 8. A grouped control command is rejected before session or program effects.
+Separate real-client tests cover detached named creation, listing, renaming, global and targeted prefix assignment, pane splitting and selection, named-buffer storage/paste/deletion, multi-pane redraw, attachment, resize, active-pane traffic, detachment, and registered command groups with unmodified tmux 3.4 and 3.7 binaries. Control cases also cover no-replay attachment, session switching, linked-pane output, session rename/catalog notifications, and detachment after selected-session removal. Queue cases cover waits, cancellation, stdout/stderr delivery, preflight rejection, and errors that discard only the remainder of their group. The stock adapter detects the clients' distinct imsg layouts from descriptor markers. It retains unknown release evidence because both layouts use protocol integer 8.
 
 Reverse-role tests select a declared profile before connecting, obtain release evidence from the connected server through `#{version}`, and query typed session names. Both mismatched profile pairs are rejected before the same owned server accepts the correct pair. This establishes a narrow command-mode subset, not general command execution.
 

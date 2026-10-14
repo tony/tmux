@@ -128,3 +128,14 @@ reference `grid.c` and are declared adaptations. Native storage accounting
 uses libvterm's public `VTermBuilder` allocator interface; it does not patch
 or depend on private library layouts. Upstream sources remain read-only
 references and never enter production targets.
+
+Command-group preparation, execution ordering, and signal/lock transitions
+reference `cmd-parse.y`, `cmd-queue.c`, and `cmd-wait-for.c` at the pinned
+tmux 3.4 and 3.7 revisions above. `src/wait_channel/wait_channel_store.cpp`
+retains the source copyright and permission notice. The C++ command queue
+owns prepared typed requests and move-only continuations independently of
+upstream implementation files. Ordinary stdout/stderr use the standard
+stream identities from `file.c` at those revisions. Neither baseline sends
+a file-drain acknowledgement, so groups mixing ordinary printing and
+attachment reject before effects; socket-frame ordering alone cannot order
+client-buffered output against server terminal rendering.

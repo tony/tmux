@@ -1981,3 +1981,86 @@ remains a separate follow-up: redirect a requested report before launch and
 prove partial stdout/stderr replaces stale success using an owned child,
 readiness barrier, bounded deadline, and reaping. No sleep or drain thread is
 needed. All changes remain inside `cxx/`; nothing was pushed or published.
+
+
+## 2026-10-14: Command groups and named wait channels
+
+Clients now own bounded FIFO command queues. `CommandList` prepares every
+registered request before effects; targets resolve when each command fires.
+Runtime failure discards only the remaining commands in that group.
+Operation-owned continuations suspend one queue while other clients progress.
+The command catalog carries output and attachment metadata; transports and
+the daemon contain no new operation-name branches.
+
+The server owns tmux signal channels and global FIFO locks under
+`wait_channel/`. Four entity-local native operations use identities 58–61:
+`WaitForSignal`, `SignalWaitChannel`, `LockWaitChannel`, and
+`UnlockWaitChannel`. Python sync/async and Node now expose 60 operation
+methods. Waiting requests use the bounded waiting lane; ordinary Node
+requests continue independently. Local `OperationExecution` metadata replaces
+the generator's response-type assumption without changing native v1 framing.
+
+Real tmux 3.4 and 3.7 tests cover startup and later command groups, shared
+waits, live targets, failure ordering, literal semicolons, stdout/stderr
+delivery, attachment, and cancellation. Observed blank control input or EOF
+cancels a ready suspended head before its destructive suffix can fire. Output
+streams stay open across a whole group. In-flight resize messages during detachment
+no longer interrupt the exit handshake.
+
+Older tested clients cannot acknowledge stdout drain before terminal
+activation. Ordinary groups mixing declared printing and attachment therefore
+reject before any effects, in either order. `%end` still precedes completion
+of a waiting command; a following marker proves actual completion. Config
+expansion, hooks, jobs, nested insertion, and an attached output pager remain
+unsupported. [Usage and limits](../README.md#command-groups-and-wait-channels)
+and [source attribution](attribution.md) describe the supported contracts.
+
+Analysis uses a separate CMake/Ninja preset with target-scoped clang-tidy.
+Every required authored unit, both bindings, and generated exposure must have
+an analyzer compile step. Successful steps survive interruption; source,
+headers, flags, configuration, lock, and tool changes invalidate affected
+work. A real two-object fixture proves fatal findings, preservation of prior
+objects, configuration/source/lock invalidation, and no-op reuse. Deliberately
+skipping the Python binding fails coverage preflight. Header-based targets
+disable unused module scanning while retaining compiler dependency tracking.
+The check runner now preserves partial output and marks deadline failures
+instead of retaining stale success.
+
+| Gate | Result | Whole-command time | Evidence |
+|---|---|---:|---|
+| Final mid: native, bindings, types, formatting, generation, integration | PASS | 15.89 s | `_build/command-queues-final-mid.log` |
+| Clang C++23, GCC C++23, Clang C++26 builds and full CTest | PASS; 231 checks per preset, including 204 native cases; completed builds | 67.67 s | `_build/command-queues-final-matrix.json` |
+| ASan/UBSan/LeakSanitizer and controlled negatives | PASS | 196.14 s | `_build/command-queues-sanitizers.log` |
+| Four instrumented fuzz targets, 8000 runs | PASS | 3.49 s | `_build/command-queues-fuzzing.log` |
+| Offline installed Python/Node consumers and source distributions | PASS | 122.30 s | `_build/command-queues-packages.log` |
+| Fresh standalone source build/install and external C++ consumer | PASS | 112.82 s | `_build/command-queues-standalone.log` |
+| Native analysis, including installed consumer and fatal probe | PASS; retained successful compile steps | 2.64 s | `_build/command-queues-final-analysis.log` |
+| Strict Doxygen HTML/XML, compiler/language coverage and controlled negatives | PASS | 138.05 s | `_build/command-queues-final-documentation.log` |
+| Real Ninja failure and invalidation fixture | PASS | 4.13 s | `_build/command-queues-analysis-ninja-probes.log` |
+| Deliberately skipped Python binding analysis | PASS; omission rejected | 4.35 s | `_build/command-queues-analysis-coverage-negative.json` |
+
+Cold analysis exceeded 300 seconds before completing its compile graph; the
+remaining work passed in 178.12 seconds. The cold compiler matrix completed
+all builds but exhausted 300 seconds during the final C++26 tests. Its failure
+and partial test log remain in `_build/command-queues-cold-matrix.json` and
+`_build/command-queues-cold-cxx26-tests.log`; analysis evidence remains in
+`_build/reports/check-analysis-cold-timeout.json` and
+`_build/reports/analysis-cold-timeout.log`. These failures are not passing
+cold-build evidence. Cold aggregate timing remains open. The final mid and
+compiler matrix fit default budgets and miss their stretch targets.
+Documentation, sanitizers, packages, and standalone also miss the outer stretch.
+
+Independent review found and fixed protocol phase invalidation, output-stream
+reopening, early cancellation ordering, release-sensitive output completion,
+stream identities, and undeclared registration metadata. Queue ownership is
+private and eagerly established; client destruction retires it before the
+terminal. Wait completion does not retain the server or release an acquired
+global lock on wrapper disposal.
+
+The host tmux rebuild does not invalidate the isolated 3.4/3.7 fixtures: both
+still load their recorded runtimes and pass their declared subsets. No fixture
+was rebuilt. Configuration, hooks, broader command/control/reverse support,
+remaining terminal and observation contracts, platform evidence, MCP,
+benchmarks, and the full architectural sweep remain open. This is a verified
+subset, not full tmux parity. All changes stay inside `cxx/`; nothing was pushed,
+tagged, or published.
