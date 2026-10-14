@@ -1,5 +1,6 @@
 #include "pane/pending_copy_resize.hpp"
 #include "platform/posix/owned_fd.hpp"
+#include "support/descriptor_limit_guard.hpp"
 #include "window/window_size.hpp"
 
 #include <tmux_cxx/server/server.hpp>
@@ -10,42 +11,12 @@
 #include <fcntl.h>
 #include <gtest/gtest.h>
 #include <poll.h>
-#include <sys/resource.h>
 #include <type_traits>
 #include <unistd.h>
 
 namespace tmux_cxx {
 static_assert(std::is_nothrow_move_constructible_v<PendingPaneCopyResize>);
 namespace {
-/** @brief Restore the test process's descriptor limit after forcing a real spawn failure. */
-class DescriptorLimitGuard {
-  public:
-    /** @brief Retain the original descriptor limit before any test mutation. */
-    DescriptorLimitGuard() : valid_(::getrlimit(RLIMIT_NOFILE, &original_) == 0) {}
-    /** @brief Restore the original limit even when a test exits through an assertion. */
-    ~DescriptorLimitGuard() { (void)restore(); }
-    /** @brief Prevent new descriptors while leaving existing pane PTYs usable. */
-    bool block_allocation() const {
-        const rlimit blocked{0, original_.rlim_max};
-        return valid_ && ::setrlimit(RLIMIT_NOFILE, &blocked) == 0;
-    }
-    /** @brief Restore descriptor allocation before later test setup or assertions. */
-    bool restore() {
-        if (!valid_) {
-            return true;
-        }
-        if (::setrlimit(RLIMIT_NOFILE, &original_) != 0) {
-            return false;
-        }
-        valid_ = false;
-        return true;
-    }
-
-  private:
-    rlimit original_{}; ///< Owned process limit restored at scope exit.
-    bool valid_;        ///< Original limit was obtained and still needs restoration.
-};
-
 /** @brief Write real output through an owned pane's slave before freezing its terminal state. */
 void enter_selected_mode(Server &server, PaneId pane) {
     const auto descriptors = server.pane_pty_descriptors();
@@ -159,7 +130,7 @@ TEST(PaneCopyResize, SplitSpawnFailurePreservesFrozenMode) {
     ASSERT_TRUE(before->mode->selection);
     const auto window_before = server.window(session->window);
     ASSERT_TRUE(window_before);
-    DescriptorLimitGuard limit;
+    test::DescriptorLimitGuard limit;
     ASSERT_TRUE(limit.block_allocation());
     const auto rejected =
         server.split_pane(session->pane, PaneSplitOrientation::left_right, "/bin/cat");
