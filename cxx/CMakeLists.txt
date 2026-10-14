@@ -470,6 +470,7 @@ if(BUILD_TESTING)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
     tests/cpp/window_layout_test.cpp
     tests/cpp/command_registry_test.cpp tests/cpp/control_command_line_test.cpp
+    tests/cpp/session_target_test.cpp
     tests/cpp/control_channel_test.cpp
     tests/cpp/key_table_test.cpp
     tests/cpp/terminal_key_decoder_test.cpp
