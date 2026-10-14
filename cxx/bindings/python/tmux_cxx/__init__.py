@@ -9,6 +9,8 @@ from ._native import CopyPosition as CopyPosition
 from ._native import CopyScrollMotion as CopyScrollMotion
 from ._native import CopySelectionDisposition as CopySelectionDisposition
 from ._native import CopySelectionSnapshot as CopySelectionSnapshot
+from ._native import NativeRequestEffects as NativeRequestEffects
+from ._native import NativeRequestScope as NativeRequestScope
 from ._native import PaneResizeDirection as PaneResizeDirection
 from ._native import PaneSnapshot as PaneSnapshot
 from ._native import PaneSplitOrientation as PaneSplitOrientation
@@ -47,6 +49,8 @@ __all__ = [
     "CopyScrollMotion",
     "CopySelectionDisposition",
     "CopySelectionSnapshot",
+    "NativeRequestEffects",
+    "NativeRequestScope",
     "PaneResizeDirection",
     "PaneSnapshot",
     "PaneSplitOrientation",

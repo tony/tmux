@@ -1,5 +1,36 @@
 import enum
 
+class NativeRequestEffects(enum.Enum):
+    NONE = 0
+
+    POSSIBLE = 1
+
+    REPORTED_SUCCESS = 2
+
+class NativeRequestScope:
+    """
+    Own one request's cancellation, absolute deadline, and conservative effect observations.
+    """
+
+    def __init__(self, timeout_ms: int = 900) -> None:
+        """
+        Establish an admission-time deadline from a timeout of 1 through 900 milliseconds.
+        """
+
+    def cancel(self) -> None:
+        """Request cancellation without undoing effects already observed."""
+
+    def effects(self) -> NativeRequestEffects:
+        """
+        Read effects after completion; peer success does not prove delivery to the program.
+        """
+
+    def expired(self) -> bool:
+        """Report whether this request's original C++ deadline has expired."""
+
+    def cancelled(self) -> bool:
+        """Report cancellation requested for this native request alone."""
+
 class PaneSplitOrientation(enum.Enum):
     LEFT_RIGHT = 0
 
@@ -76,6 +107,8 @@ class TmuxError(RuntimeError):
     code: str
     operation: str
     server_instance: str
+
+    effects: NativeRequestEffects | None
 
 class SessionSnapshot:
     """A session value that survives deletion and connection disposal."""
@@ -221,7 +254,9 @@ class SessionEventStream:
         Copy the atomic session baseline established when this stream was created.
         """
 
-    def next(self, timeout_ms: int = 500) -> SessionEventRecord | SessionEventGap | None:
+    def next(
+        self, timeout_ms: int = 500, scope: NativeRequestScope | None = None
+    ) -> SessionEventRecord | SessionEventGap | None:
         """
         Return one event, gap recovery, or no item after a 1..750 millisecond wait.
         """
@@ -685,6 +720,14 @@ class ServerConnection:
         """
         Bind native requests to the named server endpoint without starting a daemon.
         """
+
+    def scoped_request(self, scope: NativeRequestScope) -> ServerConnection:
+        """
+        Bind existing connection methods to one independently cancellable request scope.
+        """
+
+    def observed_server_instance(self) -> str:
+        """Copy the pinned server identity without sending a request."""
 
     def create_session(self, name: str, command: str = "/bin/sh") -> SessionSnapshot:
         """

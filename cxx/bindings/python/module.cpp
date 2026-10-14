@@ -1,13 +1,17 @@
 #include "binding_documentation.hpp"
+#include <tmux_cxx/connection/native_request_scope.hpp>
 #include <tmux_cxx/connection/server_connection.hpp>
 #include <tmux_cxx/window/layout_preset.hpp>
 
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/optional.h>
+#include <nanobind/stl/shared_ptr.h>
 #include <nanobind/stl/string.h>
+#include <nanobind/stl/unique_ptr.h>
 #include <nanobind/stl/variant.h>
 #include <nanobind/stl/vector.h>
 
+#include <chrono>
 #include <stdexcept>
 
 namespace nb = nanobind;
@@ -55,6 +59,8 @@ NB_MODULE(_native, module) {
     using tmux_cxx::CopyScrollMotion;
     using tmux_cxx::CopySelectionDisposition;
     using tmux_cxx::CopySelectionSnapshot;
+    using tmux_cxx::NativeRequestEffects;
+    using tmux_cxx::NativeRequestScope;
     using tmux_cxx::PaneId;
     using tmux_cxx::PaneResizeDirection;
     using tmux_cxx::PaneSnapshot;
@@ -80,6 +86,26 @@ NB_MODULE(_native, module) {
     using tmux_cxx::WindowOptionsSnapshot;
     using tmux_cxx::WindowSnapshot;
     using tmux_cxx::WindowZoomSnapshot;
+    nb::enum_<NativeRequestEffects>(module, "NativeRequestEffects")
+        .value("NONE", NativeRequestEffects::none)
+        .value("POSSIBLE", NativeRequestEffects::possible)
+        .value("REPORTED_SUCCESS", NativeRequestEffects::reported_success);
+    nb::class_<NativeRequestScope>(module, "NativeRequestScope", docs::native_request_scope_type)
+        .def(nb::init<std::uint32_t>(), nb::arg("timeout_ms") = 900,
+             docs::native_request_scope_nativerequestscope)
+        .def("cancel", &NativeRequestScope::cancel, docs::native_request_scope_cancel)
+        .def("effects", &NativeRequestScope::effects, docs::native_request_scope_effects)
+        .def(
+            "expired", /** @brief Report whether this request's original C++ deadline has expired.
+                        */
+            [](const NativeRequestScope &scope) {
+                return std::chrono::steady_clock::now() >= scope.deadline();
+            },
+            "Report whether this request's original C++ deadline has expired.")
+        .def(
+            "cancelled", /** @brief Report cancellation requested for this native request alone. */
+            [](const NativeRequestScope &scope) { return scope.stop_token().stop_requested(); },
+            "Report cancellation requested for this native request alone.");
     nb::enum_<PaneSplitOrientation>(module, "PaneSplitOrientation")
         .value("LEFT_RIGHT", PaneSplitOrientation::left_right)
         .value("TOP_BOTTOM", PaneSplitOrientation::top_bottom);
@@ -121,6 +147,7 @@ NB_MODULE(_native, module) {
         .value("CLEAR_SELECTION", CopySelectionDisposition::clear_selection)
         .value("CANCEL_MODE", CopySelectionDisposition::cancel_mode);
     auto tmux_error_type = nb::exception<PythonTmuxError>(module, "TmuxError", PyExc_RuntimeError);
+    tmux_error_type.attr("effects") = nb::none();
     nb::register_exception_translator(
         /** @brief Attach the native error classification and operation while holding the GIL. */
         [](const std::exception_ptr &error, void *payload) {
@@ -133,6 +160,7 @@ NB_MODULE(_native, module) {
                     std::string(tmux_cxx::tmux_error_code_name(failure.failure.code));
                 python_error.attr("operation") = failure.failure.operation;
                 python_error.attr("server_instance") = failure.failure.server_instance;
+                python_error.attr("effects") = nb::none();
                 PyErr_SetObject(exception_type.ptr(), python_error.ptr());
             }
         },
@@ -194,11 +222,12 @@ NB_MODULE(_native, module) {
         .def_prop_ro("initial", &SessionEventStream::initial, docs::session_event_stream_initial)
         .def(
             "next", /** @copybrief tmux_cxx::SessionEventStream::next */
-            [](SessionEventStream &self, std::uint32_t timeout_ms) {
-                return unwrap(self.next(timeout_ms));
+            [](SessionEventStream &self, std::uint32_t timeout_ms,
+               std::shared_ptr<NativeRequestScope> scope) {
+                return unwrap(self.next(timeout_ms, std::move(scope)));
             },
-            nb::arg("timeout_ms") = 500, docs::session_event_stream_next,
-            nb::call_guard<nb::gil_scoped_release>())
+            nb::arg("timeout_ms") = 500, nb::arg("scope").none() = nb::none(),
+            docs::session_event_stream_next, nb::call_guard<nb::gil_scoped_release>())
         .def("close", &SessionEventStream::close, docs::session_event_stream_close)
         .def(
             "__enter__", /** @brief Borrow this stream without transferring its cursor. */
@@ -416,6 +445,10 @@ NB_MODULE(_native, module) {
                 docs::stock_connection_compatibility_limitations);
     nb::class_<ServerConnection>(module, "ServerConnection")
         .def(nb::init<std::string>(), nb::arg("socket"), docs::connection)
+        .def("scoped_request", &ServerConnection::scoped_request, nb::arg("scope"),
+             docs::scoped_request)
+        .def("observed_server_instance", &ServerConnection::observed_server_instance,
+             docs::observed_server_instance)
         .def(
             "create_session", /** @copybrief tmux_cxx::ServerConnection::create_session */
             [](ServerConnection &self, std::string name, std::string command) {

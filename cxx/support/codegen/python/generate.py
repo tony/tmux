@@ -39,7 +39,13 @@ def main() -> None:
     with tempfile.TemporaryDirectory(dir=temporary_root) as directory:
         pattern, output = Path(directory) / "error.pat", Path(directory) / "_native.pyi"
         fields = [f"    {f.name}: str" for f in load().error]
-        pattern.write_text("tmux_cxx._native.TmuxError.__prefix__:\n" + "\n".join(fields) + "\n")
+        pattern.write_text(
+            "tmux_cxx._native.TmuxError.__prefix__:\n"
+            + "\n".join(fields)
+            + "\n\n"
+            + r"tmux_cxx\._native\.TmuxError\.effects:"
+            + "\n    effects: NativeRequestEffects | None\n"
+        )
         subprocess.run(
             [
                 sys.executable,

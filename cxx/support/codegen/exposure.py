@@ -360,6 +360,13 @@ def binding_documentation(exposure: Exposure) -> str:
     """Share C++ briefs with runtime bindings and built-module stubs."""
     values = {op.method: brief(op.method) for op in exposure.operations}
     values.update(connection=brief("ServerConnection"), close=brief("close"))
+    for method in ("scoped_request", "observed_server_instance"):
+        values[method] = brief(method)
+    scope_header = "connection/native_request_scope.hpp"
+    values["native_request_scope_type"] = declaration_brief(scope_header, "NativeRequestScope")
+    for method in ("NativeRequestScope", "cancel", "effects"):
+        values[f"native_request_scope_{method.lower()}"] = callable_brief(scope_header, method)
+
     for stream in exposure.streams:
         values[stream.subscribe] = brief(stream.subscribe)
         values[f"{stream.prefix}_type"] = declaration_brief(stream.header, stream.type)
