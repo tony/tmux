@@ -557,3 +557,26 @@ attachment reject before effects in either order. See the
 [command queue contracts](../README.md#command-groups-and-wait-channels).
 Hooks, configuration expansion, jobs, nested insertion, attached printed
 output, and full upstream command semantics remain open.
+
+### Configuration and hook execution foundation
+
+[Command execution ownership](command_execution.md) defines the next slice.
+The [pinned source and reference study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
+establishes reusable definitions, fresh prepared requests, definition-level
+failure groups, deferred insertion, and explicit execution context. Its eight
+stock cases establish selected configuration ordering and error boundaries;
+they are not C++ configuration or hook integration evidence.
+
+1. Separate reusable `CommandList` definitions from `PreparedCommand` requests;
+   preserve whole-list validation, live target resolution, and current bounds.
+2. Add stable queue items, explicit contexts, and deferred atomic insertion.
+   Preserve stored failure-group identity across repeated executions.
+3. Add server-owned scheduling, owned file acquisition, and startup completion
+   before implementing `source-file` and configuration loading.
+4. Add owner hook tables and committed mutation events, then command hooks and
+   queued key lists. Define native completion and post-mutation diagnostics
+   before exposing their APIs.
+
+Full grammar, environment, cwd, include limits, target fallback, and hook
+suppression remain compatibility gates. Do not introduce another evaluator or
+operation-specific transport branches to bypass these contracts.

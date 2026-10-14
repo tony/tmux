@@ -1,0 +1,10 @@
+$ .venv/bin/python _build/configuration-study/current_command_model.py /home/d/study/c/tmux-cpp/cxx/docs/research/2026-10-14/tmux-cpp/configuration-hooks/data/current-command-model.json
+exit: 0
+started: 2026-10-14T22:38:07Z
+wall_seconds: 0.025
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.14.6
+
+--- stdout ---
+Captured prepared request ownership, append-only queue interfaces, and explicit daemon startup arguments.
+
+--- stderr ---

@@ -2064,3 +2064,21 @@ remaining terminal and observation contracts, platform evidence, MCP,
 benchmarks, and the full architectural sweep remain open. This is a verified
 subset, not full tmux parity. All changes stay inside `cxx/`; nothing was pushed,
 tagged, or published.
+
+## 2026-10-14: Configuration and hook execution study
+
+The [source-backed study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
+records ten sources, six findings, and four open questions. Its live source,
+quotation, report, and privacy checks pass. Four configuration scenarios on
+each owned tmux 3.4/3.7 binary establish nested source ordering, runtime line
+failure, whole-file parse failure, and clientless wait/lock rejection. All
+eight reference cases pass; owned server endpoints were verified closed.
+These are stock reference results, not C++ configuration integration tests.
+
+[The next implementation contract](command_execution.md) separates reusable
+definitions, prepared requests, stable queue items, and execution context.
+It preserves stored failure-group identity, fresh hook formats, distinct
+automatic/explicit hook routes, and post-mutation diagnostic boundaries.
+Independent review found no material blocker and supplied those two hook
+context clarifications. Configuration, hooks, file acquisition, server-owned
+queue execution, and their full compatibility contracts remain unimplemented.

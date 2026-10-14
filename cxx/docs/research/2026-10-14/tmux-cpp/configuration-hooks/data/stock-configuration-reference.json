@@ -1,0 +1,575 @@
+{
+  "status": "PASS",
+  "source_pins": {
+    "3.4": "9ae69c3795ab5ef6b4d760f6398cd9281151f632",
+    "3.7": "81f88f8517c9fc5371b56cf117530c6b477c96ac"
+  },
+  "commands": [
+    {
+      "version": "3.4",
+      "label": "version",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s34",
+        "-f",
+        "/dev/null",
+        "-V"
+      ],
+      "seconds": 0.003052599000511691,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "tmux 3.4\n",
+      "stderr": ""
+    },
+    {
+      "version": "3.4",
+      "label": "setup",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s34",
+        "-f",
+        "/dev/null",
+        "new-session",
+        "-d",
+        "-s",
+        "study",
+        "/bin/cat"
+      ],
+      "seconds": 0.010787587998493109,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "version": "3.4",
+      "label": "nested-order",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s34",
+        "-f",
+        "/dev/null",
+        "source-file",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/outer-3.4.conf",
+        ";",
+        "display-message",
+        "-p",
+        "CALLER"
+      ],
+      "seconds": 0.0027504460013005883,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "OUTER_BEFORE\nINNER\nLINE_SUFFIX\nNEXT_LINE\nCALLER\n",
+      "stderr": ""
+    },
+    {
+      "version": "3.4",
+      "label": "runtime-error",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s34",
+        "-f",
+        "/dev/null",
+        "source-file",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/runtime-3.4.conf",
+        ";",
+        "display-message",
+        "-p",
+        "CALLER"
+      ],
+      "seconds": 0.00260655400052201,
+      "returncode": 1,
+      "timed_out": false,
+      "stdout": "FILE_BEFORE\nFILE_AFTER\nCALLER\n",
+      "stderr": "invalid option: no_such_tmux_option\n"
+    },
+    {
+      "version": "3.4",
+      "label": "parse-error",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s34",
+        "-f",
+        "/dev/null",
+        "source-file",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/invalid-3.4.conf",
+        ";",
+        "display-message",
+        "-p",
+        "CALLER"
+      ],
+      "seconds": 0.004692034002800938,
+      "returncode": 1,
+      "timed_out": false,
+      "stdout": "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/invalid-3.4.conf:2: unknown command: no-such-tmux-command\nCALLER\n",
+      "stderr": ""
+    },
+    {
+      "version": "3.4",
+      "label": "parse-no-effect",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s34",
+        "-f",
+        "/dev/null",
+        "show-buffer",
+        "-b",
+        "parse_effect"
+      ],
+      "seconds": 0.001938676999998279,
+      "returncode": 1,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": "no buffer parse_effect\n"
+    },
+    {
+      "version": "3.4",
+      "label": "startup-clientless",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/c34",
+        "-f",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/startup-3.4.conf",
+        "-C",
+        "new-session",
+        "-d",
+        "-s",
+        "startup",
+        "/bin/cat"
+      ],
+      "seconds": 0.009457301996008027,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "%config-error /home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/startup-3.4.conf:1: not able to wait\n%config-error /home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/startup-3.4.conf:2: not able to lock\n%paste-buffer-changed startup_after\n%begin 1792017934 268 0\n%end 1792017934 268 0\n%sessions-changed\n%exit\n",
+      "stderr": ""
+    },
+    {
+      "version": "3.4",
+      "label": "startup-progress",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/c34",
+        "-f",
+        "/dev/null",
+        "show-buffer",
+        "-b",
+        "startup_after"
+      ],
+      "seconds": 0.00561126800312195,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "reached",
+      "stderr": ""
+    },
+    {
+      "version": "3.4",
+      "label": "skipped_wait",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/c34",
+        "-f",
+        "/dev/null",
+        "show-buffer",
+        "-b",
+        "skipped_wait"
+      ],
+      "seconds": 0.002505045005818829,
+      "returncode": 1,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": "no buffer skipped_wait\n"
+    },
+    {
+      "version": "3.4",
+      "label": "skipped_lock",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/c34",
+        "-f",
+        "/dev/null",
+        "show-buffer",
+        "-b",
+        "skipped_lock"
+      ],
+      "seconds": 0.0020428310017450713,
+      "returncode": 1,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": "no buffer skipped_lock\n"
+    },
+    {
+      "version": "3.7",
+      "label": "version",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s37",
+        "-f",
+        "/dev/null",
+        "-V"
+      ],
+      "seconds": 0.0017874030017992482,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "tmux 3.7\n",
+      "stderr": ""
+    },
+    {
+      "version": "3.7",
+      "label": "setup",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s37",
+        "-f",
+        "/dev/null",
+        "new-session",
+        "-d",
+        "-s",
+        "study",
+        "/bin/cat"
+      ],
+      "seconds": 0.009907888001180254,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "version": "3.7",
+      "label": "nested-order",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s37",
+        "-f",
+        "/dev/null",
+        "source-file",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/outer-3.7.conf",
+        ";",
+        "display-message",
+        "-p",
+        "CALLER"
+      ],
+      "seconds": 0.0029164890001993626,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "OUTER_BEFORE\nINNER\nLINE_SUFFIX\nNEXT_LINE\nCALLER\n",
+      "stderr": ""
+    },
+    {
+      "version": "3.7",
+      "label": "runtime-error",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s37",
+        "-f",
+        "/dev/null",
+        "source-file",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/runtime-3.7.conf",
+        ";",
+        "display-message",
+        "-p",
+        "CALLER"
+      ],
+      "seconds": 0.006399425998097286,
+      "returncode": 1,
+      "timed_out": false,
+      "stdout": "FILE_BEFORE\nFILE_AFTER\nCALLER\n",
+      "stderr": "invalid option: no_such_tmux_option\n"
+    },
+    {
+      "version": "3.7",
+      "label": "parse-error",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s37",
+        "-f",
+        "/dev/null",
+        "source-file",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/invalid-3.7.conf",
+        ";",
+        "display-message",
+        "-p",
+        "CALLER"
+      ],
+      "seconds": 0.002491782004653942,
+      "returncode": 1,
+      "timed_out": false,
+      "stdout": "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/invalid-3.7.conf:2: unknown command: no-such-tmux-command\nCALLER\n",
+      "stderr": ""
+    },
+    {
+      "version": "3.7",
+      "label": "parse-no-effect",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s37",
+        "-f",
+        "/dev/null",
+        "show-buffer",
+        "-b",
+        "parse_effect"
+      ],
+      "seconds": 0.0032309750022250228,
+      "returncode": 1,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": "no buffer parse_effect\n"
+    },
+    {
+      "version": "3.7",
+      "label": "startup-clientless",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/c37",
+        "-f",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/startup-3.7.conf",
+        "-C",
+        "new-session",
+        "-d",
+        "-s",
+        "startup",
+        "/bin/cat"
+      ],
+      "seconds": 0.01179583899647696,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "%config-error /home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/startup-3.7.conf:1: not able to wait\n%config-error /home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/startup-3.7.conf:2: not able to lock\n%paste-buffer-changed startup_after\n%begin 1792017934 283 0\n%end 1792017934 283 0\n%sessions-changed\n%exit\n",
+      "stderr": ""
+    },
+    {
+      "version": "3.7",
+      "label": "startup-progress",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/c37",
+        "-f",
+        "/dev/null",
+        "show-buffer",
+        "-b",
+        "startup_after"
+      ],
+      "seconds": 0.0034841829983633943,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "reached",
+      "stderr": ""
+    },
+    {
+      "version": "3.7",
+      "label": "skipped_wait",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/c37",
+        "-f",
+        "/dev/null",
+        "show-buffer",
+        "-b",
+        "skipped_wait"
+      ],
+      "seconds": 0.004347971000242978,
+      "returncode": 1,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": "no buffer skipped_wait\n"
+    },
+    {
+      "version": "3.7",
+      "label": "skipped_lock",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/c37",
+        "-f",
+        "/dev/null",
+        "show-buffer",
+        "-b",
+        "skipped_lock"
+      ],
+      "seconds": 0.007206238005892374,
+      "returncode": 1,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": "no buffer skipped_lock\n"
+    },
+    {
+      "version": "3.4",
+      "label": "cleanup-s34",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s34",
+        "-f",
+        "/dev/null",
+        "kill-server"
+      ],
+      "seconds": 0.00469104599324055,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "version": "3.4",
+      "label": "cleanup-c34",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.4/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/c34",
+        "-f",
+        "/dev/null",
+        "kill-server"
+      ],
+      "seconds": 0.0032566959998803213,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "version": "3.7",
+      "label": "cleanup-s37",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/s37",
+        "-f",
+        "/dev/null",
+        "kill-server"
+      ],
+      "seconds": 0.0035425969981588423,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "version": "3.7",
+      "label": "cleanup-c37",
+      "arguments": [
+        "/home/d/study/c/tmux-cpp/cxx/_build/fixtures/tmux-3.7/bin/tmux",
+        "-S",
+        "/home/d/study/c/tmux-cpp/cxx/_build/configuration-study/run-1792017934180303148/c37",
+        "-f",
+        "/dev/null",
+        "kill-server"
+      ],
+      "seconds": 0.003809127003478352,
+      "returncode": 0,
+      "timed_out": false,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "cases": [
+    {
+      "version": "3.4",
+      "case": "nested-insertion",
+      "status": "PASS",
+      "order": [
+        "OUTER_BEFORE",
+        "INNER",
+        "LINE_SUFFIX",
+        "NEXT_LINE",
+        "CALLER"
+      ]
+    },
+    {
+      "version": "3.4",
+      "case": "runtime-line-error",
+      "status": "PASS",
+      "order": [
+        "FILE_BEFORE",
+        "FILE_AFTER",
+        "CALLER"
+      ]
+    },
+    {
+      "version": "3.4",
+      "case": "whole-file-parse-error",
+      "status": "PASS",
+      "caller_survives": true
+    },
+    {
+      "version": "3.4",
+      "case": "clientless-startup-wait-lock",
+      "status": "PASS",
+      "later_line_reached": true
+    },
+    {
+      "version": "3.7",
+      "case": "nested-insertion",
+      "status": "PASS",
+      "order": [
+        "OUTER_BEFORE",
+        "INNER",
+        "LINE_SUFFIX",
+        "NEXT_LINE",
+        "CALLER"
+      ]
+    },
+    {
+      "version": "3.7",
+      "case": "runtime-line-error",
+      "status": "PASS",
+      "order": [
+        "FILE_BEFORE",
+        "FILE_AFTER",
+        "CALLER"
+      ]
+    },
+    {
+      "version": "3.7",
+      "case": "whole-file-parse-error",
+      "status": "PASS",
+      "caller_survives": true
+    },
+    {
+      "version": "3.7",
+      "case": "clientless-startup-wait-lock",
+      "status": "PASS",
+      "later_line_reached": true
+    }
+  ],
+  "binary_sha256": {
+    "3.4": "034b15c64035f783d43862f2775eb4828f61571ca62c8199796000b97d556ecd",
+    "3.7": "bd410eab2362506cff00d3aba2891d3147b887ce94ef8aef520322edb9085d1f"
+  },
+  "seconds": 0.1357412290017237,
+  "post_cleanup_endpoint_checks": {
+    "s34": {
+      "connect_errno": 111,
+      "active": false
+    },
+    "s37": {
+      "connect_errno": 111,
+      "active": false
+    },
+    "c34": {
+      "connect_errno": 111,
+      "active": false
+    },
+    "c37": {
+      "connect_errno": 111,
+      "active": false
+    }
+  },
+  "post_cleanup_seconds": 0.0005766149988630787
+}
