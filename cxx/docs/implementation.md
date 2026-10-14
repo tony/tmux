@@ -389,3 +389,47 @@ owns the native-operation, stock-command, and key-table catalogs. These types
 have demonstrated multi-entry reuse and narrow responsibilities. Do not add a
 base dispatcher, manager, service, peer hierarchy, or static self-registration
 framework.
+
+## Stock session lifecycle commands
+
+`HasSessionCommand` resolves one exact name or `$id` through the current
+session catalog and returns empty successful output when it exists.
+`KillSessionCommand` resolves the same target and invokes `KillSession`.
+Declare lookup and deletion dependencies in their immutable descriptions;
+stock deletion deliberately has no alias. Reject implicit targets, extra
+operands, groups, and unsupported `-a`, `-C`, or `-g` forms before effects.
+Terminal restoration failure can follow earlier detachment effects.
+
+Verify both stock releases against owned reference servers. Deleting a
+session must preserve working windows linked into another session. Selected
+ordinary clients restore their terminal and exit. Selected control clients
+remain command-capable through the declared
+`unattached_control_channel_stays_open` adaptation; verify guards,
+notifications, rejection, and explicit channel shutdown.
+
+## Remaining dependency-ready slices
+
+Layout cycling needs an optional `Window::last_layout_preset`, distinct from
+saved custom-layout state. `NextLayout` and `PreviousLayout` reuse named
+selection and prepared resize. Successful named selection records intent
+even when geometry is identical. The modern seven-preset ordering differs
+from tmux 3.4's five-preset cycle. Absolute pane sizing can reuse ordered
+border donors and minima. Zoom requires window-owned saved layout and pane
+identity, not only client rendering changes.
+
+Ordinary asyncio operations need a separate typed `AsyncServerConnection`
+backed by one C++ `NativeRequestScope` per submission. The scope must own
+cancellation, an admission-time deadline, and conservative effect status;
+all native adapters retain shared codecs, validation, and identity state.
+Python owns bounded scheduling and delivery on its captured event loop.
+Cancellation must preserve siblings and completed effects. Async closure
+must drain native completions, including repeated caller cancellation.
+Test queue pressure, long-poll progress, negotiation and admitted-request
+cancellation, uncertain mutations, cleanup, complete typing, and installed
+wheel consumers before claiming the asynchronous product complete.
+
+Stock read commands and typed format fields remain ahead of command queues,
+configuration, and hooks. Keep parsing, live target resolution, ordering,
+waiting continuations, and frozen lookup separate. Reconnection, broader
+entity observations, discovery, platform evidence, and benchmarks remain
+required; these slices do not replace the complete objective.

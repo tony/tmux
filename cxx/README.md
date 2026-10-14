@@ -4,7 +4,7 @@ A C++23 tmux implementation in development. One C++ daemon owns persistent sessi
 
 The current implementation supports creating, listing, renaming, and deleting sessions; creating and renaming windows, selecting session-owned window memberships, and linking and unlinking windows; splitting, resizing, selecting, and listing panes; sending or observing pane bytes and interpreted text; frozen copy-mode navigation and character selection; and creating, listing, reading, deleting, and pasting named or automatic buffers. Each window owns its pane layout, each pane retains its PTY, terminal parser, screen, and bounded history, and the server owns paste buffers independently of panes and clients. Session deletion preserves windows linked into other sessions. Connection disposal preserves sessions. Pane deletion schedules child termination and reaping without blocking other requests.
 
-Stock tmux 3.4 and 3.7 clients can use the declared command subset, including `new-window`, `rename-window`, `select-window`, `next-window`, `previous-window`, `split-window`, `resize-pane`, `select-pane`, `copy-mode`, `send-keys -X`, `set-buffer`, `paste-buffer`, and `delete-buffer`, plus attach, detach, resize, and input. `set-buffer data` creates an automatic buffer; default paste skips named buffers and requires an exact pane target. Stock `list-buffers`, delete-after, custom separators, raw paste, bracketed paste, and richer copy modes remain open. Ordinary-client redraw composes every pane, basic ASCII borders, and the active-pane cursor from copied state. Capability-sensitive border glyphs and styles, configurable mode styling, control-mode format subscriptions, and broader command compatibility remain unfinished. A profile-selected C++ adapter can query session names from owned tmux 3.4 and 3.7 servers. The retained terminal component establishes tested parser behavior, not complete terminal fidelity. [GOAL.md](GOAL.md) retains the complete objective; [the implementation plan](docs/implementation.md) tracks its milestones.
+Stock tmux 3.4 and 3.7 clients can use the declared command subset, including `has-session`, `kill-session`, `new-window`, `rename-window`, `select-window`, `next-window`, `previous-window`, `split-window`, `resize-pane`, `select-pane`, `copy-mode`, `send-keys -X`, `set-buffer`, `paste-buffer`, and `delete-buffer`, plus attach, detach, resize, and input. `set-buffer data` creates an automatic buffer; default paste skips named buffers and requires an exact pane target. Stock `list-buffers`, delete-after, custom separators, raw paste, bracketed paste, and richer copy modes remain open. Ordinary-client redraw composes every pane, basic ASCII borders, and the active-pane cursor from copied state. Capability-sensitive border glyphs and styles, configurable mode styling, control-mode format subscriptions, and broader command compatibility remain unfinished. A profile-selected C++ adapter can query session names from owned tmux 3.4 and 3.7 servers. The retained terminal component establishes tested parser behavior, not complete terminal fidelity. [GOAL.md](GOAL.md) retains the complete objective; [the implementation plan](docs/implementation.md) tracks its milestones.
 
 Single `-C` clients from tmux 3.4 and 3.7 can run an initial registered command and later newline-delimited registered commands with matching `%begin`, `%end`, and `%error` guards. Attached control clients can switch sessions, receive selection changes, observe new raw bytes from linked panes, and receive committed session catalog and rename notifications. Attachment and switching establish fresh per-pane output baselines, so earlier raw bytes are not replayed. The adapter bounds command lines, argument count, commands per readiness turn, queued output, pane output, and a 4096-record metadata journal. Echo-disabled `-CC`, `no-output`, `pause-after`, and `wait-exit` are rejected during identification before command effects. Command groups, configuration grammar, asynchronous commands, other notifications, pause/continue, control-mode format subscriptions, and control-client gap resynchronization remain unsupported. The named `unattached_control_channel_stays_open` quirk exposes the deliberate user-facing difference from stock tmux: an unattached limited client stays open after its initial command.
 
@@ -340,6 +340,17 @@ Assignments require `-g` or one explicit `-t` target. Window targets use
 `session:index`; grouped flags place `-t` last and supply its target next.
 Only session `prefix`/`prefix2` and window `mode-keys` are implemented.
 Unset, implicit targets, and stock option listing remain open.
+
+Stock `has-session` (alias `has`) and `kill-session` require an explicit
+`-t` exact session name or `$id`. Dollar targets resolve numeric identities,
+including leading zeros, without falling back to names. A successful query
+has empty output; a missing session returns an error. Deletion preserves
+windows linked into another session and restores selected ordinary clients.
+The named control
+channel adaptation also applies after its selected session is destroyed.
+Implicit targets, extra operands, and `-a`/`-C`/`-g` deletion forms remain
+unsupported and are rejected before effects. Terminal restoration failures
+can report effects already performed on earlier clients.
 
 ## Compatibility evidence
 

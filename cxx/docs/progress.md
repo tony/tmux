@@ -1519,3 +1519,46 @@ styles, and configurable key decoding remain unsupported. Broader commands,
 configuration, layouts, protocol coverage, async lifetimes, recovery,
 discovery, platform evidence, benchmarks, and the complete objective remain
 open. This checkpoint is local; no changes were pushed.
+
+## Stock session lifecycle and target identity
+
+Stock `has-session`/`has` and `kill-session` use entity-local typed adapters.
+Their descriptions declare the session lookup and deletion dependencies;
+startup rejects missing operations. Queries return empty successful output
+without changing session metadata. Deletion preserves shared windows and
+programs still linked into another session. Implicit targets, extra operands,
+groups, and unsupported deletion flags are rejected before effects.
+
+Dollar-prefixed targets now resolve only decimal identities, including
+leading zeros. The previous resolver could select a session whose literal
+name shadowed another identity. Independent native regressions fail with
+the original resolver. Both pinned stock references confirm the namespace
+rule and the new command behavior.
+
+Real tmux 3.4 and 3.7 clients verify linked-program traffic, ordinary-client
+exit and complete terminal restoration. Control self-deletion retains the
+named channel adaptation, with matching result guards before catalog
+notifications, further commands, and explicit shutdown. The quirk and
+window-key feedback descriptions now reflect implemented behavior.
+Restoration failure can report detachment effects already performed.
+
+| Gate | Result | Whole-command wall time |
+|---|---|---:|
+| Configured mid loop | PASS; 147 native cases and fast binding checks | 7.11 s |
+| Clang, GCC 15, and C++26 configure/build/CTest matrix | PASS; 165 tests per preset | 25.41 s |
+| ASan/UBSan/LeakSanitizer and controlled negatives | PASS; 165 tests | 20.72 s |
+| Bounded native, tmux, and terminal fuzz replay | PASS | 3.01 s |
+| Documentation inventories and controlled negatives | PASS; 1,363 C++ callables | 110.35 s |
+| clang-tidy and fatal negative probe | PASS | 172.91 s |
+| Installed Python and Node Current/LTS consumers | PASS | 44.30 s |
+| Fresh standalone build/install and native consumer | PASS | 66.34 s |
+
+The reference matrix is tagged for the outer loop; attachment and control
+checks have a separate fast gate. Both retain five-second bounds.
+Controlled defects prove both gates fail. Reversing the guard/notification
+ordering assertion fails both real-client cases; restoring it passes.
+
+Layout cycling, absolute sizing, zoom, read commands and richer formats,
+command queues, configuration, hooks, complete asynchronous products,
+recovery, discovery, platform evidence, and benchmarks remain required.
+The full objective remains open. No changes were pushed.

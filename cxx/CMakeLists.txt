@@ -251,6 +251,7 @@ add_library(tmux_cxx_server STATIC
   src/session/session_options.cpp
   src/session/operations/create_session_command.cpp src/session/operations/list_sessions_command.cpp
   src/session/operations/rename_session_command.cpp
+  src/session/operations/has_session_command.cpp src/session/operations/kill_session_command.cpp
   src/session/operations/create_session.cpp src/session/operations/list_sessions.cpp
   src/session/operations/observe_sessions.cpp
   src/session/operations/rename_session.cpp src/session/operations/kill_session.cpp
@@ -471,6 +472,7 @@ if(BUILD_TESTING)
     tests/cpp/window_layout_test.cpp
     tests/cpp/command_registry_test.cpp tests/cpp/control_command_line_test.cpp
     tests/cpp/session_target_test.cpp
+    tests/cpp/session_commands_test.cpp
     tests/cpp/control_channel_test.cpp
     tests/cpp/key_table_test.cpp
     tests/cpp/terminal_key_decoder_test.cpp
@@ -541,6 +543,15 @@ if(BUILD_TESTING)
     add_test(NAME python-stock-commands COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-command"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_commands.py")
+    add_test(NAME python-stock-session-lifecycle COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-life" -m "not slow"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_session_lifecycle.py")
+    add_test(NAME python-stock-session-targets COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-starg" -m "slow"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_session_lifecycle.py")
+    set_tests_properties(python-stock-session-targets PROPERTIES
+      ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     add_test(NAME python-stock-copy-mode COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-copy"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_copy_mode.py")
@@ -574,7 +585,8 @@ if(BUILD_TESTING)
       --root "${CMAKE_SOURCE_DIR}/bindings/node")
     set_tests_properties(python-server python-shared-server python-session-events
       python-native-protocol python-stock-compatibility
-      python-stock-commands python-stock-copy-mode python-copy-mode-clients python-tooling
+      python-stock-commands python-stock-session-lifecycle python-stock-copy-mode
+      python-copy-mode-clients python-tooling
       node-server node-server-lts PROPERTIES
       ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "mid"
       WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
