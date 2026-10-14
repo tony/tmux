@@ -38,13 +38,14 @@ constexpr ProtocolQuirkDescription protocol_quirk(ProtocolQuirk quirk) {
             "zero rows use 24 and zero columns use 80",
             true};
     case ProtocolQuirk::unattached_control_channel_stays_open:
-        return {quirk,
-                "unattached_control_channel_stays_open",
-                ProtocolDirection::stock_client_to_cxx_server,
-                static_cast<std::uint8_t>(1U << static_cast<unsigned>(ConnectionMode::control)),
-                "the limited control subset does not yet attach a client to a session",
-                "an unattached control client may submit commands after its initial command",
-                true};
+        return {
+            quirk,
+            "unattached_control_channel_stays_open",
+            ProtocolDirection::stock_client_to_cxx_server,
+            static_cast<std::uint8_t>(1U << static_cast<unsigned>(ConnectionMode::control)),
+            "keep a control channel usable without a selected session",
+            "commands remain available after unattached startup or selected-session destruction",
+            true};
     case ProtocolQuirk::copy_keys_store_server_buffer:
         return {quirk,
                 "copy_keys_store_server_buffer",

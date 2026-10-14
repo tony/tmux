@@ -220,9 +220,8 @@ TEST(TmuxProtocol, CompatibilitySeparatesEvidenceFromReleaseClaims) {
         report.limitations,
         "the prefix table contains C-b send-prefix, quote and percent split, d detach, "
         "o next-pane, [ copy mode, ] default paste, n/p window navigation, and digit window "
-        "indices; missing "
-        "indices are "
-        "ignored without status feedback; creation keys and configurable tables remain "
+        "indices; missing indices preserve selection and attachment and report a bounded "
+        "client error; creation keys and configurable tables remain "
         "unsupported"));
     EXPECT_TRUE(std::ranges::contains(
         report.limitations,
@@ -235,7 +234,7 @@ TEST(TmuxProtocol, CompatibilitySeparatesEvidenceFromReleaseClaims) {
     EXPECT_TRUE(std::ranges::contains(control.quirks, "unattached_control_channel_stays_open"));
     EXPECT_TRUE(std::ranges::contains(
         control.limitations,
-        "an unattached control client may submit commands after its initial command"));
+        "commands remain available after unattached startup or selected-session destruction"));
     EXPECT_TRUE(std::ranges::contains(control.limitations,
                                       "echo-disabled -CC control transport is unsupported"));
     EXPECT_TRUE(std::ranges::contains(
