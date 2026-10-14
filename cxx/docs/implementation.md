@@ -189,7 +189,8 @@ Register the typed operation and `resize-pane`/`resizep` adapter beside
 other pane operations. Expose `resize_pane` and `resizePane` through the
 existing binding workers and generated contracts. Initially accept one
 direction, an exact pane target, and an optional positive signed-32-bit count.
-Absolute dimensions, zoom, mouse resizing, implicit targets, percentage
+Absolute dimensions use the separate `ResizePaneTo` operation described
+below. Zoom, mouse resizing, implicit targets, percentage
 sizes, notifications, and resize key bindings remain subsequent work.
 
 Prove nested ancestor choice, edge-pane border movement, donor ordering,
@@ -416,7 +417,7 @@ even when geometry is identical; changed intent advances metadata without
 resizing terminals or clearing copy mode. Stock next/previous commands,
 `select-layout -n/-p`, and prefix-Space reach those same operations. The
 modern seven-preset ordering differs from tmux 3.4's five-preset cycle.
-The next pane operation is `ResizePaneTo`, with `PaneId`, optional columns
+`ResizePaneTo` uses `PaneId`, optional columns
 and rows, and a copied `PaneSnapshot`. Require at least one dimension and
 positive values bounded by `INT_MAX`; stock zero and percentage forms remain
 outside this subset. `WindowLayout::resize_pane_to` prepares one candidate,
@@ -429,8 +430,31 @@ and declares both operations. Pinned 3.4 and 3.7 use the same nonfloating
 algorithm. Verify clamping, absent axes, no-ops, invalid second dimensions,
 later PTY failure, linked ownership, and real program sizes.
 
-Zoom requires window-owned saved layout and pane
-identity, not only client rendering changes.
+Zoom needs `TogglePaneZoom` and `ReadWindowZoom`, with a separate
+`WindowZoomSnapshot` containing server ownership, window identity, optional
+zoomed pane, and revision. Preserve existing snapshot wire shapes. Private
+`WindowZoom` owns its pane and saved partition together; the visible layout
+contains only the fullscreen target. Complete logical membership remains
+in `pane_order`. Resolve hidden pane geometry from the saved partition;
+retire that complete membership when the final link disappears.
+
+Client views consume visible geometry. Window sizing must refit the saved
+partition against hidden subtree minima before preparing the fullscreen
+leaf. Selection, splitting, pane resizing, preset selection, and removal
+must prepare the appropriate unzoomed candidate through existing PTY/copy
+admission; failed preparation preserves zoom, selection, and both trees.
+Retain named preset intent. Toggling an already zoomed window unzooms it
+without selecting a different supplied target; singleton toggles are no-ops.
+Selecting the current pane preserves zoom; selecting another clears it,
+unless the explicit stock form requests rezooming.
+
+Verify hidden program output and final-link cleanup with owned 3.4/3.7
+references, including client sizing, layout changes, failed spawning, and
+later PTY failures. Upstream applies intermediate unzoomed sizes to grids
+and modes before rezooming; final dimensions alone cannot prove identical
+history or SIGWINCH effects. Declare any adaptation that preserves the
+project's invalid-before-effects contract where upstream unzooms before
+validating arguments. Keep floating panes outside the declared tiled baseline.
 
 Ordinary asyncio operations need a separate typed `AsyncServerConnection`
 backed by one C++ `NativeRequestScope` per submission. The scope must own

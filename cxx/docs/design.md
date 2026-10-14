@@ -37,6 +37,15 @@ terminal states before changing sizes. A later failure attempts every prior
 PTY/model size and reports failed restoration; terminal-state changes,
 SIGWINCH, and program redraws that already occurred remain observable.
 
+`ResizePaneTo` supplies optional columns and rows with at least one positive
+dimension. `WindowLayout` validates both before changing its candidate,
+then sizes the promoted child of the closest matching ancestor, columns
+before rows. Final-child movement reverses the border direction. Relative
+and absolute resizing share donor transfer and minima. The pane boundary
+prepares PTY/copy resizing before adopting the complete layout once; absent
+axes and unchanged geometry preserve metadata and copy state. Named preset
+intent remains window-owned and unchanged.
+
 A pane owns its PTY, program-input queue, terminal state, and raw-output retention. `PaneProgram` owns its direct child and pidfd separately. Pane removal closes the PTY and requests HUP. The server keeps child ownership until nonblocking reaping completes, escalating to KILL after 250 milliseconds. Explicit shutdown has a 700-millisecond bound and reports a child that outlives it. A child also receives KILL if its owning daemon dies. External collection relinquishes child ownership without inventing an exit status. Callers must leave child reaping and process-group signaling to the server.
 
 A `PasteBuffer` owns its name, arbitrary bytes, automatic classification, and storage revision. The server's `PasteBufferStore` outlives panes and clients. Names require valid UTF-8 without control bytes and at most 128 bytes. Each buffer holds at most 256 KiB. Automatic creation allocates collision-free `bufferN` names and evicts only the oldest automatic entry beyond 50; explicitly named buffers have a separate 50-entry limit. Creation and named replacement become newest. Default paste skips named entries and succeeds without input when no automatic entry exists, after checking the live pane and its input admission. Pasting retains stored bytes, maps line feeds to carriage returns, and atomically admits the result through the pane's existing queue.

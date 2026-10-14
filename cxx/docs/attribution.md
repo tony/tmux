@@ -54,6 +54,14 @@ C++ algorithm preserves upstream's copyright and permission notice in that
 file. Owned tmux 3.4 and 3.7 fixtures verify the supported resizing subset;
 neither fixture is a production dependency.
 
+Absolute sizing in the same layout file also follows
+`layout_resize_pane_to` at tmux 3.7 revision
+`81f88f8517c9fc5371b56cf117530c6b477c96ac`. It retains the promoted target
+child, final-child sign reversal, width-before-height ordering, and shared
+donor rules. The existing Nicholas Marriott (2009) and Stephen Kent (2016)
+permission notices remain in that file. The pinned 3.4 nonfloating algorithm
+uses the same ancestor and donor rules. Owned references verify both versions.
+
 Named layouts in `src/window/layout_presets.cpp` follow `layout-set.c` at
 the recorded parent revision. That file retains its copyright and permission
 notice. Even, main, mirrored, and tiled arrangements preserve the source's

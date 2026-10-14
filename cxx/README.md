@@ -147,8 +147,20 @@ the revision.
 
 Stock `resize-pane`/`resizep` accepts one of `-L`, `-R`, `-U`, or `-D`, an
 exact `-t %pane` target, and an optional count in `1..2147483647`. The count
-defaults to one. Absolute sizes, zoom, mouse resizing, implicit targets,
+defaults to one. `-x columns` and `-y rows` request absolute sizes, separately
+or together, within `1..2147483647`. Zero, percentages, mixed directional
+and absolute forms, and duplicate flags are rejected before effects.
+Zoom, mouse resizing, implicit targets,
 resize keys, and layout notifications remain unfinished.
+
+`resize_pane_to(pane, columns=30, rows=12)` in Python and
+`resizePaneTo(pane, 30, 12)` in Node request pane dimensions in cells and
+return accepted geometry. Either dimension may be omitted; at least one
+is required. The nearest matching ancestor and recursive minima constrain
+each axis, so the accepted dimensions may differ from the request. Width
+then height commit together after PTY preparation. Window size, active pane,
+linked memberships, and named layout intent survive. Unchanged geometry
+preserves revisions and copy selection.
 
 `select_layout(window, WindowLayoutPreset.TILED)` in Python and
 `selectLayout(window, "tiled")` in Node arrange the shared window and return

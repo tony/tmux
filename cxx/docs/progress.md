@@ -1604,3 +1604,51 @@ configuration, hooks, complete asynchronous products, recovery, discovery,
 platform evidence, benchmarks, and the full architectural sweep remain
 required. The next absolute-sizing skeleton is recorded in the implementation
 plan. The full objective remains open. No changes were pushed.
+
+## Absolute pane sizing checkpoint (2026-10-14)
+
+`ResizePaneTo` requests optional columns and rows and returns accepted pane
+geometry. At least one positive dimension within INT_MAX is required.
+`WindowLayout` validates the complete request before changing a candidate,
+then applies columns before rows through the closest matching ancestors.
+The final child reverses border movement. Relative and absolute resizing
+share ordered donor transfer and recursive minima. Both axes commit once
+through existing PTY/copy preparation; unchanged geometry preserves revisions
+and frozen selection. Window size, active pane, links, and named preset
+intent survive. Failed preparation preserves committed layout and copy state;
+already delivered program signals cannot be retracted.
+
+Native API identity 52, Python resize_pane_to, and Node resizePaneTo share
+the operation. Nullable dimensions preserve omitted axes. Stock resize-pane
+and resizep accept -x/-y with exact pane targets, and declare both relative
+and absolute operation dependencies. The positive subset rejects zero,
+percentages, duplicate or mixed flags, and invalid second dimensions before
+effects. Owned tmux 3.4 and 3.7 references match nested geometry, clamping,
+selection, and accepted C++ program dimensions.
+
+Tests were written before production changes. Missing native API, missing
+language methods, and rejected real stock commands supplied RED evidence.
+Five native cases cover ancestor/sign rules, whole-request rejection,
+shared two-axis commit, later PTY failure, and closed wire presence masks.
+Three command cases cover dependencies, typed parsing, and rejected effects.
+Both installed language products exercise an inactive shared pane.
+
+| Gate | Result | Whole-command wall time |
+|---|---|---:|
+| Configured mid loop | PASS; 163 native cases and fast binding checks | 8.53 s |
+| Clang, GCC 15, and C++26 build/CTest matrix | PASS; 184 tests per preset | 148.31 s |
+| ASan/UBSan/LeakSanitizer and controlled negatives | PASS | 84.52 s |
+| Bounded native, tmux, and terminal fuzz replay | PASS | 3.21 s |
+| Documentation inventories and controlled negatives | PASS; 1,418 C++ callables | 83.36 s |
+| clang-tidy and fatal negative probe | PASS | 198.67 s |
+| Installed Python and Node Current/LTS consumers | PASS | 66.02 s |
+| Fresh standalone build/install and native consumer | PASS | 73.67 s |
+
+The zoom study identifies window-owned saved partitions, complete hidden
+membership cleanup, and saved-tree size arbitration as prerequisites;
+renderer-only changes would violate ownership. Its planned operations and
+compatibility contingencies are recorded in the implementation plan.
+Zoom, richer read commands and formats, command queues, configuration,
+hooks, complete asynchronous products, recovery, discovery, platform evidence,
+benchmarks, and the full architectural sweep remain required. The complete
+objective remains open. No changes were pushed.
