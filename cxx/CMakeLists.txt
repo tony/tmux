@@ -149,6 +149,7 @@ add_library(tmux_cxx_connection STATIC
   src/session/register_stock_server_operations.cpp
   src/session/operations/create_session_native_adapter.cpp
   src/session/operations/list_sessions_native_adapter.cpp
+  src/session/operations/read_session_window_selection_native_adapter.cpp
   src/session/operations/observe_sessions_native_adapter.cpp
   src/session/operations/read_session_events_native_adapter.cpp
   src/session/operations/wait_session_events_native_adapter.cpp
@@ -164,6 +165,7 @@ add_library(tmux_cxx_connection STATIC
   src/window_link/operations/unlink_window_native_adapter.cpp
   src/window_link/operations/list_window_links_native_adapter.cpp
   src/window/operations/read_window_native_adapter.cpp
+  src/window/operations/read_window_layout_native_adapter.cpp
   src/window/operations/create_window_native_adapter.cpp
   src/window/operations/rename_window_native_adapter.cpp
   src/window/operations/select_layout_native_adapter.cpp
@@ -178,6 +180,7 @@ add_library(tmux_cxx_connection STATIC
   src/pane/operations/send_pane_input_native_adapter.cpp
   src/pane/operations/read_pane_output_native_adapter.cpp
   src/pane/operations/read_pane_text_native_adapter.cpp
+  src/pane/operations/read_pane_status_native_adapter.cpp
   src/pane/operations/wait_pane_output_native_adapter.cpp
   src/pane/operations/split_pane_native_adapter.cpp
   src/pane/operations/resize_pane_native_adapter.cpp
@@ -253,6 +256,7 @@ add_library(tmux_cxx_server STATIC
   src/key_table/key_table_catalog.cpp src/key_table/key_binding_registry.cpp
   src/option/option_catalog.cpp src/option/option_table.cpp
   src/session/register_operations.cpp
+  src/session/operations/read_session_window_selection.cpp
   src/session/register_commands.cpp
   src/session/session_options.cpp
   src/session/operations/create_session_command.cpp src/session/operations/list_sessions_command.cpp
@@ -296,6 +300,7 @@ add_library(tmux_cxx_server STATIC
   src/pane/operations/list_panes.cpp
   src/pane/operations/send_pane_input.cpp src/pane/operations/read_pane_output.cpp
   src/pane/operations/read_pane_text.cpp
+  src/pane/operations/read_pane_status.cpp
   src/pane/operations/wait_pane_output.cpp
   src/paste_buffer/register_operations.cpp
   src/paste_buffer/register_commands.cpp
@@ -317,6 +322,7 @@ add_library(tmux_cxx_server STATIC
   src/window/window_geometry.cpp src/window/operations/read_window_zoom.cpp
   src/window/window_name.cpp
   src/window/operations/read_window.cpp
+  src/window/operations/read_window_layout.cpp
   src/window/window_options.cpp
   src/window/operations/set_window_option.cpp src/window/operations/read_window_options.cpp
   src/window/operations/set_window_option_command.cpp
@@ -371,10 +377,13 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
       include/tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp
       include/tmux_cxx/session/session_event_stream.hpp
       include/tmux_cxx/session/session_snapshot.hpp
+      include/tmux_cxx/session/session_window_selection_snapshot.hpp
       include/tmux_cxx/window/window_snapshot.hpp
+      include/tmux_cxx/window/window_layout_snapshot.hpp
       include/tmux_cxx/window/window_zoom_snapshot.hpp
       include/tmux_cxx/window_link/window_link_snapshot.hpp
       include/tmux_cxx/pane/pane_snapshot.hpp
+      include/tmux_cxx/pane/pane_status_snapshot.hpp
       include/tmux_cxx/pane/pane_text_snapshot.hpp
       include/tmux_cxx/pane/copy_mode_snapshot.hpp
       include/tmux_cxx/pane/copy_position.hpp
@@ -400,10 +409,13 @@ if(TMUX_CXX_BUILD_NODE_BINDING)
       include/tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp
       include/tmux_cxx/session/session_event_stream.hpp
       include/tmux_cxx/session/session_snapshot.hpp
+      include/tmux_cxx/session/session_window_selection_snapshot.hpp
       include/tmux_cxx/window/window_snapshot.hpp
+      include/tmux_cxx/window/window_layout_snapshot.hpp
       include/tmux_cxx/window/window_zoom_snapshot.hpp
       include/tmux_cxx/window_link/window_link_snapshot.hpp
       include/tmux_cxx/pane/pane_snapshot.hpp
+      include/tmux_cxx/pane/pane_status_snapshot.hpp
       include/tmux_cxx/pane/pane_text_snapshot.hpp
       include/tmux_cxx/pane/copy_mode_snapshot.hpp
       include/tmux_cxx/pane/copy_position.hpp
@@ -510,6 +522,8 @@ if(BUILD_TESTING)
     tests/cpp/window_layout_commands_test.cpp
     tests/cpp/command_registry_test.cpp tests/cpp/control_command_line_test.cpp
     tests/cpp/session_target_test.cpp
+    tests/cpp/session_window_selection_test.cpp
+    tests/cpp/read_layout_status_test.cpp
     tests/cpp/session_commands_test.cpp
     tests/cpp/control_channel_test.cpp
     tests/cpp/key_table_test.cpp

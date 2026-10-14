@@ -15,6 +15,7 @@ from ._native import (
     PaneResizeDirection,
     PaneSnapshot,
     PaneSplitOrientation,
+    PaneStatusSnapshot,
     PaneTextSnapshot,
     PasteBufferSnapshot,
     ServerConnection,
@@ -23,8 +24,10 @@ from ._native import (
     SessionEventStream,
     SessionObservation,
     SessionSnapshot,
+    SessionWindowSelectionSnapshot,
     StockConnectionCompatibility,
     WindowLayoutPreset,
+    WindowLayoutSnapshot,
     WindowLinkSnapshot,
     WindowOptionsSnapshot,
     WindowSnapshot,
@@ -76,6 +79,15 @@ class AsyncServerConnection:
             return self._scheduler.scoped_connection(scope).sessions()
 
         return await self._scheduler.submit("session.list", invoke, may_wait=False)
+
+    async def session_window_selection(self, session: int) -> SessionWindowSelectionSnapshot:
+        """Copy session-owned current and previous memberships through one scoped native query."""
+
+        def invoke(scope: NativeRequestScope) -> SessionWindowSelectionSnapshot:
+            """Invoke session.window_selection through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).session_window_selection(session)
+
+        return await self._scheduler.submit("session.window_selection", invoke, may_wait=False)
 
     async def observe_sessions(self) -> SessionObservation:
         """Materialize sessions and the first committed event after their snapshot boundary."""
@@ -401,6 +413,26 @@ class AsyncServerConnection:
             return self._scheduler.scoped_connection(scope).window_zoom(window)
 
         return await self._scheduler.submit("window.zoom", invoke, may_wait=False)
+
+    async def window_layout(self, window: int) -> WindowLayoutSnapshot:
+        """Copy complete and visible tmux layout strings without changing shared window geometry."""
+
+        def invoke(scope: NativeRequestScope) -> WindowLayoutSnapshot:
+            """Invoke window.layout through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).window_layout(window)
+
+        return await self._scheduler.submit("window.layout", invoke, may_wait=False)
+
+    async def pane_status(self, pane: int) -> PaneStatusSnapshot:
+        """
+        Observe primary history storage and completed program exit independently of pane metadata.
+        """
+
+        def invoke(scope: NativeRequestScope) -> PaneStatusSnapshot:
+            """Invoke pane.status through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).pane_status(pane)
+
+        return await self._scheduler.submit("pane.status", invoke, may_wait=False)
 
     async def set_paste_buffer(self, name: str, bytes: bytes) -> None:
         """Store up to 256 KiB under an explicit server-global paste-buffer name."""

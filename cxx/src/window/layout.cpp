@@ -2,6 +2,7 @@
  * Pane border resizing follows tmux layout.c at d1fedcc9a0e98dba.
  * Absolute sizing follows layout_resize_pane_to at tmux 3.7,
  * revision 81f88f8517c9fc5371b56cf117530c6b477c96ac.
+ * Layout serialization follows layout-custom.c at the same tmux 3.7 revision.
  * Copyright (c) 2009 Nicholas Marriott <nicholas.marriott@gmail.com>
  * Copyright (c) 2016 Stephen Kent <smkent@smkent.net>
  *
@@ -60,7 +61,42 @@ std::size_t leaf_count(const WindowLayout::Cell &cell) {
     return count;
 }
 
+/** @brief Append one partition and its geometrically ordered descendants using tmux's layout
+ * delimiters. */
+void append_layout(const WindowLayout::Cell &cell, std::string &output) {
+    output += std::to_string(cell.size.columns) + "x" + std::to_string(cell.size.rows) + "," +
+              std::to_string(cell.left) + "," + std::to_string(cell.top);
+    if (cell.kind == WindowLayoutCellKind::leaf) {
+        output += "," + std::to_string(cell.pane.value);
+        return;
+    }
+    const bool horizontal = cell.kind == WindowLayoutCellKind::left_right;
+    output += horizontal ? '{' : '[';
+    for (std::size_t index = 0; index < cell.children.size(); ++index) {
+        if (index != 0) {
+            output += ',';
+        }
+        append_layout(*cell.children[index], output);
+    }
+    output += horizontal ? '}' : ']';
+}
+
 } // namespace
+
+std::string WindowLayout::dump() const {
+    std::string output;
+    append_layout(*root_, output);
+    std::uint16_t checksum = 0;
+    for (const unsigned char byte : output) {
+        checksum = static_cast<std::uint16_t>((checksum >> 1) + ((checksum & 1) << 15) + byte);
+    }
+    constexpr std::string_view digits = "0123456789abcdef";
+    std::string prefix(4, '0');
+    for (std::size_t index = 0; index < prefix.size(); ++index) {
+        prefix[index] = digits[(checksum >> (12 - index * 4)) & 15];
+    }
+    return prefix + "," + output;
+}
 
 void derive_layout_offsets(WindowLayout::Cell &cell, std::uint32_t top, std::uint32_t left) {
     cell.top = top;

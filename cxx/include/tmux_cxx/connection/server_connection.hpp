@@ -8,6 +8,7 @@
 #include <tmux_cxx/pane/copy_scroll_motion.hpp>
 #include <tmux_cxx/pane/copy_selection_disposition.hpp>
 #include <tmux_cxx/pane/pane_snapshot.hpp>
+#include <tmux_cxx/pane/pane_status_snapshot.hpp>
 #include <tmux_cxx/pane/pane_text_snapshot.hpp>
 #include <tmux_cxx/pane/resize_direction.hpp>
 #include <tmux_cxx/pane/split_orientation.hpp>
@@ -18,9 +19,11 @@
 #include <tmux_cxx/session/session_event_stream.hpp>
 #include <tmux_cxx/session/session_observation.hpp>
 #include <tmux_cxx/session/session_snapshot.hpp>
+#include <tmux_cxx/session/session_window_selection_snapshot.hpp>
 #include <tmux_cxx/tmux_error.hpp>
 #include <tmux_cxx/window/layout_preset.hpp>
 #include <tmux_cxx/window/operations/set_window_option.hpp>
+#include <tmux_cxx/window/window_layout_snapshot.hpp>
 #include <tmux_cxx/window/window_options_snapshot.hpp>
 #include <tmux_cxx/window/window_snapshot.hpp>
 #include <tmux_cxx/window/window_zoom_snapshot.hpp>
@@ -93,6 +96,15 @@ class ServerConnection {
     Result<void> unlink_window(WindowLinkId window_link);
     /** @brief Materialize a session's window memberships in index order. */
     Result<std::vector<WindowLinkSnapshot>> window_links(SessionId session);
+    /** @brief Copy session-owned current and previous memberships through one scoped native query.
+     */
+    Result<SessionWindowSelectionSnapshot> session_window_selection(SessionId session);
+    /** @brief Copy complete and visible tmux layout strings without changing shared window
+     * geometry. */
+    Result<WindowLayoutSnapshot> window_layout(WindowId window);
+    /** @brief Observe primary history storage and completed program exit independently of pane
+     * metadata. */
+    Result<PaneStatusSnapshot> pane_status(PaneId pane);
     /** @brief Materialize shared window state independently of its session memberships. */
     Result<WindowSnapshot> window(WindowId window);
     /** @brief Copy a shared window's owner-qualified zoom target and metadata revision. */

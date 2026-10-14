@@ -65,6 +65,7 @@ NB_MODULE(_native, module) {
     using tmux_cxx::PaneResizeDirection;
     using tmux_cxx::PaneSnapshot;
     using tmux_cxx::PaneSplitOrientation;
+    using tmux_cxx::PaneStatusSnapshot;
     using tmux_cxx::PaneTextSnapshot;
     using tmux_cxx::PasteBufferSnapshot;
     using tmux_cxx::ServerConnection;
@@ -79,8 +80,10 @@ NB_MODULE(_native, module) {
     using tmux_cxx::SessionObservation;
     using tmux_cxx::SessionRenamedEvent;
     using tmux_cxx::SessionSnapshot;
+    using tmux_cxx::SessionWindowSelectionSnapshot;
     using tmux_cxx::StockConnectionCompatibility;
     using tmux_cxx::WindowLayoutPreset;
+    using tmux_cxx::WindowLayoutSnapshot;
     using tmux_cxx::WindowLinkSnapshot;
     using tmux_cxx::WindowModeKeys;
     using tmux_cxx::WindowOptionsSnapshot;
@@ -183,6 +186,31 @@ NB_MODULE(_native, module) {
             [](const SessionSnapshot &snapshot) { return snapshot.pane.value; }, docs::session_pane)
         .def_ro("name", &SessionSnapshot::name, docs::session_name)
         .def_ro("revision", &SessionSnapshot::revision, docs::session_revision);
+    nb::class_<SessionWindowSelectionSnapshot>(module, "SessionWindowSelectionSnapshot",
+                                               docs::session_window_selection_type)
+        .def_ro("server_instance", &SessionWindowSelectionSnapshot::server_instance,
+                docs::session_window_selection_server_instance)
+        .def_prop_ro(
+            "session", /** @brief Expose the session owning this window selection history. */
+            [](const SessionWindowSelectionSnapshot &snapshot) { return snapshot.session.value; },
+            docs::session_window_selection_session)
+        .def_prop_ro(
+            "current_link", /** @brief Expose the current window membership selected by this
+                               session. */
+            [](const SessionWindowSelectionSnapshot &snapshot) {
+                return snapshot.current_link.value;
+            },
+            docs::session_window_selection_current_link)
+        .def_prop_ro(
+            "previous_link", /** @brief Preserve absent previous selection as None at the Python
+                                boundary. */
+            [](const SessionWindowSelectionSnapshot &snapshot) -> std::optional<std::uint64_t> {
+                return snapshot.previous_link ? std::optional{snapshot.previous_link->value}
+                                              : std::nullopt;
+            },
+            docs::session_window_selection_previous_link)
+        .def_ro("revision", &SessionWindowSelectionSnapshot::revision,
+                docs::session_window_selection_revision);
     nb::class_<SessionEventCursor>(module, "SessionEventCursor", docs::session_event_cursor_type)
         .def_ro("server_instance", &SessionEventCursor::server_instance,
                 docs::session_event_cursor_server_instance)
@@ -272,6 +300,17 @@ NB_MODULE(_native, module) {
             },
             docs::window_zoom_pane)
         .def_ro("revision", &WindowZoomSnapshot::revision, docs::window_zoom_revision);
+    nb::class_<WindowLayoutSnapshot>(module, "WindowLayoutSnapshot", docs::window_layout_type)
+        .def_ro("server_instance", &WindowLayoutSnapshot::server_instance,
+                docs::window_layout_server_instance)
+        .def_prop_ro(
+            "window", /** @brief Expose the shared window owning these canonical layout strings. */
+            [](const WindowLayoutSnapshot &snapshot) { return snapshot.window.value; },
+            docs::window_layout_window)
+        .def_ro("layout", &WindowLayoutSnapshot::layout, docs::window_layout_layout)
+        .def_ro("visible_layout", &WindowLayoutSnapshot::visible_layout,
+                docs::window_layout_visible_layout)
+        .def_ro("revision", &WindowLayoutSnapshot::revision, docs::window_layout_revision);
     nb::class_<WindowSnapshot>(module, "WindowSnapshot", docs::window_type)
         .def_prop_ro(
             "id", /** @brief Expose this snapshot's shared window identity as an exact Python
@@ -334,6 +373,22 @@ NB_MODULE(_native, module) {
         .def_ro("history_gap", &PaneTextSnapshot::history_gap, docs::pane_text_history_gap)
         .def_ro("input_open", &PaneTextSnapshot::input_open, docs::pane_text_input_open)
         .def_ro("input_pending", &PaneTextSnapshot::input_pending, docs::pane_text_input_pending);
+    nb::class_<PaneStatusSnapshot>(module, "PaneStatusSnapshot", docs::pane_status_type)
+        .def_ro("server_instance", &PaneStatusSnapshot::server_instance,
+                docs::pane_status_server_instance)
+        .def_prop_ro(
+            "pane", /** @brief Expose the pane whose retained history and completed-program state
+                     * were observed.
+                     */
+            [](const PaneStatusSnapshot &snapshot) { return snapshot.pane.value; },
+            docs::pane_status_pane)
+        .def_ro("history_size", &PaneStatusSnapshot::history_size, docs::pane_status_history_size)
+        .def_ro("history_limit", &PaneStatusSnapshot::history_limit,
+                docs::pane_status_history_limit)
+        .def_ro("history_bytes", &PaneStatusSnapshot::history_bytes,
+                docs::pane_status_history_bytes)
+        .def_ro("dead", &PaneStatusSnapshot::dead, docs::pane_status_dead)
+        .def_ro("revision", &PaneStatusSnapshot::revision, docs::pane_status_revision);
     nb::class_<CopyPosition>(module, "CopyPosition", docs::copy_position_type)
         .def_ro("row", &CopyPosition::row, docs::copy_position_row)
         .def_ro("column", &CopyPosition::column, docs::copy_position_column);
@@ -464,6 +519,14 @@ NB_MODULE(_native, module) {
             "observe_sessions", /** @copybrief tmux_cxx::ServerConnection::observe_sessions */
             [](ServerConnection &self) { return unwrap(self.observe_sessions()); },
             docs::observe_sessions, nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "session_window_selection",
+            /** @copybrief tmux_cxx::ServerConnection::session_window_selection */
+            [](ServerConnection &self, std::uint64_t session) {
+                return unwrap(self.session_window_selection(SessionId{session}));
+            },
+            nb::arg("session"), docs::session_window_selection,
+            nb::call_guard<nb::gil_scoped_release>())
         .def(
             "subscribe_sessions", /** @copybrief tmux_cxx::ServerConnection::subscribe_sessions */
             [](ServerConnection &self) { return unwrap(self.subscribe_sessions()); },
@@ -668,6 +731,12 @@ NB_MODULE(_native, module) {
             },
             nb::arg("window"), docs::window_zoom, nb::call_guard<nb::gil_scoped_release>())
         .def(
+            "window_layout", /** @copybrief tmux_cxx::ServerConnection::window_layout */
+            [](ServerConnection &self, std::uint64_t window) {
+                return unwrap(self.window_layout(tmux_cxx::WindowId{window}));
+            },
+            nb::arg("window"), docs::window_layout, nb::call_guard<nb::gil_scoped_release>())
+        .def(
             "panes", /** @copybrief tmux_cxx::ServerConnection::panes */
             [](ServerConnection &self, std::uint64_t window) {
                 return unwrap(self.panes(tmux_cxx::WindowId{window}));
@@ -754,6 +823,12 @@ NB_MODULE(_native, module) {
                 return unwrap(self.read_pane_text(PaneId{id}));
             },
             nb::arg("id"), docs::read_pane_text, nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "pane_status", /** @copybrief tmux_cxx::ServerConnection::pane_status */
+            [](ServerConnection &self, std::uint64_t pane) {
+                return unwrap(self.pane_status(PaneId{pane}));
+            },
+            nb::arg("pane"), docs::pane_status, nb::call_guard<nb::gil_scoped_release>())
         .def(
             "enter_copy_mode", /** @copybrief tmux_cxx::ServerConnection::enter_copy_mode */
             [](ServerConnection &self, std::uint64_t pane) {

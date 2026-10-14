@@ -18,6 +18,7 @@ KINDS = {
     "window_option_target": ("WindowOptionTarget", "bigint | null"),
     "window_mode_keys": ("WindowModeKeys", '"emacs" | "vi"'),
     "window_link_id": ("WindowLinkId", "bigint"),
+    "optional_window_link_id": ("std::optional<WindowLinkId>", "bigint | null"),
     "pane_id": ("PaneId", "bigint"),
     "optional_pane_id": ("std::optional<PaneId>", "bigint | null"),
     "pane_split_orientation": (
@@ -37,6 +38,10 @@ KINDS = {
     "index": ("std::uint32_t", "number"),
     "session": ("SessionSnapshot", "SessionSnapshot"),
     "sessions": ("std::vector<SessionSnapshot>", "SessionSnapshot[]"),
+    "session_window_selection": (
+        "SessionWindowSelectionSnapshot",
+        "SessionWindowSelectionSnapshot",
+    ),
     "session_observation": ("SessionObservation", "SessionObservation"),
     "session_event_cursor": ("SessionEventCursor", "SessionEventCursor"),
     "session_event": ("SessionEvent", "SessionEvent"),
@@ -47,9 +52,11 @@ KINDS = {
     "window": ("WindowSnapshot", "WindowSnapshot"),
     "window_options": ("WindowOptionsSnapshot", "WindowOptionsSnapshot"),
     "window_zoom": ("WindowZoomSnapshot", "WindowZoomSnapshot"),
+    "window_layout": ("WindowLayoutSnapshot", "WindowLayoutSnapshot"),
     "void": ("void", "void"),
     "error_code": ("TmuxErrorCode", "string"),
     "pane_text": ("PaneTextSnapshot", "PaneTextSnapshot"),
+    "pane_status": ("PaneStatusSnapshot", "PaneStatusSnapshot"),
     "copy_cursor_direction": ("CopyCursorDirection", '"left" | "right" | "up" | "down"'),
     "copy_cursor_destination": (
         "CopyCursorDestination",
@@ -90,6 +97,7 @@ KINDS = {
     "capability_support": ("protocol::tmux::CapabilitySupport", "string"),
     "compatibility_verification": ("protocol::tmux::CompatibilityVerification", "string"),
     "count": ("std::uint32_t", "number"),
+    "byte_count": ("std::uint64_t", "bigint"),
     "optional_cell_count": ("std::optional<std::uint32_t>", "number | null"),
     "boolean": ("bool", "boolean"),
     "text_lines": ("std::vector<std::string>", "string[]"),

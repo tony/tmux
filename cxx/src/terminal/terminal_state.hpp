@@ -9,6 +9,15 @@
 
 namespace tmux_cxx::terminal {
 struct VTermHistoryCallbacks;
+/** @brief Describe retained primary history and auditable terminal allocation requests without
+ * copying cells. */
+struct TerminalHistoryUsage {
+    std::uint32_t
+        lines; ///< Retained primary scrollback rows, including during alternate-screen use.
+    std::uint32_t limit; ///< Maximum retained primary scrollback rows.
+    std::uint64_t
+        allocated_bytes; ///< Live libvterm requests plus retained C++ history cell capacity.
+};
 /** @brief Own retained VT parser, screen, and bounded history; callers serialize all access. */
 class TerminalState {
   public:
@@ -37,6 +46,9 @@ class TerminalState {
      *
      * Alternate captures exclude primary history and its gap evidence. */
     TerminalHistorySnapshot history_snapshot() const;
+    /** @brief Read retained primary history and live allocation requests without copying or
+     * changing parser state. */
+    TerminalHistoryUsage history_usage() const noexcept;
     /** @brief Transfer ordered terminal replies, bounded to 64 KiB, for delivery to the program. */
     std::string take_program_replies();
 

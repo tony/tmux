@@ -14,6 +14,7 @@ from tmux_cxx import (
     PaneResizeDirection,
     PaneSnapshot,
     PaneSplitOrientation,
+    PaneStatusSnapshot,
     PaneTextSnapshot,
     PasteBufferSnapshot,
     RequestCancelledError,
@@ -25,9 +26,11 @@ from tmux_cxx import (
     SessionEventStreamItem,
     SessionObservation,
     SessionSnapshot,
+    SessionWindowSelectionSnapshot,
     StockConnectionCompatibility,
     TmuxError,
     WindowLayoutPreset,
+    WindowLayoutSnapshot,
     WindowLinkSnapshot,
     WindowModeKeys,
     WindowOptionsSnapshot,
@@ -56,6 +59,15 @@ def consumer(client: ServerConnection) -> SessionSnapshot:
     output: bytes = client.read_pane_output(pane)
     assert output is not None
     sessions: list[SessionSnapshot] = client.sessions()
+    window_selection: SessionWindowSelectionSnapshot = client.session_window_selection(created.id)
+    selected_owner: str = window_selection.server_instance
+    selected_session: int = window_selection.session
+    current_link: int = window_selection.current_link
+    previous_link: int | None = window_selection.previous_link
+    selection_revision: int = window_selection.revision
+    assert selected_owner and selected_session == created.id and current_link == created.link
+    assert previous_link is None or previous_link > 0
+    assert selection_revision >= 0
     stream: SessionEventStream = client.subscribe_sessions()
     baseline: SessionObservation = stream.initial
     event: SessionEventRecord | SessionEventGap | None = stream.next()
@@ -67,6 +79,23 @@ def consumer(client: ServerConnection) -> SessionSnapshot:
     assert arranged.pane == pane
     zoom: WindowZoomSnapshot = client.toggle_pane_zoom(pane)
     observed_zoom: WindowZoomSnapshot = client.window_zoom(created.window)
+    layout: WindowLayoutSnapshot = client.window_layout(created.window)
+    layout_owner: str = layout.server_instance
+    layout_window: int = layout.window
+    saved_layout: str = layout.layout
+    visible_layout: str = layout.visible_layout
+    layout_revision: int = layout.revision
+    status: PaneStatusSnapshot = client.pane_status(pane)
+    status_owner: str = status.server_instance
+    status_pane: int = status.pane
+    history_size: int = status.history_size
+    history_limit: int = status.history_limit
+    history_bytes: int = status.history_bytes
+    dead: bool = status.dead
+    status_revision: int = status.revision
+    assert layout_owner == status_owner and layout_window == created.window and status_pane == pane
+    assert saved_layout and visible_layout and layout_revision >= 0 and status_revision >= 0
+    assert history_size <= history_limit and history_bytes >= 0 and not dead
     zoom_owner: str = observed_zoom.server_instance
     zoom_window: int = observed_zoom.window
     zoom_pane: int | None = observed_zoom.pane
@@ -147,6 +176,12 @@ async def async_consumer(client: AsyncServerConnection) -> SessionSnapshot:
     output: bytes = await client.read_pane_output(pane)
     assert output is not None
     sessions: list[SessionSnapshot] = await client.sessions()
+    window_selection: SessionWindowSelectionSnapshot = await client.session_window_selection(
+        created.id
+    )
+    current_link: int = window_selection.current_link
+    previous_link: int | None = window_selection.previous_link
+    assert current_link == created.link and (previous_link is None or previous_link > 0)
     stream: AsyncSessionEventStream = await client.subscribe_sessions()
     baseline: SessionObservation = stream.initial
     event: SessionEventRecord | SessionEventGap | None = await stream.next()
@@ -158,6 +193,13 @@ async def async_consumer(client: AsyncServerConnection) -> SessionSnapshot:
     assert arranged.pane == pane
     zoom: WindowZoomSnapshot = await client.toggle_pane_zoom(pane)
     observed_zoom: WindowZoomSnapshot = await client.window_zoom(created.window)
+    layout: WindowLayoutSnapshot = await client.window_layout(created.window)
+    saved_layout: str = layout.layout
+    visible_layout: str = layout.visible_layout
+    status: PaneStatusSnapshot = await client.pane_status(pane)
+    history_bytes: int = status.history_bytes
+    dead: bool = status.dead
+    assert saved_layout and visible_layout and history_bytes >= 0 and not dead
     zoom_owner: str = observed_zoom.server_instance
     zoom_window: int = observed_zoom.window
     zoom_pane: int | None = observed_zoom.pane

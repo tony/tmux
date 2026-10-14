@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace tmux_cxx {
@@ -59,6 +60,8 @@ class WindowLayout {
     std::optional<PaneGeometry> pane(PaneId pane) const;
     /** @brief Return the root dimensions currently owned by this layout. */
     terminal::CellSize size() const;
+    /** @brief Serialize the complete tree in tmux layout syntax with its sixteen-bit checksum. */
+    std::string dump() const;
 
   private:
     std::unique_ptr<Cell> root_; ///< Exclusive root of the window's partition tree.

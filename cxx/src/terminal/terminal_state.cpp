@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdlib>
 #include <deque>
 #include <limits>
 #include <optional>
@@ -71,11 +73,19 @@ struct VTermDeleter {
 
 /** @brief Retain external terminal ownership and contain every C callback exception locally. */
 struct TerminalState::ParserState {
+    /** @brief Preserve requested-byte accounting without reducing libvterm's allocator alignment.
+     */
+    struct alignas(std::max_align_t) Allocation {
+        std::size_t
+            requested_bytes; ///< Payload bytes requested by libvterm, excluding this header.
+    };
     /** @brief Retain external cell values together with the row's logical-line boundary. */
     struct HistoryLine {
         std::vector<VTermScreenCell> cells; ///< Cells at their original retained width.
         bool continuation;                  ///< This row continues the previous logical line.
     };
+    std::uint64_t allocated_vterm_bytes =
+        0; ///< Live requests; outlives terminal destruction callbacks.
     std::unique_ptr<VTerm, VTermDeleter>
         terminal;                  ///< Exclusive external parser and screen allocation.
     VTermScreen *screen = nullptr; ///< Borrowed screen owned by terminal for this state's lifetime.
@@ -102,7 +112,13 @@ struct TerminalState::ParserState {
         if (!valid_size(size) || history_limit > 1000) {
             throw std::invalid_argument("terminal dimensions or history exceed storage bounds");
         }
-        terminal.reset(vterm_new(size.rows, size.columns));
+        static const VTermAllocatorFunctions allocator{&allocate_vterm, &free_vterm};
+        VTermBuilder builder{};
+        builder.rows = size.rows;
+        builder.cols = size.columns;
+        builder.allocator = &allocator;
+        builder.allocdata = this;
+        terminal.reset(vterm_build(&builder));
         if (!terminal) {
             throw std::bad_alloc();
         }
@@ -116,6 +132,31 @@ struct TerminalState::ParserState {
                                                     &push_history, &pop_history, &clear_history};
         vterm_screen_set_callbacks(screen, &callbacks, this);
         vterm_screen_reset(screen, 1);
+    }
+    /** @brief Zero libvterm's requested allocation and retain its payload size without throwing
+     * across C. */
+    static void *allocate_vterm(std::size_t requested_bytes, void *context) noexcept {
+        if (requested_bytes > std::numeric_limits<std::size_t>::max() - sizeof(Allocation)) {
+            return nullptr;
+        }
+        auto *allocation =
+            static_cast<Allocation *>(std::calloc(1, sizeof(Allocation) + requested_bytes));
+        if (allocation == nullptr) {
+            return nullptr;
+        }
+        allocation->requested_bytes = requested_bytes;
+        static_cast<ParserState *>(context)->allocated_vterm_bytes += requested_bytes;
+        return allocation + 1;
+    }
+    /** @brief Release one libvterm payload and remove its requested bytes without throwing across
+     * C. */
+    static void free_vterm(void *payload, void *context) noexcept {
+        if (payload == nullptr) {
+            return;
+        }
+        auto *allocation = static_cast<Allocation *>(payload) - 1;
+        static_cast<ParserState *>(context)->allocated_vterm_bytes -= allocation->requested_bytes;
+        std::free(allocation);
     }
     /** @brief Copy ordered program replies; allocation and capacity failures never escape the C
      * callback. */
@@ -327,6 +368,15 @@ TerminalSnapshot TerminalState::snapshot() const {
 }
 
 std::uint64_t TerminalState::revision() const noexcept { return parser_state_->revision; }
+
+TerminalHistoryUsage TerminalState::history_usage() const noexcept {
+    auto bytes = parser_state_->allocated_vterm_bytes;
+    for (const auto &line : parser_state_->history) {
+        bytes += line.cells.capacity() * sizeof(VTermScreenCell);
+    }
+    return {static_cast<std::uint32_t>(parser_state_->history.size()),
+            static_cast<std::uint32_t>(parser_state_->history_limit), bytes};
+}
 
 TerminalHistorySnapshot TerminalState::history_snapshot() const {
     const auto visible = snapshot();

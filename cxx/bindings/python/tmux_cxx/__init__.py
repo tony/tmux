@@ -14,6 +14,7 @@ from ._native import NativeRequestScope as NativeRequestScope
 from ._native import PaneResizeDirection as PaneResizeDirection
 from ._native import PaneSnapshot as PaneSnapshot
 from ._native import PaneSplitOrientation as PaneSplitOrientation
+from ._native import PaneStatusSnapshot as PaneStatusSnapshot
 from ._native import PaneTextSnapshot as PaneTextSnapshot
 from ._native import PasteBufferSnapshot as PasteBufferSnapshot
 from ._native import SessionClosedEvent as SessionClosedEvent
@@ -26,9 +27,11 @@ from ._native import SessionEventStream as SessionEventStream
 from ._native import SessionObservation as SessionObservation
 from ._native import SessionRenamedEvent as SessionRenamedEvent
 from ._native import SessionSnapshot as SessionSnapshot
+from ._native import SessionWindowSelectionSnapshot as SessionWindowSelectionSnapshot
 from ._native import StockConnectionCompatibility as StockConnectionCompatibility
 from ._native import TmuxError as TmuxError
 from ._native import WindowLayoutPreset as WindowLayoutPreset
+from ._native import WindowLayoutSnapshot as WindowLayoutSnapshot
 from ._native import WindowLinkSnapshot as WindowLinkSnapshot
 from ._native import WindowModeKeys as WindowModeKeys
 from ._native import WindowOptionsSnapshot as WindowOptionsSnapshot
@@ -57,6 +60,7 @@ __all__ = [
     "PaneResizeDirection",
     "PaneSnapshot",
     "PaneSplitOrientation",
+    "PaneStatusSnapshot",
     "PaneTextSnapshot",
     "PasteBufferSnapshot",
     "RequestCancelledError",
@@ -72,9 +76,11 @@ __all__ = [
     "SessionObservation",
     "SessionRenamedEvent",
     "SessionSnapshot",
+    "SessionWindowSelectionSnapshot",
     "StockConnectionCompatibility",
     "TmuxError",
     "WindowLayoutPreset",
+    "WindowLayoutSnapshot",
     "WindowLinkSnapshot",
     "WindowModeKeys",
     "WindowOptionsSnapshot",

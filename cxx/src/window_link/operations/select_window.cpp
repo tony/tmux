@@ -4,6 +4,8 @@
 #include "server/state.hpp"
 #include "window/window_size.hpp"
 
+#include <algorithm>
+
 namespace tmux_cxx {
 Result<SessionSnapshot> Server::select_window(WindowLinkId window_link) {
     const auto link = state_->window_links.find(window_link);
@@ -13,6 +15,9 @@ Result<SessionSnapshot> Server::select_window(WindowLinkId window_link) {
     }
     auto &session = state_->sessions.at(link->second.session);
     if (session.current != window_link) {
+        auto previous_windows = session.previous_windows;
+        std::erase(previous_windows, window_link);
+        previous_windows.insert(previous_windows.begin(), session.current);
         const Client *latest_client = nullptr;
         for (const auto &[client_id, client] : state_->clients) {
             (void)client_id;
@@ -28,6 +33,7 @@ Result<SessionSnapshot> Server::select_window(WindowLinkId window_link) {
                 return std::unexpected(resized.error());
             }
         }
+        session.previous_windows = std::move(previous_windows);
         session.current = window_link;
         session.revision = ++state_->revision;
     }

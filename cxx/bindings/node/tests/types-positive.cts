@@ -6,15 +6,18 @@ import {
   type CopyPosition,
   type CopySelectionSnapshot,
   type PaneSnapshot,
+  type PaneStatusSnapshot,
   type PaneTextSnapshot,
   type PasteBufferSnapshot,
   type RequestOptions,
   type SessionEventStream,
   type SessionEventStreamItem,
   type SessionSnapshot,
+  type SessionWindowSelectionSnapshot,
   type StockConnectionCompatibility,
   type TmuxError,
   type WindowSnapshot,
+  type WindowLayoutSnapshot,
   type WindowOptionsSnapshot,
   type WindowZoomSnapshot,
 } from "tmux-cxx";
@@ -44,6 +47,16 @@ async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
   const text: PaneTextSnapshot = await client.readPaneText(pane);
   const row: string = text.lines[0];
   const sessions: SessionSnapshot[] = await client.sessions();
+  const windowSelection: SessionWindowSelectionSnapshot = await client.sessionWindowSelection(
+    session.id,
+    request,
+  );
+  const selectedOwner: string = windowSelection.serverInstance;
+  const selectedSession: bigint = windowSelection.session;
+  const currentLink: bigint = windowSelection.currentLink;
+  const previousLink: bigint | null = windowSelection.previousLink;
+  const selectionRevision: bigint = windowSelection.revision;
+  void [selectedOwner, selectedSession, currentLink, previousLink, selectionRevision];
   const stream: SessionEventStream = await client.subscribeSessions();
   const event: SessionEventStreamItem | null = await stream.next({ timeoutMs: 500 });
   for await (const observed of stream.events()) {
@@ -63,6 +76,22 @@ async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
   void arranged;
   const zoom: WindowZoomSnapshot = await client.togglePaneZoom(pane);
   const observedZoom: WindowZoomSnapshot = await client.windowZoom(session.window);
+  const layout: WindowLayoutSnapshot = await client.windowLayout(session.window, request);
+  const layoutOwner: string = layout.serverInstance;
+  const layoutWindow: bigint = layout.window;
+  const savedLayout: string = layout.layout;
+  const visibleLayout: string = layout.visibleLayout;
+  const layoutRevision: bigint = layout.revision;
+  const status: PaneStatusSnapshot = await client.paneStatus(pane, request);
+  const statusOwner: string = status.serverInstance;
+  const statusPane: bigint = status.pane;
+  const historySize: number = status.historySize;
+  const historyLimit: number = status.historyLimit;
+  const historyBytes: bigint = status.historyBytes;
+  const dead: boolean = status.dead;
+  const statusRevision: bigint = status.revision;
+  void [layoutOwner, layoutWindow, savedLayout, visibleLayout, layoutRevision];
+  void [statusOwner, statusPane, historySize, historyLimit, historyBytes, dead, statusRevision];
   const zoomOwner: string = observedZoom.serverInstance;
   const zoomWindow: bigint = observedZoom.window;
   const zoomPane: bigint | null = observedZoom.pane;

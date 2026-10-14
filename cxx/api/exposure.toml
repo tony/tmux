@@ -21,6 +21,16 @@ result = "sessions"
 parameters = []
 
 [[operations]]
+type = "ReadSessionWindowSelection"
+header = "session/operations/read_session_window_selection.hpp"
+method = "session_window_selection"
+node = "sessionWindowSelection"
+id = 57
+identity = "session.window_selection"
+result = "session_window_selection"
+parameters = [{ name = "session", kind = "session_id" }]
+
+[[operations]]
 type = "ObserveSessions"
 header = "session/operations/observe_sessions.hpp"
 method = "observe_sessions"
@@ -235,6 +245,18 @@ prefix = "session_event_cursor"
 fields = [{ name = "server_instance", node = "serverInstance", kind = "text" }, { name = "next_sequence", node = "nextSequence", kind = "revision" }]
 
 [[snapshots]]
+type = "SessionWindowSelectionSnapshot"
+header = "session/session_window_selection_snapshot.hpp"
+prefix = "session_window_selection"
+fields = [
+  { name = "server_instance", node = "serverInstance", kind = "text" },
+  { name = "session", kind = "session_id" },
+  { name = "current_link", node = "currentLink", kind = "window_link_id" },
+  { name = "previous_link", node = "previousLink", kind = "optional_window_link_id" },
+  { name = "revision", kind = "revision" },
+]
+
+[[snapshots]]
 type = "SessionObservation"
 header = "session/session_observation.hpp"
 prefix = "session_observation"
@@ -433,6 +455,26 @@ result = "window_zoom"
 parameters = [{ name = "window", kind = "window_id" }]
 
 [[operations]]
+type = "ReadWindowLayout"
+header = "window/operations/read_window_layout.hpp"
+method = "window_layout"
+node = "windowLayout"
+id = 55
+identity = "window.layout"
+result = "window_layout"
+parameters = [{ name = "window", kind = "window_id" }]
+
+[[operations]]
+type = "ReadPaneStatus"
+header = "pane/operations/read_pane_status.hpp"
+method = "pane_status"
+node = "paneStatus"
+id = 56
+identity = "pane.status"
+result = "pane_status"
+parameters = [{ name = "pane", kind = "pane_id" }]
+
+[[operations]]
 type = "SetPasteBuffer"
 header = "paste_buffer/operations/set_paste_buffer.hpp"
 method = "set_paste_buffer"
@@ -538,6 +580,32 @@ type = "WindowZoomSnapshot"
 header = "window/window_zoom_snapshot.hpp"
 prefix = "window_zoom"
 fields = [{ name = "server_instance", node = "serverInstance", kind = "text" }, { name = "window", kind = "window_id" }, { name = "pane", kind = "optional_pane_id" }, { name = "revision", kind = "revision" }]
+
+[[snapshots]]
+type = "WindowLayoutSnapshot"
+header = "window/window_layout_snapshot.hpp"
+prefix = "window_layout"
+fields = [
+  { name = "server_instance", node = "serverInstance", kind = "text" },
+  { name = "window", kind = "window_id" },
+  { name = "layout", kind = "text" },
+  { name = "visible_layout", node = "visibleLayout", kind = "text" },
+  { name = "revision", kind = "revision" },
+]
+
+[[snapshots]]
+type = "PaneStatusSnapshot"
+header = "pane/pane_status_snapshot.hpp"
+prefix = "pane_status"
+fields = [
+  { name = "server_instance", node = "serverInstance", kind = "text" },
+  { name = "pane", kind = "pane_id" },
+  { name = "history_size", node = "historySize", kind = "count" },
+  { name = "history_limit", node = "historyLimit", kind = "count" },
+  { name = "history_bytes", node = "historyBytes", kind = "byte_count" },
+  { name = "dead", kind = "boolean" },
+  { name = "revision", kind = "revision" },
+]
 
 [[snapshots]]
 type = "WindowOptionsSnapshot"

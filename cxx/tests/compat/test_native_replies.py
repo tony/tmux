@@ -41,6 +41,20 @@ def window_zoom_metadata(
     return native_bytes(owner) + target + struct.pack("<Q", revision)
 
 
+def window_layout_metadata(
+    layout: bytes = b"b25e,80x24,0,0,1",
+    visible: bytes = b"b25e,80x24,0,0,1",
+) -> bytes:
+    """Encode valid owner and target metadata around controlled layout-text corruption."""
+    return (
+        native_bytes(b"2" * 32)
+        + struct.pack("<Q", 1)
+        + native_bytes(layout)
+        + native_bytes(visible)
+        + struct.pack("<Q", 1)
+    )
+
+
 def copy_mode_metadata(
     *,
     owner: bytes = b"2" * 32,
@@ -368,6 +382,8 @@ def test_native_reply_rejects_untrusted_envelope(
         (54, "window.zoom", 0, 131072, window_zoom_metadata(revision=0)),
         (54, "window.zoom", 0, 131072, window_zoom_metadata()[:-1]),
         (54, "window.zoom", 0, 131072, window_zoom_metadata() + b"extra"),
+        (55, "window.layout", 0, 512, window_layout_metadata(layout=b"00b4,xx")),
+        (55, "window.layout", 0, 512, window_layout_metadata(visible=b"00b4,xx")),
     ],
     ids=[
         "create-invalid-utf8",
@@ -436,6 +452,8 @@ def test_native_reply_rejects_untrusted_envelope(
         "zoom-zero-revision",
         "zoom-truncated",
         "zoom-excess",
+        "layout-invalid-cell-grammar",
+        "visible-layout-invalid-cell-grammar",
     ],
 )
 def test_native_success_payload_rejection_retains_context(
@@ -541,11 +559,15 @@ def test_native_success_payload_rejection_retains_context(
                             connection.toggle_pane_zoom(1)
                         case "window.zoom":
                             connection.window_zoom(1)
+                        case "window.layout":
+                            connection.window_layout(1)
                         case _:
                             raise AssertionError("unknown controlled operation fixture")
                 assert failure.value.code == "protocol"
                 assert failure.value.operation == identity
                 assert failure.value.server_instance == owner.decode()
+                if identity == "window.layout":
+                    assert "invalid window layout" in str(failure.value)
             response.result(timeout=0.7)
 
 

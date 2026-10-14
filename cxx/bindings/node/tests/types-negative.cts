@@ -13,9 +13,28 @@ async function consumer(client: ServerConnection): Promise<void> {
   const wrongClose: number = await client.closeAsync();
   const wrongDisposal: string = await client[Symbol.asyncDispose]();
   await client.renameSession(1, "bad-number-id");
+  await client.sessionWindowSelection(1);
+  await client.sessionWindowSelection(1n, { signal: "abort" });
+  const wrongSelection: string = await client.sessionWindowSelection(1n);
+  const selection = await client.sessionWindowSelection(1n);
+  const wrongPreviousLink: string = selection.previousLink;
+  selection.previousLink = 1n;
   await client.selectLayout(1n, "even_horizontal");
   await client.togglePaneZoom(1);
   await client.windowZoom("bad-window");
+  await client.windowLayout("bad-window");
+  await client.paneStatus(1);
+  await client.windowLayout(1n, { timeoutMs: "slow" });
+  await client.paneStatus(1n, { signal: "abort" });
+  const wrongWindowLayout: string = await client.windowLayout(1n);
+  const wrongPaneStatus: string = await client.paneStatus(1n);
+  const status = await client.paneStatus(1n);
+  const wrongHistoryBytes: number = status.historyBytes;
+  const wrongDead: string = status.dead;
+  status.dead = false;
+  const layout = await client.windowLayout(1n);
+  const wrongLayoutText: bigint = layout.layout;
+  layout.visibleLayout = "changed";
   await client.selectPane(1n, "preserve");
   await client.selectPane(1n, null);
   await client.splitPane(1n, "left_right", undefined, "zoom");
@@ -50,6 +69,8 @@ async function consumer(client: ServerConnection): Promise<void> {
   console.log(wrongZoomPane);
   console.log(wrongClose);
   console.log(wrongDisposal);
+  console.log(wrongWindowLayout, wrongPaneStatus, wrongHistoryBytes, wrongDead, wrongLayoutText);
+  console.log(wrongSelection, wrongPreviousLink);
 }
 void consumer;
 

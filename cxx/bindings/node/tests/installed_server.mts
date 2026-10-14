@@ -52,7 +52,34 @@ async function exerciseInstalledServer(): Promise<void> {
       },
     );
     assert.deepEqual(await connection.observeSessions(request), observation);
+    const selection = await connection.sessionWindowSelection(session, request);
+    assert.equal(selection.serverInstance, owner);
+    assert.equal(selection.session, session);
+    assert.equal(typeof selection.session, "bigint");
+    assert.equal(selection.currentLink, observation.sessions[0].link);
+    assert.equal(typeof selection.currentLink, "bigint");
+    assert.equal(selection.previousLink, null);
+    assert.equal(typeof selection.revision, "bigint");
     const window = observation.sessions[0].window;
+    const layout = await connection.windowLayout(window, request);
+    assert.equal(layout.serverInstance, owner);
+    assert.equal(layout.window, window);
+    assert(layout.layout.length > 0);
+    assert.equal(layout.visibleLayout, layout.layout);
+    const status = await connection.paneStatus(pane, request);
+    assert.equal(status.serverInstance, owner);
+    assert.equal(status.pane, pane);
+    assert(status.historySize <= status.historyLimit);
+    assert.equal(typeof status.historyBytes, "bigint");
+    assert(status.historyBytes >= 0n);
+    assert.equal(status.dead, false);
+    await assert.rejects(connection.paneStatus(99999n, request), {
+      name: "TmuxError",
+      code: "not_found",
+      operation: "pane.status",
+      serverInstance: owner,
+      effects: "none",
+    });
     const firstRuntime = outputToken === "node-current-pty";
     const previousCopy = await connection.copyMode(pane);
     assert.equal(previousCopy.serverInstance, owner);

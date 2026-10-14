@@ -137,6 +137,31 @@ class SessionSnapshot:
     def revision(self) -> int:
         """Server mutation revision of this session's most recent change."""
 
+class SessionWindowSelectionSnapshot:
+    """
+    Copy session-owned current and previous membership selection without changing shared windows.
+    """
+
+    @property
+    def server_instance(self) -> str:
+        """Server lifetime owning these memberships."""
+
+    @property
+    def session(self) -> int:
+        """Session whose selection history was observed."""
+
+    @property
+    def current_link(self) -> int:
+        """Currently selected membership in this session."""
+
+    @property
+    def previous_link(self) -> int | None:
+        """Most recently selected surviving alternative."""
+
+    @property
+    def revision(self) -> int:
+        """Session metadata revision observed by this query."""
+
 class SessionEventCursor:
     """Qualify one next-session-event position by its owning server lifetime."""
 
@@ -339,6 +364,33 @@ class WindowZoomSnapshot:
     def revision(self) -> int:
         """Shared-window metadata revision that produced this zoom state."""
 
+class WindowLayoutSnapshot:
+    """
+    Copy a shared window's complete and displayed partitions in tmux layout syntax.
+    """
+
+    @property
+    def server_instance(self) -> str:
+        """Server instance owning this window identity."""
+
+    @property
+    def window(self) -> int:
+        """Shared window whose partitions were copied."""
+
+    @property
+    def layout(self) -> str:
+        """Complete partition, including every pane hidden by zoom."""
+
+    @property
+    def visible_layout(self) -> str:
+        """
+        Currently displayed partition, containing only the fullscreen pane during zoom.
+        """
+
+    @property
+    def revision(self) -> int:
+        """Shared window revision establishing these partitions."""
+
 class WindowSnapshot:
     """
     Materialized window state shared by all sessions linked to that window.
@@ -500,6 +552,43 @@ class PaneTextSnapshot:
     @property
     def input_pending(self) -> bool:
         """Accepted input or terminal replies still await PTY delivery."""
+
+class PaneStatusSnapshot:
+    """Copy terminal storage and completed-program facts for one pane."""
+
+    @property
+    def server_instance(self) -> str:
+        """Server instance owning this pane identity."""
+
+    @property
+    def pane(self) -> int:
+        """
+        Pane whose retained terminal and completed-program state were observed.
+        """
+
+    @property
+    def history_size(self) -> int:
+        """
+        Retained primary scrollback rows, including while the alternate screen is active.
+        """
+
+    @property
+    def history_limit(self) -> int:
+        """Maximum retained primary scrollback rows."""
+
+    @property
+    def history_bytes(self) -> int:
+        """
+        Bytes requested by live libvterm allocations plus retained C++ history cell capacity.
+        """
+
+    @property
+    def dead(self) -> bool:
+        """Whether the PTY closed and an owned child wait status was collected."""
+
+    @property
+    def revision(self) -> int:
+        """Terminal revision plus one after completed-program death."""
 
 class CopyPosition:
     """
@@ -742,6 +831,11 @@ class ServerConnection:
         Materialize sessions and the first committed event after their snapshot boundary.
         """
 
+    def session_window_selection(self, session: int) -> SessionWindowSelectionSnapshot:
+        """
+        Copy session-owned current and previous memberships through one scoped native query.
+        """
+
     def subscribe_sessions(self) -> SessionEventStream:
         """
         Establish an atomic session baseline and an independently cancellable event stream.
@@ -888,6 +982,11 @@ class ServerConnection:
         Copy a shared window's owner-qualified zoom target and metadata revision.
         """
 
+    def window_layout(self, window: int) -> WindowLayoutSnapshot:
+        """
+        Copy complete and visible tmux layout strings without changing shared window geometry.
+        """
+
     def panes(self, window: int) -> list[PaneSnapshot]:
         """Materialize a shared window's panes in logical pane order."""
 
@@ -931,6 +1030,11 @@ class ServerConnection:
     def read_pane_text(self, id: int) -> PaneTextSnapshot:
         """
         Copy pane text with terminal freshness and program-input state, separately from raw bytes.
+        """
+
+    def pane_status(self, pane: int) -> PaneStatusSnapshot:
+        """
+        Observe primary history storage and completed program exit independently of pane metadata.
         """
 
     def enter_copy_mode(self, pane: int) -> None:

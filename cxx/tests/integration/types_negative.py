@@ -4,9 +4,25 @@ from tmux_cxx import AsyncServerConnection, PaneSplitOrientation, ServerConnecti
 def consumer(client: ServerConnection) -> None:
     """Require argument, return-assignment, and missing-export diagnostics."""
     client.rename_session("not-an-id", "next")
+    client.session_window_selection("not-a-session")
+    wrong_selection: str = client.session_window_selection(1)
+    selection = client.session_window_selection(1)
+    wrong_previous_link: str = selection.previous_link
+    selection.previous_link = 1
     client.select_layout(1, "even-horizontal")
     client.toggle_pane_zoom("not-a-pane")
     client.window_zoom("not-a-window")
+    client.window_layout("not-a-window")
+    client.pane_status("not-a-pane")
+    wrong_window_layout: str = client.window_layout(1)
+    wrong_pane_status: str = client.pane_status(1)
+    status = client.pane_status(1)
+    wrong_history_bytes: str = status.history_bytes
+    wrong_dead: str = status.dead
+    status.dead = False
+    layout = client.window_layout(1)
+    wrong_layout_text: int = layout.layout
+    layout.visible_layout = "changed"
     client.select_pane(1, "preserve")
     client.split_pane(1, PaneSplitOrientation.LEFT_RIGHT, zoom_new_pane="zoom")
     wrong_zoom: str = client.toggle_pane_zoom(1)
@@ -36,6 +52,10 @@ def consumer(client: ServerConnection) -> None:
     print(wrong_size)
     print(wrong_zoom)
     print(wrong_zoom_pane)
+    print(wrong_selection, wrong_previous_link)
+    print(
+        wrong_window_layout, wrong_pane_status, wrong_history_bytes, wrong_dead, wrong_layout_text
+    )
 
 
 async def async_consumer(client: AsyncServerConnection) -> None:
@@ -44,11 +64,17 @@ async def async_consumer(client: AsyncServerConnection) -> None:
     async facade.
     """
     await client.rename_session("not-an-id", "next")
+    await client.session_window_selection("not-a-session")
+    wrong_selection: str = await client.session_window_selection(1)
     await client.select_layout(1, "even-horizontal")
     await client.toggle_pane_zoom("not-a-pane")
+    await client.window_layout("not-a-window")
+    await client.pane_status("not-a-pane")
+    wrong_window_layout: str = await client.window_layout(1)
+    wrong_pane_status: str = await client.pane_status(1)
     await client.select_pane(1, "preserve")
     await client.resize_pane_to(1, "wide", 8)
     wrong: str = await client.sessions()
     wrong_zoom: str = await client.window_zoom(1)
     client.absent_export()
-    print(wrong, wrong_zoom)
+    print(wrong, wrong_zoom, wrong_window_layout, wrong_pane_status, wrong_selection)

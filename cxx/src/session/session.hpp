@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace tmux_cxx {
 /** @brief Own session naming, indexed window memberships, and the selected membership. */
@@ -19,6 +20,8 @@ struct Session {
     WindowLinkId current;         ///< Selected membership; zero only during final removal.
     options::OptionTable options; ///< Session-local option overrides inherited from the server.
     std::uint64_t revision;       ///< Most recent session mutation in the server revision sequence.
+    std::vector<WindowLinkId>
+        previous_windows{}; ///< Surviving alternatives in most-recent selection order.
 };
 /** @brief Reject invalid UTF-8, empty, oversized, or ambiguous tmux session names. */
 inline bool valid_session_name(std::string_view name) {

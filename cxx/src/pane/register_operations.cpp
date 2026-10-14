@@ -10,6 +10,7 @@
 #include <tmux_cxx/pane/operations/move_copy_cursor_to.hpp>
 #include <tmux_cxx/pane/operations/read_copy_mode.hpp>
 #include <tmux_cxx/pane/operations/read_pane_output.hpp>
+#include <tmux_cxx/pane/operations/read_pane_status.hpp>
 #include <tmux_cxx/pane/operations/read_pane_text.hpp>
 #include <tmux_cxx/pane/operations/resize_pane.hpp>
 #include <tmux_cxx/pane/operations/resize_pane_to.hpp>
@@ -32,6 +33,9 @@ Result<void> register_pane_operations(protocol::native::OperationRegistry &regis
         return registration;
     }
     if (auto registration = registry.add<ReadPaneText>(); !registration) {
+        return registration;
+    }
+    if (auto registration = registry.add<ReadPaneStatus>(); !registration) {
         return registration;
     }
     if (auto registration = registry.add<SplitPane>(); !registration) {

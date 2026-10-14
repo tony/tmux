@@ -72,9 +72,15 @@ void Server::State::remove_window_link(WindowLinkId window_link_id) {
     auto &session = sessions.at(window_link.session);
     auto &window = windows.at(window_link.window);
     session.windows.erase(window_link.index);
+    std::erase(session.previous_windows, window_link_id);
     if (session.current == window_link_id) {
-        session.current =
-            session.windows.empty() ? WindowLinkId{} : session.windows.begin()->second;
+        if (!session.previous_windows.empty()) {
+            session.current = session.previous_windows.front();
+            session.previous_windows.erase(session.previous_windows.begin());
+        } else {
+            session.current =
+                session.windows.empty() ? WindowLinkId{} : session.windows.begin()->second;
+        }
     }
     session.revision = ++revision;
     window.links.erase(window_link_id);

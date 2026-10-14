@@ -45,6 +45,20 @@ export interface SessionEventCursor {
   readonly nextSequence: bigint;
 }
 
+/** Copy session-owned current and previous membership selection without changing shared windows. */
+export interface SessionWindowSelectionSnapshot {
+  /** Server lifetime owning these memberships. */
+  readonly serverInstance: string;
+  /** Session whose selection history was observed. */
+  readonly session: bigint;
+  /** Currently selected membership in this session. */
+  readonly currentLink: bigint;
+  /** Most recently selected surviving alternative. */
+  readonly previousLink: bigint | null;
+  /** Session metadata revision observed by this query. */
+  readonly revision: bigint;
+}
+
 /** Pair materialized sessions with the first committed session event after their snapshot. */
 export interface SessionObservation {
   /** Sessions materialized at one server-thread boundary. */
@@ -124,6 +138,38 @@ export interface WindowZoomSnapshot {
   /** Pane filling the visible window, absent when the full partition is visible. */
   readonly pane: bigint | null;
   /** Shared-window metadata revision that produced this zoom state. */
+  readonly revision: bigint;
+}
+
+/** Copy a shared window's complete and displayed partitions in tmux layout syntax. */
+export interface WindowLayoutSnapshot {
+  /** Server instance owning this window identity. */
+  readonly serverInstance: string;
+  /** Shared window whose partitions were copied. */
+  readonly window: bigint;
+  /** Complete partition, including every pane hidden by zoom. */
+  readonly layout: string;
+  /** Currently displayed partition, containing only the fullscreen pane during zoom. */
+  readonly visibleLayout: string;
+  /** Shared window revision establishing these partitions. */
+  readonly revision: bigint;
+}
+
+/** Copy terminal storage and completed-program facts for one pane. */
+export interface PaneStatusSnapshot {
+  /** Server instance owning this pane identity. */
+  readonly serverInstance: string;
+  /** Pane whose retained terminal and completed-program state were observed. */
+  readonly pane: bigint;
+  /** Retained primary scrollback rows, including while the alternate screen is active. */
+  readonly historySize: number;
+  /** Maximum retained primary scrollback rows. */
+  readonly historyLimit: number;
+  /** Bytes requested by live libvterm allocations plus retained C++ history cell capacity. */
+  readonly historyBytes: bigint;
+  /** Whether the PTY closed and an owned child wait status was collected. */
+  readonly dead: boolean;
+  /** Terminal revision plus one after completed-program death. */
   readonly revision: bigint;
 }
 
@@ -380,6 +426,11 @@ export class ServerConnection {
   createSession(name: string, command?: string, options?: RequestOptions): Promise<SessionSnapshot>;
   /** Materialize session values from the connected server. */
   sessions(options?: RequestOptions): Promise<SessionSnapshot[]>;
+  /** Copy session-owned current and previous memberships through one scoped native query. */
+  sessionWindowSelection(
+    session: bigint,
+    options?: RequestOptions,
+  ): Promise<SessionWindowSelectionSnapshot>;
   /** Materialize sessions and the first committed event after their snapshot boundary. */
   observeSessions(options?: RequestOptions): Promise<SessionObservation>;
   /** Read retained committed events from an owner-qualified cursor. */
@@ -499,6 +550,10 @@ export class ServerConnection {
   togglePaneZoom(pane: bigint, options?: RequestOptions): Promise<WindowZoomSnapshot>;
   /** Copy a shared window's owner-qualified zoom target and metadata revision. */
   windowZoom(window: bigint, options?: RequestOptions): Promise<WindowZoomSnapshot>;
+  /** Copy complete and visible tmux layout strings without changing shared window geometry. */
+  windowLayout(window: bigint, options?: RequestOptions): Promise<WindowLayoutSnapshot>;
+  /** Observe primary history storage and completed program exit independently of pane metadata. */
+  paneStatus(pane: bigint, options?: RequestOptions): Promise<PaneStatusSnapshot>;
   /** Store up to 256 KiB under an explicit server-global paste-buffer name. */
   setPasteBuffer(name: string, bytes: Uint8Array, options?: RequestOptions): Promise<void>;
   /** Copy arbitrary bytes from one explicitly named server-global paste buffer. */

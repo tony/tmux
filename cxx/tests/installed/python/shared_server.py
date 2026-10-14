@@ -112,6 +112,18 @@ async def exercise_async(socket: str, session: int, pane: int) -> None:
     async with tmux_cxx.AsyncServerConnection(socket) as connection:
         baseline = await connection.observe_sessions()
         assert baseline.sessions[0].id == session
+        selection = await connection.session_window_selection(session)
+        assert selection.server_instance == baseline.next_event.server_instance
+        assert selection.session == session and selection.current_link == baseline.sessions[0].link
+        assert selection.previous_link is None
+        layout = await connection.window_layout(baseline.sessions[0].window)
+        assert layout.server_instance == baseline.next_event.server_instance
+        assert layout.window == baseline.sessions[0].window and layout.layout
+        assert layout.visible_layout == layout.layout
+        status = await connection.pane_status(pane)
+        assert status.server_instance == baseline.next_event.server_instance and status.pane == pane
+        assert status.history_size <= status.history_limit and status.history_bytes >= 0
+        assert not status.dead
         stream = await connection.subscribe_sessions()
         pending = asyncio.create_task(stream.next())
         await connection.rename_session(session, "installed-async")
@@ -155,7 +167,18 @@ def observe_session(socket: str, record: Path) -> None:
         assert observation.sessions[0].id == session_id
         assert observation.sessions[0].name == "installed-node"
         assert observation.sessions[0].pane == pane_id
+        selection = observer.session_window_selection(session_id)
+        assert selection.server_instance == owner and selection.session == session_id
+        assert selection.current_link == observation.sessions[0].link
+        assert selection.previous_link is None
         window = observation.sessions[0].window
+        layout = observer.window_layout(window)
+        assert layout.server_instance == owner and layout.window == window and layout.layout
+        assert layout.visible_layout == layout.layout
+        status = observer.pane_status(pane_id)
+        assert status.server_instance == owner and status.pane == pane_id
+        assert status.history_size <= status.history_limit and status.history_bytes >= 0
+        assert not status.dead
         assert observer.window_options(None).mode_keys == tmux_cxx.WindowModeKeys.VI
         zoom = observer.window_zoom(window)
         assert zoom.server_instance == owner and zoom.window == window and zoom.pane is None

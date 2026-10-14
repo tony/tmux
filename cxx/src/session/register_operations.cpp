@@ -5,6 +5,7 @@
 #include <tmux_cxx/session/operations/list_sessions.hpp>
 #include <tmux_cxx/session/operations/observe_sessions.hpp>
 #include <tmux_cxx/session/operations/read_session_events.hpp>
+#include <tmux_cxx/session/operations/read_session_window_selection.hpp>
 #include <tmux_cxx/session/operations/rename_session.hpp>
 #include <tmux_cxx/session/operations/set_session_option.hpp>
 #include <tmux_cxx/session/operations/wait_session_events.hpp>
@@ -32,6 +33,8 @@ Result<void> register_session_operations(protocol::native::OperationRegistry &re
     if (auto registration = registry.add<KillSession>(); !registration) {
         return registration;
     }
-    return registry.add<SetSessionOption>();
+    if (auto registration = registry.add<SetSessionOption>(); !registration)
+        return registration;
+    return registry.add<ReadSessionWindowSelection>();
 }
 } // namespace tmux_cxx

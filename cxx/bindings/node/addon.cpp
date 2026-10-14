@@ -72,12 +72,14 @@ session_event_stream_object(Napi::Env env,
 /** @brief Closed set of materialized native results awaiting JavaScript translation. */
 using NodeOperationValue = std::variant<
     std::monostate, tmux_cxx::SessionSnapshot, std::vector<tmux_cxx::SessionSnapshot>,
-    tmux_cxx::SessionObservation, tmux_cxx::ClientSnapshot, std::vector<tmux_cxx::ClientSnapshot>,
+    tmux_cxx::SessionWindowSelectionSnapshot, tmux_cxx::SessionObservation,
+    tmux_cxx::ClientSnapshot, std::vector<tmux_cxx::ClientSnapshot>,
     tmux_cxx::StockConnectionCompatibility, tmux_cxx::WindowSnapshot, tmux_cxx::WindowLinkSnapshot,
     std::vector<tmux_cxx::WindowLinkSnapshot>, tmux_cxx::PaneSnapshot,
     std::vector<tmux_cxx::PaneSnapshot>, tmux_cxx::PaneTextSnapshot, tmux_cxx::SessionEventBatch,
     std::optional<tmux_cxx::PasteBufferSnapshot>, std::vector<tmux_cxx::PasteBufferSnapshot>,
-    tmux_cxx::WindowOptionsSnapshot, tmux_cxx::WindowZoomSnapshot, tmux_cxx::CopyModeSnapshot,
+    tmux_cxx::WindowOptionsSnapshot, tmux_cxx::WindowZoomSnapshot, tmux_cxx::WindowLayoutSnapshot,
+    tmux_cxx::PaneStatusSnapshot, tmux_cxx::CopyModeSnapshot,
     std::shared_ptr<tmux_cxx::SessionEventStream>, std::string>;
 
 /** @brief Materialize snapshot identities as exact bigint values on the JavaScript thread. */
@@ -89,6 +91,22 @@ Napi::Object session_object(Napi::Env env, const tmux_cxx::SessionSnapshot &sess
     object.Set("pane", Napi::BigInt::New(env, session.pane.value));
     object.Set("name", Napi::String::New(env, session.name));
     object.Set("revision", Napi::BigInt::New(env, session.revision));
+    return object;
+}
+/** @brief Materialize session-owned current and previous window memberships as exact identities. */
+Napi::Object
+session_window_selection_object(Napi::Env env,
+                                const tmux_cxx::SessionWindowSelectionSnapshot &selection) {
+    auto object = Napi::Object::New(env);
+    object.Set("serverInstance", Napi::String::New(env, selection.server_instance));
+    object.Set("session", Napi::BigInt::New(env, selection.session.value));
+    object.Set("currentLink", Napi::BigInt::New(env, selection.current_link.value));
+    if (selection.previous_link) {
+        object.Set("previousLink", Napi::BigInt::New(env, selection.previous_link->value));
+    } else {
+        object.Set("previousLink", env.Null());
+    }
+    object.Set("revision", Napi::BigInt::New(env, selection.revision));
     return object;
 }
 /** @brief Materialize an owner-qualified session event position as exact JavaScript values. */
@@ -253,6 +271,16 @@ Napi::Object window_zoom_object(Napi::Env env, const tmux_cxx::WindowZoomSnapsho
     object.Set("revision", Napi::BigInt::New(env, zoom.revision));
     return object;
 }
+/** @brief Materialize owner-qualified saved and visible layout strings with exact identities. */
+Napi::Object window_layout_object(Napi::Env env, const tmux_cxx::WindowLayoutSnapshot &layout) {
+    auto object = Napi::Object::New(env);
+    object.Set("serverInstance", Napi::String::New(env, layout.server_instance));
+    object.Set("window", Napi::BigInt::New(env, layout.window.value));
+    object.Set("layout", Napi::String::New(env, layout.layout));
+    object.Set("visibleLayout", Napi::String::New(env, layout.visible_layout));
+    object.Set("revision", Napi::BigInt::New(env, layout.revision));
+    return object;
+}
 /** @brief Materialize membership identities as bigints and the bounded session index as a number.
  */
 Napi::Object window_link_object(Napi::Env env, const tmux_cxx::WindowLinkSnapshot &link) {
@@ -329,6 +357,19 @@ Napi::Object pane_text_object(Napi::Env env, const tmux_cxx::PaneTextSnapshot &t
     object.Set("lines", lines);
     return object;
 }
+/** @brief Materialize retained pane history and completed-program state without narrowing byte
+ * counts. */
+Napi::Object pane_status_object(Napi::Env env, const tmux_cxx::PaneStatusSnapshot &status) {
+    auto object = Napi::Object::New(env);
+    object.Set("serverInstance", Napi::String::New(env, status.server_instance));
+    object.Set("pane", Napi::BigInt::New(env, status.pane.value));
+    object.Set("historySize", Napi::Number::New(env, status.history_size));
+    object.Set("historyLimit", Napi::Number::New(env, status.history_limit));
+    object.Set("historyBytes", Napi::BigInt::New(env, status.history_bytes));
+    object.Set("dead", Napi::Boolean::New(env, status.dead));
+    object.Set("revision", Napi::BigInt::New(env, status.revision));
+    return object;
+}
 /** @brief Materialize absolute frozen-backing coordinates on the JavaScript thread. */
 Napi::Object copy_position_object(Napi::Env env, tmux_cxx::CopyPosition position) {
     auto object = Napi::Object::New(env);
@@ -403,8 +444,14 @@ Napi::Value to_javascript(Napi::Env env, const NodeOperationValue &operation_val
     if (auto text = std::get_if<tmux_cxx::PaneTextSnapshot>(&operation_value)) {
         return pane_text_object(env, *text);
     }
+    if (auto status = std::get_if<tmux_cxx::PaneStatusSnapshot>(&operation_value)) {
+        return pane_status_object(env, *status);
+    }
     if (auto session = std::get_if<tmux_cxx::SessionSnapshot>(&operation_value)) {
         return session_object(env, *session);
+    }
+    if (auto selection = std::get_if<tmux_cxx::SessionWindowSelectionSnapshot>(&operation_value)) {
+        return session_window_selection_object(env, *selection);
     }
     if (auto sessions = std::get_if<std::vector<tmux_cxx::SessionSnapshot>>(&operation_value)) {
         auto array = Napi::Array::New(env, sessions->size());
@@ -472,6 +519,9 @@ Napi::Value to_javascript(Napi::Env env, const NodeOperationValue &operation_val
     }
     if (auto zoom = std::get_if<tmux_cxx::WindowZoomSnapshot>(&operation_value)) {
         return window_zoom_object(env, *zoom);
+    }
+    if (auto layout = std::get_if<tmux_cxx::WindowLayoutSnapshot>(&operation_value)) {
+        return window_layout_object(env, *layout);
     }
     return env.Undefined();
 }
@@ -851,6 +901,8 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                 {
                     InstanceMethod("createSession", &NodeServerConnection::create_session),
                     InstanceMethod("sessions", &NodeServerConnection::sessions),
+                    InstanceMethod("sessionWindowSelection",
+                                   &NodeServerConnection::session_window_selection),
                     InstanceMethod("observeSessions", &NodeServerConnection::observe_sessions),
                     InstanceMethod("subscribeSessions", &NodeServerConnection::subscribe_sessions),
                     InstanceMethod("readSessionEvents", &NodeServerConnection::read_session_events),
@@ -883,6 +935,7 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                     InstanceMethod("selectPane", &NodeServerConnection::select_pane),
                     InstanceMethod("togglePaneZoom", &NodeServerConnection::toggle_pane_zoom),
                     InstanceMethod("windowZoom", &NodeServerConnection::window_zoom),
+                    InstanceMethod("windowLayout", &NodeServerConnection::window_layout),
                     InstanceMethod("panes", &NodeServerConnection::panes),
                     InstanceMethod("setPasteBuffer", &NodeServerConnection::set_paste_buffer),
                     InstanceMethod("addPasteBuffer", &NodeServerConnection::add_paste_buffer),
@@ -895,6 +948,7 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                     InstanceMethod("sendPaneInput", &NodeServerConnection::send_pane_input),
                     InstanceMethod("readPaneOutput", &NodeServerConnection::read_pane_output),
                     InstanceMethod("readPaneText", &NodeServerConnection::read_pane_text),
+                    InstanceMethod("paneStatus", &NodeServerConnection::pane_status),
                     InstanceMethod("enterCopyMode", &NodeServerConnection::enter_copy_mode),
                     InstanceMethod("moveCopyCursor", &NodeServerConnection::move_copy_cursor),
                     InstanceMethod("moveCopyCursorTo", &NodeServerConnection::move_copy_cursor_to),
@@ -963,6 +1017,15 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
         return queue_operation<tmux_cxx::ListSessions>(
             info, /** @copybrief tmux_cxx::ServerConnection::sessions */
             [](tmux_cxx::ServerConnection &connection) { return connection.sessions(); });
+    }
+    /** @brief Observe current and previous window memberships owned by one exact session. */
+    Napi::Value session_window_selection(const Napi::CallbackInfo &info) {
+        const auto session = tmux_cxx::SessionId{id_arg(info, 0)};
+        return queue_operation<tmux_cxx::ReadSessionWindowSelection>(
+            info, /** @copybrief tmux_cxx::ServerConnection::session_window_selection */
+            [session](tmux_cxx::ServerConnection &connection) {
+                return connection.session_window_selection(session);
+            });
     }
     /** @brief Queue an atomic session catalog and following event cursor observation. */
     Napi::Value observe_sessions(const Napi::CallbackInfo &info) {
@@ -1259,6 +1322,15 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                 return connection.window_zoom(window);
             });
     }
+    /** @brief Observe saved and visible canonical layouts for one exact shared window. */
+    Napi::Value window_layout(const Napi::CallbackInfo &info) {
+        const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
+        return queue_operation<tmux_cxx::ReadWindowLayout>(
+            info, /** @copybrief tmux_cxx::ServerConnection::window_layout */
+            [window](tmux_cxx::ServerConnection &connection) {
+                return connection.window_layout(window);
+            });
+    }
     /** @brief Queue window-owned pane geometry for a validated window identity. */
     Napi::Value panes(const Napi::CallbackInfo &info) {
         const auto window = tmux_cxx::WindowId{id_arg(info, 0)};
@@ -1353,6 +1425,15 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
         return queue_operation<tmux_cxx::ReadPaneText>(
             info, /** @copybrief tmux_cxx::ServerConnection::read_pane_text */
             [id](tmux_cxx::ServerConnection &connection) { return connection.read_pane_text(id); });
+    }
+    /** @brief Observe retained history and completed-program state for one exact pane. */
+    Napi::Value pane_status(const Napi::CallbackInfo &info) {
+        const auto pane = tmux_cxx::PaneId{id_arg(info, 0)};
+        return queue_operation<tmux_cxx::ReadPaneStatus>(
+            info, /** @copybrief tmux_cxx::ServerConnection::pane_status */
+            [pane](tmux_cxx::ServerConnection &connection) {
+                return connection.pane_status(pane);
+            });
     }
     /** @brief Freeze retained terminal backing for a pane without replacing an existing mode. */
     Napi::Value enter_copy_mode(const Napi::CallbackInfo &info) {
