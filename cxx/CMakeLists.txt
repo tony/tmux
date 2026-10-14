@@ -315,8 +315,9 @@ add_library(tmux_cxx_server STATIC
   src/window/operations/create_window.cpp
   src/window/operations/rename_window.cpp src/window/operations/rename_window_command.cpp
   src/window/operations/select_layout.cpp src/window/operations/select_layout_command.cpp
-  src/window/operations/next_layout.cpp
-  src/window/operations/previous_layout.cpp
+  src/window/operations/next_layout.cpp src/window/operations/next_layout_command.cpp
+  src/window/operations/previous_layout.cpp src/window/operations/previous_layout_command.cpp
+  src/window/register_key_bindings.cpp src/window/operations/next_layout_key_binding.cpp
   src/window/register_commands.cpp src/window/operations/new_window_command.cpp
   src/window_link/register_operations.cpp
   src/window_link/register_commands.cpp src/window_link/window_target.cpp
@@ -475,6 +476,7 @@ if(BUILD_TESTING)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
     tests/cpp/window_layout_test.cpp
     tests/cpp/window_layout_cycle_test.cpp
+    tests/cpp/window_layout_commands_test.cpp
     tests/cpp/command_registry_test.cpp tests/cpp/control_command_line_test.cpp
     tests/cpp/session_target_test.cpp
     tests/cpp/session_commands_test.cpp
@@ -563,6 +565,15 @@ if(BUILD_TESTING)
     add_test(NAME python-copy-mode-clients COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/pc-attach"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_copy_mode_clients.py")
+    add_test(NAME python-layout-cycle-clients COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/pl-cycle"
+      -m "not slow" "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_layout_cycles.py")
+    add_test(NAME python-layout-cycle-reference COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/pl-cref"
+      -m slow "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_layout_cycles.py")
+    set_tests_properties(python-layout-cycle-reference PROPERTIES
+      ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     # Layout reference matrices retain five-second bounds outside the mid loop.
     function(tmux_cxx_add_layout_reference_test name case)
       add_test(NAME "python-layout-${name}" COMMAND "${Python_EXECUTABLE}" -m pytest -q
@@ -591,6 +602,7 @@ if(BUILD_TESTING)
     set_tests_properties(python-server python-shared-server python-session-events
       python-native-protocol python-stock-compatibility
       python-stock-commands python-stock-session-lifecycle python-stock-copy-mode
+      python-layout-cycle-clients
       python-copy-mode-clients python-tooling
       node-server node-server-lts PROPERTIES
       ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "mid"

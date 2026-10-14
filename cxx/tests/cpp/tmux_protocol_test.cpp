@@ -219,7 +219,8 @@ TEST(TmuxProtocol, CompatibilitySeparatesEvidenceFromReleaseClaims) {
     EXPECT_TRUE(std::ranges::contains(
         report.limitations,
         "the prefix table contains C-b send-prefix, quote and percent split, d detach, "
-        "o next-pane, [ copy mode, ] default paste, n/p window navigation, and digit window "
+        "o next-pane, [ copy mode, ] default paste, n/p window navigation, Space layout "
+        "cycling, and digit window "
         "indices; missing indices preserve selection and attachment and report a bounded "
         "client error; creation keys and configurable tables remain "
         "unsupported"));

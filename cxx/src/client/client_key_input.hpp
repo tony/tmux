@@ -35,7 +35,8 @@ class ClientKeyInput {
      * input lacks capacity.
      *
      * Absent capacity discards unbound program bytes; zero capacity retains them for retry.
-     * Input admission, selection, or pane-mode changes return before the retained suffix. */
+     * Input admission, selection, pane-mode, or layout changes return before the retained suffix.
+     */
     Result<key_table::KeyBindingEffect> route_pending(
         Server &server, ClientId client, ClientSelection selection,
         const SessionPrefixKeys &prefix_keys, std::optional<std::size_t> program_input_capacity,

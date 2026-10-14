@@ -97,7 +97,8 @@ ClientTerminalRouteOutcome ClientTerminalRouting::route_ready_io(
         }
         if (*key_input != key_table::KeyBindingEffect::client_selection_changed &&
             *key_input != key_table::KeyBindingEffect::pane_program_input_changed &&
-            *key_input != key_table::KeyBindingEffect::pane_mode_changed) {
+            *key_input != key_table::KeyBindingEffect::pane_mode_changed &&
+            *key_input != key_table::KeyBindingEffect::window_layout_changed) {
             break;
         }
     }

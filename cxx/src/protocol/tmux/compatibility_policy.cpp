@@ -57,12 +57,14 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
         "absolute sizes, zoom, mouse resizing, implicit targets, and layout notifications are "
         "unsupported");
     report.limitations.push_back(
-        "select-layout requires exact -t session:index and one of seven named presets; "
-        "main sizes use defaults; prefixes, options, cycling, custom layouts, hooks, and "
+        "select-layout requires exact -t session:index and a named preset or -n/-p; "
+        "next-layout and previous-layout require the same explicit target; main sizes use "
+        "defaults; name prefixes, other options, custom layouts, hooks, and "
         "layout notifications are unsupported");
     report.limitations.push_back(
         "named layouts follow tmux 3.7 geometry; tmux 3.4 residual allocation to the final "
-        "pane in even layouts and secondary main-layout strips is not reproduced");
+        "pane in even layouts and secondary main-layout strips is not reproduced; "
+        "cycling uses all seven modern presets instead of the five-preset 3.4 order");
     report.limitations.push_back(
         "window names require nonempty UTF-8, at most 128 bytes, and no ASCII controls or DEL; "
         "hooks and window-selection notifications remain unsupported");
@@ -150,7 +152,8 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
                                      "capability-sensitive glyphs or styles");
         report.limitations.push_back(
             "the prefix table contains C-b send-prefix, quote and percent split, d detach, "
-            "o next-pane, [ copy mode, ] default paste, n/p window navigation, and digit window "
+            "o next-pane, [ copy mode, ] default paste, n/p window navigation, Space layout "
+            "cycling, and digit window "
             "indices; missing indices preserve selection and attachment and report a bounded "
             "client error; creation keys and configurable tables remain "
             "unsupported");

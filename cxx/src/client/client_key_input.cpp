@@ -84,7 +84,8 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
             }
             if (**binding == key_table::KeyBindingEffect::client_selection_changed ||
                 **binding == key_table::KeyBindingEffect::pane_program_input_changed ||
-                **binding == key_table::KeyBindingEffect::pane_mode_changed) {
+                **binding == key_table::KeyBindingEffect::pane_mode_changed ||
+                **binding == key_table::KeyBindingEffect::window_layout_changed) {
                 return **binding;
             }
             continue;
