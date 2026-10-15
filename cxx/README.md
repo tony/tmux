@@ -607,6 +607,15 @@ Node offers the same operations as promises: `enterCopyMode`,
 Choices use checked string unions, such as `"right"`, `"line_start"`, and
 `"cancel_mode"`; snapshot ownership and revisions use exact integers.
 
+Copy snapshots identify their source through `source`.
+Python exposes `ProgramHistorySource | CommandOutputSource`; Node narrows on
+`source.kind`, either `"program_history"` or `"command_output"`.
+Program sources retain the captured parser revision, history count, alternate
+screen, completeness, and history gap. Command sources retain their own parser
+revision, completeness, and discarded-prefix evidence. Display freshness belongs
+to the pane and remains independent of either parser's revision.
+Command-output backing is internal while the command prompt remains unfinished.
+
 Stock `copy-mode -t %pane` and `send-keys -X [-N count] -t %pane action`
 require explicit pane targets. Counts are positive; boundary and selection
 actions ignore them as stock tmux does. Unsupported syntax fails before
@@ -806,6 +815,19 @@ rebuilds the report from the same catalogs while preserving adaptations recorded
 on the client.
 
 `protocol/native/` owns framing and version/capability negotiation. `connection/` owns native request sockets, admission, pinned server identity, and request-local cancellation/deadlines/effect observations. Entity-local connection adapters encode each operation through the same scoped invocation boundary. Python and Node translate values, errors, bytes, and scheduling; C++ owns tmux validation and behavior. All production inputs remain independent of the surrounding read-only C tmux tree.
+
+Native protocol version 2 carries the tagged copy-source schema. Rebuild native
+controllers and the daemon together; version-1 peers fail negotiation before
+operation effects. Stock tmux protocol profiles remain independent.
+
+`PaneCopyMode` owns navigation and an optional `PaneCommandOutput` parser under
+one cancellation lifetime. Command output never enters the program parser, raw
+PTY stream, or program-input queue. Its parser retains entry geometry while the
+copy view reflows independently; later geometry-sensitive command escapes still
+use those entry dimensions. Appends map positions through surviving parser rows,
+view reflow, and bounded prefix eviction. Collapsed wrap boundaries resolve to
+the same visible position. Overwritten text has no content identity. Successful
+resize retains the established behavior of clearing selection.
 
 `observe_sessions`/`observeSessions` returns copied sessions and the first committed event after that atomic snapshot. `read_session_events`/`readSessionEvents` reads retained changes immediately; `wait_session_events`/`waitSessionEvents` waits for at most 750 milliseconds and returns an empty batch at its deadline. Native replies must retain the pinned server owner and continue the requested sequence exactly. The 4,096-record journal reports a gap after discarded history.
 

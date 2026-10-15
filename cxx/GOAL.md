@@ -18,7 +18,7 @@ through the existing command queue. Printed results use pane view mode;
 errors remain recoverable client messages. The complete acceptance contract
 remains active.
 
-- [ ] P0: Add bounded `PaneCommandOutput` backing reused by copy/view mode.
+- [x] P0: Add bounded `PaneCommandOutput` backing reused by copy/view mode.
   Distinguish its source from captured terminal history, preserve navigation
   across appended output, and prepare resize without changing program state.
 - [ ] P1: Give `ClientPrompt` ownership of editing, cursor, captured target
@@ -41,9 +41,11 @@ remains active.
 The catalog-metadata part of P2 is verified: frozen catalogs retain canonical
 syntax, support notes, and actual key bindings; identification and attachment
 share report assembly. Client-local prerequisites and the prompt remain open.
-P0 also needs source-qualified copy snapshots, independent pane display freshness,
-exact prefix-eviction displacement, and explicit native wire evolution. A terminal
-snapshot cannot clone parser continuation.
+P0 is verified with source-qualified copy snapshots, independent pane display
+freshness, exact prefix-eviction displacement, and native wire version 2. Its
+command parser retains entry geometry while the view reflows independently;
+a terminal snapshot cannot clone parser continuation. All eight configured
+gates passed. The backing is internal until prompt execution is connected.
 
 ## Verified checkpoint: natural pane exit
 

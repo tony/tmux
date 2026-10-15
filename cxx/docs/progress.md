@@ -2623,3 +2623,57 @@ hooks, broader protocol detection, observation recovery, platform coverage, MCP,
 benchmarks, and the complete architectural sweep remain required. The full goal
 stays active. All 48 pre-existing research files remain excluded from commits.
 Nothing has been pushed.
+
+## Command-output backing checkpoint
+
+`PaneCopyMode` now owns navigation and its optional `PaneCommandOutput` parser
+under one cancellation lifetime. Printed output retains parser continuation,
+styles, and bounded rows without entering the program parser, PTY observation,
+or program-input queue. The parser keeps entry geometry while the copy view
+reflows independently. Appends map surviving physical source slots through
+reflow and exact prefix eviction; overwritten text has no content identity.
+
+Copy snapshots distinguish `ProgramHistorySource` from `CommandOutputSource`.
+Python exposes their union; Node exposes a discriminated union and exact integer
+revisions. Native wire version 2 carries only the selected source's evidence.
+Bundled controllers and daemon require matching rebuilds; version-1 native peers
+reject before effects. Stock tmux profiles retain their independent wire version.
+Pane-owned display freshness no longer combines independent parser sequences.
+
+Terminal retention now reports exact cumulative row loss and history clears.
+The deterministic external libvterm bridge also retains outgoing primary rows
+when a full-height upward scroll bypasses its usual move callback. Direct erase
+and alternate screens remain distinct. Locked source and generated digests
+verify the transformation. Controlled failures prove this repair, first-append
+parser failure retention, coordinate mapping, source validation, and freshness.
+
+The analysis gate uses the locked official `run-clang-tidy` driver with actual
+CMake compile commands and generated prerequisites. It verifies every completed
+source and analyzer argument, then checks the installed consumer. A fatal probe
+exercises the driver itself. A typed required-event helper removes unchecked
+queue-test unwraps while preserving outcomes, ordering, absence, and exceptions.
+This avoids duplicate object compilation in analysis without reducing checks,
+source coverage, native build coverage, or the five-minute deadline.
+
+| Configured gate | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, generation | PASS | 17.90 s |
+| Strict documentation and controlled failures | PASS | 141.23 s |
+| Configured analysis and fatal probe | PASS | 248.48 s |
+| Instrumented native and binding suites | PASS | 150.02 s |
+| Protocol, terminal, and format fuzzing | PASS | 5.34 s |
+| Installed native, Python, and Node products | PASS | 104.42 s |
+| Independent build and install | PASS | 108.89 s |
+| Clang C++23, GCC C++23, Clang C++26 | PASS | 176.50 s |
+
+All eight gates passed against unchanged source in `_build/command-output-final/`.
+Each compiler passed 367 CTest entries; documentation inventoried 2,352 native
+callables. Analysis audited all 382 expected sources and retained its existing
+nonfatal diagnostic policy. Independent changed-line and diagnostic reviews found
+no material defect in this slice. Every configured gate met its budget; several
+outer checks remain above stretch targets.
+
+This completes internal backing P0 only. Prompt editing, registered opening,
+attached command scheduling, output delivery, and real-client acceptance remain
+P1-P4 work. The complete objective remains active. All 48 pre-existing research
+files remain excluded from commits. Nothing has been pushed.
