@@ -64,6 +64,26 @@ remain unsupported. Identification and departure handshakes have 900 ms
 bounds; an attached session has no operation timeout. Pending diagnostic output
 is bounded to 1 MiB with a 900 ms progress deadline.
 
+## Program exit
+
+A completed program drains its final PTY output before its pane disappears.
+Surviving panes reclaim the layout space; an empty shared window loses every
+session membership. Empty sessions close, and surviving sessions select their
+previous available window. Linked sessions observe the same pane and layout
+changes. Retain-on-exit options, respawning, and exit hooks remain open.
+
+Admitted output waits can receive a final match before removal. A wait whose
+match cannot arrive reports `closed`; a later request using a removed pane
+reports `not_found`. Attached control clients receive queued final raw bytes
+before session-closure notifications and `%exit`. These copies use bounded
+queues; they do not prove remote receipt or final-screen visibility. Output
+budgets rotate among panes so one busy pane cannot strand another's final tail.
+
+When their session ends, ordinary clients restore terminals and exit
+successfully with `[exited]`, independently of the program's exit status.
+The automatically launched daemon retires after its sessions and connections
+end. Explicit `serve` remains available for new requests until stopped.
+
 ## Command groups and wait channels
 
 Each client has its own FIFO. The complete submitted group is parsed before
@@ -862,17 +882,19 @@ Stock `has-session` (alias `has`) and `kill-session` require an explicit
 including leading zeros, without falling back to names. A successful query
 has empty output; a missing session returns an error. Deletion preserves
 windows linked into another session and restores selected ordinary clients.
-The named control
-channel adaptation also applies after its selected session is destroyed.
+Previously attached ordinary and control clients exit when their session is
+destroyed. The named control-channel adaptation applies to initially unattached
+clients.
 Implicit targets, extra operands, and `-a`/`-C`/`-g` deletion forms remain
-unsupported and are rejected before effects. Terminal restoration failures
-can report effects already performed on earlier clients.
+unsupported and are rejected before effects. Session destruction disconnects
+an unusable client terminal and continues removing the session; explicit detach
+still reports terminal restoration errors.
 
 ## Compatibility evidence
 
 The shared-server integration test creates a PTY-backed session through the C++ CLI, mutates it through Python and Node, and inspects that same state with an unmodified tmux 3.4 client. It also exercises bytes, errors, and persistence after disposal.
 
-Separate real-client tests cover detached named creation, listing, renaming, global and targeted prefix assignment, pane splitting and selection, named-buffer storage/paste/deletion, multi-pane redraw, attachment, resize, active-pane traffic, detachment, and registered command groups with unmodified tmux 3.4 and 3.7 binaries. Control cases also cover no-replay attachment, session switching, linked-pane output, session rename/catalog notifications, and detachment after selected-session removal. Queue cases cover waits, cancellation, stdout/stderr delivery, preflight rejection, and errors that discard only the remainder of their group. The stock adapter detects the clients' distinct imsg layouts from descriptor markers. It retains unknown release evidence because both layouts use protocol integer 8.
+Separate real-client tests cover detached named creation, listing, renaming, global and targeted prefix assignment, pane splitting and selection, named-buffer storage/paste/deletion, multi-pane redraw, attachment, resize, active-pane traffic, detachment, natural program exit, and registered command groups with unmodified tmux 3.4 and 3.7 binaries. Control cases also cover no-replay attachment, session switching, linked-pane output, session rename/catalog notifications, final-output draining, and exit after selected-session removal. Queue cases cover waits, cancellation, stdout/stderr delivery, preflight rejection, and errors that discard only the remainder of their group. The stock adapter detects the clients' distinct imsg layouts from descriptor markers. It retains unknown release evidence because both layouts use protocol integer 8.
 
 Reverse-role tests select a declared profile before connecting, obtain release evidence from the connected server through `#{version}`, and query typed session names. Both mismatched profile pairs are rejected before the same owned server accepts the correct pair. This establishes a narrow command-mode subset, not general command execution.
 

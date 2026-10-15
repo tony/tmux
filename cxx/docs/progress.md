@@ -2512,3 +2512,61 @@ gaps. Configuration discovery, shell/cwd policy, hooks, protocol detection,
 recovery, platform coverage, MCP, benchmarks, and the complete architectural
 sweep remain open. The full objective stays active. Study files remain
 untracked and excluded from commits. Nothing has been pushed.
+
+## Natural pane exit — 2026-10-15
+
+`PaneExit` separates completed-child collection, bounded PTY draining, final
+output publication, and graph retirement. Completed panes receive one PTY
+service pass per daemon turn. Native waiters can consume a final match before
+removal; control feeds share publication turns and copy final bytes into
+bounded queues. Publication does not prove remote receipt or final rendering.
+
+Window-owned removal preserves survivor geometry, active selection, zoom,
+and linked views. Empty shared windows lose every membership; only empty
+sessions close. Client departure retains explicit-detach versus session-exit
+meaning. An unusable terminal disconnects only its client during destruction.
+The automatically launched daemon retires after sessions and connections end;
+explicit serving remains available.
+
+Native and real C++/tmux 3.4/3.7 tests cover both child/PTY completion orders,
+multi-turn final output, shared-window cascades, descendant-held slave
+descriptors, normal exit status, terminal restoration, and owned cleanup.
+Controlled negatives prove final-drain publication, runnable collection,
+fair output turns, and departure reset. Independent changed-line review and
+a five-file scheduling supplement found no remaining material issue.
+
+| Configured gate | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, generation | PASS | 16.82 s |
+| Documentation and controlled failures | PASS | 130.48 s |
+| Configured analysis and fatal probe | PASS | 43.34 s |
+| Instrumented native and binding suites | PASS | 59.94 s |
+| Protocol, terminal, and format fuzzing | PASS | 5.02 s |
+| Installed native, Python, and Node products | PASS | 64.81 s |
+| Independent build and install | PASS | 98.78 s |
+| Clang C++23, GCC C++23, Clang C++26 | PASS | 63.81 s |
+
+All eight gates passed against unchanged source in
+`_build/pane-exit-compatibility-final/`. Each compiler passed 342 CTest entries,
+including 311 native tests. The full campaign took 483.39 seconds; each
+configured gate met its own budget. Fresh analysis, documentation, and build
+checks remain above stretch targets. The first documentation attempt caught
+a second sentence inside a brief; separating its necessary contract detail
+fixed the failure without changing policy.
+
+The compatibility review caught stale declarations for control departure,
+prefix-c, new-window defaults, and optional attachment targets. The corrected
+assertions failed before their declarations were updated; the final campaign
+includes those corrections. Support tiers and reverse-role limits retain
+their declared scope.
+
+Only this checkpoint record and the next-slice plan changed after the gates;
+strict documentation checks also cover those reporting changes. Retain-on-exit,
+respawning, exit hooks, and broader descendant cleanup remain open. A shared-state
+retirement error still stops the daemon with a failure status.
+
+The client command prompt is next. Configuration discovery, shell/cwd policy,
+hooks, broader protocol detection, observation recovery, platform coverage,
+MCP, benchmarks, and the full architectural sweep remain required. The complete
+goal stays active. All 48 pre-existing study files remain untracked and excluded
+from commits. Nothing has been pushed.

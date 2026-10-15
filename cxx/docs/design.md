@@ -48,6 +48,17 @@ intent remains window-owned and unchanged.
 
 A pane owns its PTY, program-input queue, terminal state, and raw-output retention. `PaneProgram` owns its direct child and pidfd separately. Pane removal closes the PTY and requests HUP. The server keeps child ownership until nonblocking reaping completes, escalating to KILL after 250 milliseconds. Explicit shutdown has a 700-millisecond bound and reports a child that outlives it. A child also receives KILL if its owning daemon dies. External collection relinquishes child ownership without inventing an exit status. Callers must leave child reaping and process-group signaling to the server.
 
+`PaneExit` captures a completed program's final raw-output tail before graph
+retirement. Reaping remains independent. Bounded PTY draining treats an empty
+read after direct-child completion as the boundary even when a descendant
+holds the slave. Native waiters resume before removal; subscribed control
+feeds copy through that tail into bounded channels. Feed budgets rotate among
+panes. Publication requires copied bytes, without waiting for remote receipt.
+`WindowLayout::remove` prepares survivor geometry before shared graph changes.
+A `ClientDeparture` distinguishes explicit detach from session destruction.
+Client-local restoration errors disconnect only that client; a shared-state
+retirement error currently stops the daemon with a failure status.
+
 A `PasteBuffer` owns its name, arbitrary bytes, automatic classification, and storage revision. The server's `PasteBufferStore` outlives panes and clients. Names require valid UTF-8 without control bytes and at most 128 bytes. Each buffer holds at most 256 KiB. Automatic creation allocates collision-free `bufferN` names and evicts only the oldest automatic entry beyond 50; explicitly named buffers have a separate 50-entry limit. Creation and named replacement become newest. Default paste skips named entries and succeeds without input when no automatic entry exists, after checking the live pane and its input admission. Pasting retains stored bytes, maps line feeds to carriage returns, and atomically admits the result through the pane's existing queue.
 
 `TerminalState` retains the libvterm parser, primary/alternate screens, cursor, rendition, and bounded history across output chunks. One UTF-8 decoder owns continuation; designated GL character sets map decoded ASCII, including after malformed bytes, independently of chunk boundaries. It owns copied snapshots and 64-KiB-bounded terminal replies. All access is serialized; C callbacks contain exceptions. A callback failure marks observations incomplete and stops later parser mutation. The default program terminal has 24 rows and 80 columns. Storage permits at most 16384 cells, 512 rows/columns, and 1000 history lines; reflow is disabled. `ClientView` composes every pane interior, basic ASCII layout borders, and the active-pane cursor from copied window state and outer-terminal dimensions. `ClientViewRefresh` decides when to compose and accepts redraw bytes into `ClientTerminal`; `ClientTerminalRouting` separately applies descriptor readiness and routes input to the selected pane. Overlays, modes, additional size policies, and capability-sensitive borders and output remain open.

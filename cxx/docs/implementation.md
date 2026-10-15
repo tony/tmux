@@ -407,14 +407,15 @@ session catalog and returns empty successful output when it exists.
 Declare lookup and deletion dependencies in their immutable descriptions;
 stock deletion deliberately has no alias. Reject implicit targets, extra
 operands, groups, and unsupported `-a`, `-C`, or `-g` forms before effects.
-Terminal restoration failure can follow earlier detachment effects.
+Session destruction disconnects an unusable client and continues removal.
+Explicit detach still reports restoration errors.
 
 Verify both stock releases against owned reference servers. Deleting a
 session must preserve working windows linked into another session. Selected
 ordinary clients restore their terminal and exit. Selected control clients
-remain command-capable through the declared
-`unattached_control_channel_stays_open` adaptation; verify guards,
-notifications, rejection, and explicit channel shutdown.
+drain admitted output and exit. The declared
+`unattached_control_channel_stays_open` adaptation applies to initially
+unattached clients; verify guards, notifications, rejection, and shutdown.
 
 ## Layout ownership and remaining dependency-ready slices
 

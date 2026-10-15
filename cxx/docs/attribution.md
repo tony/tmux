@@ -194,3 +194,12 @@ Window defaults, current-target precedence, initial sizing, and prefix-c referen
 `cmd-new-window.c`, `cmd-find.c`, `spawn.c`, `resize.c`, and `key-bindings.c` at
 the pinned 3.4/3.7 revisions. The C++ operations retain membership-owned selection
 and capture a size value before process creation; upstream remains read-only.
+
+Natural pane exit references `server.c`, `window.c`, `server-fn.c`, `layout.c`,
+and `server-client.c` at the pinned tmux 3.4/3.7 revisions above (ISC licensed).
+The independent C++ implementation separates child collection, bounded PTY
+draining, final-byte publication, partition removal, and client departure.
+The 3.7 pending-byte check informs this implementation's empty-read boundary;
+descendants holding the slave cannot retain a completed direct child's pane.
+Earlier-version drain differences,
+remain-on-exit variants, respawning, and exit hooks remain outside this subset.

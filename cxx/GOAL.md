@@ -11,7 +11,34 @@ This is an implementation goal, not a scaffolding exercise. A successful
 configure, a renamed source tree, an importable extension, or mocked binding
 tests do not constitute completion. Follow `cxx/AGENTS.md` throughout.
 
-## Current implementation slice: natural pane exit
+## Current implementation slice: client command prompt
+
+Goal: `C-b :` opens a client-owned editor that submits registered commands
+through the existing command queue. Printed results use pane view mode;
+errors remain recoverable client messages. The complete acceptance contract
+remains active.
+
+- [ ] P0: Add bounded `PaneCommandOutput` backing reused by copy/view mode.
+  Distinguish its source from captured terminal history, preserve navigation
+  across appended output, and prepare resize without changing program state.
+- [ ] P1: Give `ClientPrompt` ownership of editing, cursor, captured target
+  values, and display freshness. Share bounded prompt history through the
+  server. Preserve UTF-8 boundaries, cell clipping, cancellation, and the
+  underlying pane display.
+- [ ] P2: Register default `command-prompt` and prefix-colon through the same
+  typed client action. Declare client-local prerequisites honestly. Retain
+  entity-owned syntax and support notes in the existing frozen catalogs. Keep
+  input ownership transitions ahead of retained suffix bytes and use one active
+  prompt admission per ordinary client.
+- [ ] P3: Advance attached command queues with existing continuations and
+  target revalidation. Let editing receive input while its command waits;
+  after submission, retain ordinary suffix keys until the root admission and
+  inserted descendants finish. Other clients and PTYs must keep progressing.
+- [ ] P4: Prove editing, output views, recoverable failures, same-read target
+  changes, pending sourced commands, client isolation, and restoration through
+  native tests and real C++/tmux 3.4/3.7 clients. Run all configured gates.
+
+## Verified checkpoint: natural pane exit
 
 Goal: a completed shell drains its final output, releases its pane, and closes
 empty windows and sessions with normal client exit behavior. The complete
@@ -21,22 +48,22 @@ Keep child completion, collected status, PTY draining, output publication,
 resource closure, and graph removal distinct. Reaping remains the sole owner
 of child collection; observation methods do not remove entities.
 
-- [ ] N0: Record completion independently of PTY EOF and known wait status.
+- [x] N0: Record completion independently of PTY EOF and known wait status.
   Drain under the existing byte budget; schedule unfinished drain work without
   waiting for another descriptor event. A descendant holding the slave must
   not strand a completed direct child's pane.
-- [ ] N1: Prepare non-final pane removal through the window-owned layout.
+- [x] N1: Prepare non-final pane removal through the window-owned layout.
   Preserve survivor geometry, active pane, zoom, and every linked view. Remove
   all memberships of an empty shared window; close only empty sessions and
   preserve surviving sessions' previous-window selection.
-- [ ] N2: Publish final raw bytes to admitted native waiters and bounded control
+- [x] N2: Publish final raw bytes to admitted native waiters and bounded control
   output before graph removal. Copying into bounded delivery queues is the
   publication boundary; a stalled remote must not retain the graph indefinitely.
-- [ ] N3: Distinguish explicit detachment from session destruction. Restore
+- [x] N3: Distinguish explicit detachment from session destruction. Restore
   terminals and send normal EXIT for the last session; preserve the existing
   initially-unattached control-channel policy. Define empty-daemon retirement
   separately from an explicitly served fixture's lifetime.
-- [ ] N4: Prove child-first and PTY-first completion, multi-turn final output,
+- [x] N4: Prove child-first and PTY-first completion, multi-turn final output,
   split-pane survival, shared-window cascades, descendant-held descriptors,
   ordinary terminal exit/restoration, and owned resource cleanup. Run all gates.
 
