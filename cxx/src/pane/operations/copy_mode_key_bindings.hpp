@@ -6,11 +6,15 @@
 #include <tmux_cxx/pane/operations/enter_copy_mode.hpp>
 #include <tmux_cxx/window/mode_keys.hpp>
 
+#include <array>
+
 namespace tmux_cxx {
 /** @brief Bind prefix-[ to frozen copy-mode entry for the invoking client's selected pane. */
 struct EnterCopyModeKeyBinding {
-    static constexpr key_table::KeyBindingDescription description{
-        "prefix", key_table::KeyCode{'['}, "copy-mode", EnterCopyMode::description.id};
+    static constexpr std::array operations{EnterCopyMode::description.id};
+    ///< Shared native prerequisites for this binding.
+    static constexpr key_table::KeyBindingDescription description{"prefix", key_table::KeyCode{'['},
+                                                                  "copy-mode", operations};
     ///< Default stock entry key and shared native operation dependency.
     /** @brief Enter pane-owned mode and resolve mode routing before the next retained token. */
     static Result<key_table::KeyBindingEffect> execute(key_table::KeyBindingInvocation &invocation);
@@ -22,9 +26,10 @@ template <WindowModeKeys Keys, key_table::KeyCode Key, class Command,
               key_table::KeyBindingEffect::client_selection_unchanged>
 struct CopyModeKeyBinding {
     static_assert(valid_window_mode_keys(Keys));
+    static constexpr std::array operations{Command::Operation::description.id};
+    ///< Shared native prerequisites for this binding.
     static constexpr key_table::KeyBindingDescription description{
-        Keys == WindowModeKeys::vi ? "copy-mode-vi" : "copy-mode", Key, Command::name,
-        Command::Operation::description.id};
+        Keys == WindowModeKeys::vi ? "copy-mode-vi" : "copy-mode", Key, Command::name, operations};
     ///< Persistent table identity and the action's required shared native operation.
     /** @brief Execute one native action and report routing changes only after success. */
     static Result<key_table::KeyBindingEffect>

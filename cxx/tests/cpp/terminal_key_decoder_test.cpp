@@ -23,11 +23,13 @@ struct EncodedKey {
 
 /** @brief Register an arrow binding whose modifier participates in immutable catalog lookup. */
 template <KeyModifier Modifier> struct ArrowBinding {
+    static constexpr std::array operations{DetachClient::description.id};
+    ///< Shared native prerequisite for every modifier variant.
     static constexpr key_table::KeyBindingDescription description{
         "root",
         {key_table::up_key.value, Modifier},
         "detach-client",
-        DetachClient::description.id}; ///< Associate each key variant with a registered operation.
+        operations}; ///< Associate each key variant with a registered operation.
     /** @brief Leave server state unchanged when the test-only binding is invoked. */
     static Result<key_table::KeyBindingEffect> execute(key_table::KeyBindingInvocation &) {
         return key_table::KeyBindingEffect::client_selection_unchanged;

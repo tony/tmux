@@ -14,6 +14,25 @@ Result<void> KeyBindingRegistry::add_registration(KeyBindingDescription descript
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "key binding description is incomplete"});
     }
+    if (description.operations.empty()) {
+        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                         "key binding requires at least one operation",
+                                         std::string(description.command)});
+    }
+    for (std::size_t index = 0; index < description.operations.size(); ++index) {
+        const auto operation = description.operations[index];
+        if (operation.value == 0) {
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "key binding requires a nonzero operation identity",
+                                             std::string(description.command)});
+        }
+        const auto preceding = description.operations.first(index);
+        if (std::ranges::find(preceding, operation) != preceding.end()) {
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "key binding repeats an operation prerequisite",
+                                             std::string(description.command)});
+        }
+    }
     const auto duplicate = std::ranges::find_if(
         registrations_,
         /** @brief Match one existing registration by its tmux table and normalized key. */
@@ -37,10 +56,12 @@ KeyBindingRegistry::freeze(const protocol::native::OperationCatalog &operations)
             TmuxError{TmuxErrorCode::invalid_argument, "key binding registry is empty"});
     }
     for (const auto &registration : registrations_) {
-        if (!operations.contains(registration.description.operation)) {
-            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                             "key binding requires an unregistered operation",
-                                             std::string(registration.description.command)});
+        for (const auto operation : registration.description.operations) {
+            if (!operations.contains(operation)) {
+                return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                                 "key binding requires an unregistered operation",
+                                                 std::string(registration.description.command)});
+            }
         }
     }
     std::ranges::sort(registrations_,

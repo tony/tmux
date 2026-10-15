@@ -9,6 +9,7 @@
 #include "pane/pane.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
+#include "support/pane_output.hpp"
 #include "window_link/operations/select_window_key_binding.hpp"
 #include "window_link/register_key_bindings.hpp"
 #include <tmux_cxx/window_link/operations/next_window.hpp>
@@ -31,16 +32,32 @@
 #include <utility>
 
 namespace tmux_cxx::key_table {
+using test::await_pane_output;
 namespace {
 constexpr SessionPrefixKeys default_prefixes{
     control_key('b'), std::nullopt}; ///< Tmux defaults used by isolated input-routing tests.
 
 /** @brief Provide a binding whose undeclared operation must prevent catalog construction. */
 struct UnknownOperationBinding {
+    static constexpr std::array operations{protocol::native::OperationId{999}};
+    ///< Prerequisite deliberately absent from the operation catalog.
     /** @brief Reference an operation identity absent from the test catalog. */
     static constexpr KeyBindingDescription description{"prefix", KeyCode{'x'}, "unknown-operation",
-                                                       protocol::native::OperationId{999}};
+                                                       operations};
     /** @brief Remain unreachable because startup rejects the operation reference first. */
+    static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
+        return KeyBindingEffect::client_selection_unchanged;
+    }
+};
+
+/** @brief Expose malformed prerequisites without reserving a real binding's key. */
+template <protocol::native::OperationId... Prerequisites> struct InvalidPrerequisitesBinding {
+    static constexpr std::array<protocol::native::OperationId, sizeof...(Prerequisites)> operations{
+        Prerequisites...}; ///< Malformed identities retained for admission checks.
+    /** @brief Declare malformed prerequisites on the default detach key. */
+    static constexpr KeyBindingDescription description{"prefix", KeyCode{'d'}, "invalid-operation",
+                                                       operations};
+    /** @brief Stay unreachable because invalid prerequisites must fail during registration. */
     static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
         return KeyBindingEffect::client_selection_unchanged;
     }
@@ -48,9 +65,11 @@ struct UnknownOperationBinding {
 
 /** @brief Return a distinctive effect when prefix fallback reaches a root-table binding. */
 struct RootFallbackBinding {
+    static constexpr std::array operations{DetachClient::description.id};
+    ///< Shared operation admitted by the isolated test catalog.
     /** @brief Declare a synthetic root binding backed by a registered test operation. */
     static constexpr KeyBindingDescription description{"root", KeyCode{'x'}, "detach-client",
-                                                       DetachClient::description.id};
+                                                       operations};
     /** @brief Mark root fallback without mutating the otherwise empty test server. */
     static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
         return KeyBindingEffect::client_selection_changed;
@@ -62,8 +81,10 @@ int failed_binding_calls = 0;    ///< Count permanent failures without hiding a 
 
 /** @brief Return a permanent operation error while leaving the pane's frozen mode unchanged. */
 struct FailingCopyBinding {
-    static constexpr KeyBindingDescription description{
-        "copy-mode", control_key('w'), "copy-selection", DetachClient::description.id};
+    static constexpr std::array operations{DetachClient::description.id};
+    ///< Shared operation admitted by the isolated test catalog.
+    static constexpr KeyBindingDescription description{"copy-mode", control_key('w'),
+                                                       "copy-selection", operations};
     ///< Isolate interactive error recovery behind validated operation-backed registration.
     /** @brief Reject before effects so recovery must consume the failed key and retain mode. */
     static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
@@ -73,37 +94,13 @@ struct FailingCopyBinding {
     }
 };
 
-/** @brief Advance only the owned pane through readiness until its retained output contains text. */
-bool await_pane_output(Server &server, PaneId pane, std::string_view text) {
-    using Clock = std::chrono::steady_clock;
-    const auto deadline = Clock::now() + std::chrono::milliseconds(500);
-    const auto descriptors = server.pane_pty_descriptors();
-    const auto descriptor = std::ranges::find(descriptors, pane, &std::pair<PaneId, int>::first);
-    if (descriptor == descriptors.end()) {
-        return false;
-    }
-    while (Clock::now() < deadline) {
-        server.advance_pane_pty_io(pane);
-        const auto output = server.read_pane_output(pane);
-        if (output && output->find(text) != std::string::npos) {
-            return true;
-        }
-        const auto remaining =
-            std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
-        pollfd readiness{descriptor->second, POLLIN, 0};
-        if (::poll(&readiness, 1, static_cast<int>(std::max<std::int64_t>(0, remaining.count()))) <=
-            0) {
-            return false;
-        }
-    }
-    return false;
-}
-
 /** @brief Return backpressure once so input routing must preserve the selected prefix table. */
 struct RetryablePrefixBinding {
+    static constexpr std::array operations{DetachClient::description.id};
+    ///< Shared operation admitted by the isolated test catalog.
     /** @brief Declare a synthetic prefix binding backed by a registered test operation. */
     static constexpr KeyBindingDescription description{"prefix", KeyCode{'r'}, "detach-client",
-                                                       DetachClient::description.id};
+                                                       operations};
     /** @brief Reject the first attempt before effects and accept the retried binding. */
     static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
         ++retryable_binding_calls;
@@ -114,6 +111,7 @@ struct RetryablePrefixBinding {
         return KeyBindingEffect::client_selection_unchanged;
     }
 };
+
 } // namespace
 
 /** @brief Duplicate, late, and undeclared-operation bindings fail before runtime lookup. */
@@ -135,6 +133,42 @@ TEST(KeyBindingRegistry, StartupValidationPrecedesImmutableLookup) {
     const auto rejected = std::move(invalid).freeze(*operation_catalog);
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
+}
+
+/** @brief Reject zero prerequisites before an invalid declaration can reserve a valid binding's
+ * key. */
+TEST(KeyBindingRegistry, ZeroPrerequisiteDoesNotReserveBindingKey) {
+    protocol::native::OperationRegistry operations;
+    ASSERT_TRUE(operations.add<DetachClient>());
+    const auto operation_catalog = std::move(operations).freeze();
+    ASSERT_TRUE(operation_catalog);
+    KeyBindingRegistry registry;
+
+    const auto rejected =
+        registry.add<InvalidPrerequisitesBinding<protocol::native::OperationId{0}>>();
+
+    EXPECT_FALSE(rejected);
+    if (!rejected)
+        EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
+    ASSERT_TRUE(registry.add<DetachClientKeyBinding>());
+    const auto catalog = std::move(registry).freeze(*operation_catalog);
+    ASSERT_TRUE(catalog);
+    EXPECT_TRUE(catalog->contains("prefix", KeyCode{'d'}));
+}
+
+/** @brief Empty and duplicate prerequisites cannot reserve the otherwise valid detach key. */
+TEST(KeyBindingRegistry, MalformedPrerequisitesDoNotReserveBindingKey) {
+    KeyBindingRegistry registry;
+    const auto empty = registry.add<InvalidPrerequisitesBinding<>>();
+    EXPECT_FALSE(empty);
+    if (!empty)
+        EXPECT_EQ(empty.error().code, TmuxErrorCode::invalid_argument);
+    const auto duplicate = registry.add<
+        InvalidPrerequisitesBinding<DetachClient::description.id, DetachClient::description.id>>();
+    EXPECT_FALSE(duplicate);
+    if (!duplicate)
+        EXPECT_EQ(duplicate.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_TRUE(registry.add<DetachClientKeyBinding>());
 }
 
 /** @brief An unbound prefix key retries a matching root binding before consuming the key. */

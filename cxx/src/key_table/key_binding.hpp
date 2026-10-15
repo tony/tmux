@@ -8,18 +8,20 @@
 #include <tmux_cxx/tmux_error.hpp>
 
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace tmux_cxx {
 class Server;
 /** @brief Model named tmux key tables and their operation-backed bindings. */
 namespace key_table {
-/** @brief Declare one key-table entry and the typed operation it reaches. */
+/** @brief Declare one key-table entry and every typed operation it reaches. */
 struct KeyBindingDescription {
-    std::string_view table;                  ///< Named table containing this binding.
-    KeyCode key;                             ///< Normalized key selecting this binding.
-    std::string_view command;                ///< Tmux command name used in errors and discovery.
-    protocol::native::OperationId operation; ///< Shared typed operation required by the command.
+    std::string_view table;   ///< Named table containing this binding.
+    KeyCode key;              ///< Normalized key selecting this binding.
+    std::string_view command; ///< Tmux command name used in errors and discovery.
+    std::span<const protocol::native::OperationId> operations;
+    ///< Borrowed immutable prerequisites whose storage outlives the catalog.
 };
 
 /** @brief Supply the live server and invoking client's resolved selection to one matched binding.

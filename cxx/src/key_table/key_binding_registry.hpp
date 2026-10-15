@@ -23,7 +23,8 @@ class KeyBindingRegistry {
     template <RegisteredKeyBinding Binding> Result<void> add() {
         return add_registration(Binding::description, &Binding::execute);
     }
-    /** @brief Consume registrations after every binding resolves to a native operation. */
+    /** @brief Consume registrations after every binding prerequisite resolves to a native
+     * operation. */
     Result<KeyTableCatalog> freeze(const protocol::native::OperationCatalog &operations) &&;
 
   private:
