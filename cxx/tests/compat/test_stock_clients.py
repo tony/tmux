@@ -674,20 +674,11 @@ def test_stock_control_attachment_streams_new_pane_output(server: str, fixture: 
             assert b"old-session-token" not in second_output
 
             observer.kill_session(second.id)
-            read_control_until(client.stdout.fileno(), b"%sessions-changed\n")
-            detached = observer.clients()
-            assert len(detached) == 1
-            assert detached[0].session is None
-            assert detached[0].detached_from == "control-second"
-            client.stdin.write(b"list-sessions -F '#{session_name}'\n")
-            client.stdin.flush()
-            listed = read_control_block(client.stdout.fileno())
-            assert b"control-renamed" in listed
-            assert b"control-second" not in listed
-
-            client.stdin.write(b"\n")
-            client.stdin.flush()
+            closed = read_control_until(client.stdout.fileno(), b"%exit")
+            assert closed.index(b"%sessions-changed\n") < closed.index(b"%exit")
             assert client.wait(timeout=0.7) == 0, client.stderr.read().decode(errors="replace")
+            assert observer.clients() == []
+            assert [value.id for value in observer.sessions()] == [session.id]
         finally:
             if client.poll() is None:
                 client.kill()

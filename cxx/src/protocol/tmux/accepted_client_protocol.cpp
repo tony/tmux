@@ -1,5 +1,6 @@
 #include "protocol/tmux/accepted_client_protocol.hpp"
 
+#include "client/client.hpp"
 #include "client/client_command_queue.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_catalog.hpp"
@@ -77,7 +78,7 @@ const TmuxProtocolProfile &AcceptedClientProtocol::validation_profile() const {
     if (const auto *draining_control = std::get_if<DrainingControlModePhase>(&phase_)) {
         return draining_control->admission.profile;
     }
-    if (const auto *detaching = std::get_if<DetachingTerminalPhase>(&phase_)) {
+    if (const auto *detaching = std::get_if<DepartingTerminalPhase>(&phase_)) {
         return detaching->admission.profile;
     }
     throw std::logic_error("closing tmux client has no traffic to validate");
@@ -102,7 +103,7 @@ AcceptedClientProtocol::next_protocol_deadline() const {
     if (const auto *identifying = std::get_if<IdentifyingPhase>(&phase_)) {
         return identifying->deadline;
     }
-    if (const auto *detaching = std::get_if<DetachingTerminalPhase>(&phase_)) {
+    if (const auto *detaching = std::get_if<DepartingTerminalPhase>(&phase_)) {
         return detaching->deadline;
     }
     return std::nullopt;
@@ -129,20 +130,29 @@ Result<AcceptedClientProtocol::TransportAction>
 AcceptedClientProtocol::advance_server_driven_output(Server &server,
                                                      const ClientSnapshot &client_snapshot) {
     try {
+        const auto departure = StockClientLifecycle::departure(server, client_id_);
         if (auto *attached = attached_terminal_admission(); attached && !client_snapshot.session) {
-            if (client_snapshot.detached_from.empty()) {
-                throw std::logic_error("detached client has no session name");
+            if (departure == ClientDeparture::session_exited) {
+                HostPayloadWriter status(attached->profile);
+                status.write_u32(0);
+                queue_server_frame(encode_imsg(message_number(TmuxMessage::exit), status.bytes(),
+                                               attached->profile));
+            } else if (departure == ClientDeparture::detached) {
+                if (client_snapshot.detached_from.empty())
+                    throw std::logic_error("detached client has no session name");
+                Bytes session_name(client_snapshot.detached_from.begin(),
+                                   client_snapshot.detached_from.end());
+                session_name.push_back(0);
+                queue_server_frame(encode_imsg(message_number(TmuxMessage::detach), session_name,
+                                               attached->profile));
+            } else {
+                throw std::logic_error("lost client attachment has no departure cause");
             }
-            Bytes session_name(client_snapshot.detached_from.begin(),
-                               client_snapshot.detached_from.end());
-            session_name.push_back(0);
-            queue_server_frame(
-                encode_imsg(message_number(TmuxMessage::detach), session_name, attached->profile));
             auto stock_admission = std::move(*attached);
             if (auto queue = ClientCommandQueue::borrow(server, client_id_); queue) {
                 queue->get().clear();
             }
-            phase_.emplace<DetachingTerminalPhase>(std::move(stock_admission),
+            phase_.emplace<DepartingTerminalPhase>(std::move(stock_admission),
                                                    Clock::now() + std::chrono::milliseconds(250));
         }
         if (auto *control_mode = std::get_if<ControlModePhase>(&phase_)) {
@@ -155,6 +165,17 @@ AcceptedClientProtocol::advance_server_driven_output(Server &server,
                     server, client_snapshot, *control_mode->channel);
                 !pane_output_queued) {
                 return std::unexpected(std::move(pane_output_queued.error()));
+            }
+            if (!client_snapshot.session && departure) {
+                if (auto queue = ClientCommandQueue::borrow(server, client_id_); queue)
+                    queue->get().clear();
+                auto stock_admission = std::move(control_mode->admission);
+                auto channel = std::move(control_mode->channel);
+                const bool output_pending = channel->output_pending();
+                phase_.emplace<DrainingControlModePhase>(std::move(stock_admission),
+                                                         std::move(channel));
+                if (!output_pending)
+                    queue_command_exit(0);
             }
         }
         return TransportAction{std::exchange(outbound_bytes_, {}), closes_after_outbound()};
@@ -370,7 +391,7 @@ void AcceptedClientProtocol::complete_identification(
 
 void AcceptedClientProtocol::resize_attached_client(Server &server,
                                                     std::span<const std::uint8_t> payload) {
-    if (std::holds_alternative<DetachingTerminalPhase>(phase_) && payload.empty()) {
+    if (std::holds_alternative<DepartingTerminalPhase>(phase_) && payload.empty()) {
         return;
     }
     if (!attached_terminal_admission() || !payload.empty()) {
@@ -385,7 +406,7 @@ void AcceptedClientProtocol::resize_attached_client(Server &server,
 void AcceptedClientProtocol::complete_client_exit(Server &server,
                                                   std::span<const std::uint8_t> payload) {
     auto *attached = attached_terminal_admission();
-    auto *detaching = std::get_if<DetachingTerminalPhase>(&phase_);
+    auto *detaching = std::get_if<DepartingTerminalPhase>(&phase_);
     if ((!attached && !detaching) || !payload.empty()) {
         throw std::invalid_argument("stock EXITING requires an attached ordinary client");
     }

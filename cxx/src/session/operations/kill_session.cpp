@@ -1,5 +1,6 @@
 #include <tmux_cxx/session/operations/kill_session.hpp>
 
+#include "client/stock_client_lifecycle.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
 
@@ -17,8 +18,10 @@ Result<void> Server::kill_session(SessionId session_id) {
         }
     }
     for (const auto client_id : attached_clients) {
-        if (auto detachment = detach_client(client_id); !detachment) {
-            return std::unexpected(detachment.error());
+        if (auto departure =
+                StockClientLifecycle::depart(*this, client_id, ClientDeparture::session_exited);
+            !departure) {
+            StockClientLifecycle::disconnect(*this, client_id);
         }
     }
     while (!session_entry->second.windows.empty()) {

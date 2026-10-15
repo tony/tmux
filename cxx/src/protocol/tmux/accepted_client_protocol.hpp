@@ -58,7 +58,7 @@ class AcceptedClientProtocol {
                            std::vector<posix::OwnedFd> transferred_descriptors, Server &server,
                            const commands::CommandCatalog &command_catalog,
                            control::CommandSequence &control_sequence);
-    /** @brief Return the next identification or detach-handshake deadline that closes the
+    /** @brief Return the next identification or departure-handshake deadline that closes the
      * transport. */
     std::optional<Clock::time_point> next_protocol_deadline() const;
     /** @brief Return the pending command's deadline for resumption without closing its transport.
@@ -154,8 +154,8 @@ class AcceptedClientProtocol {
         StockClientAdmission admission;            ///< Admitted control-client contract.
         std::unique_ptr<control::Channel> channel; ///< Channel retained until output drains.
     };
-    /** @brief Await EXITING after the server requests stock-client detachment. */
-    struct DetachingTerminalPhase {
+    /** @brief Await EXITING after the server requests ordinary-client departure. */
+    struct DepartingTerminalPhase {
         StockClientAdmission admission; ///< Interactive stock-client contract.
         Clock::time_point deadline;     ///< Bound the stock exit handshake.
     };
@@ -165,7 +165,7 @@ class AcceptedClientProtocol {
         std::variant<IdentifyingPhase, AwaitingOneShotCommandPhase,
                      AwaitingControlStartCommandPhase, RunningCommandListPhase,
                      AttachedTerminalPhase, ControlModePhase, DrainingControlModePhase,
-                     DetachingTerminalPhase,
+                     DepartingTerminalPhase,
                      ClosingTransportPhase>; ///< Closed accepted-client wire phases.
 
     /** @brief Reject late identification and invoke registered commands under the selected

@@ -150,6 +150,37 @@ Result<void> StockClientLifecycle::update_stock_compatibility(
     return {};
 }
 
+Result<ClientSnapshot> StockClientLifecycle::depart(Server &server, ClientId client,
+                                                    ClientDeparture cause) {
+    const auto entry = server.state_->clients.find(client);
+    if (entry == server.state_->clients.end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
+    auto &state = *entry->second;
+    if (!state.session)
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "client is not attached to a session"});
+    const auto session = server.state_->sessions.find(*state.session);
+    if (session == server.state_->sessions.end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "session no longer exists"});
+    if (state.terminal) {
+        if (auto restored = state.terminal->restore(); !restored)
+            return std::unexpected(restored.error());
+    }
+    state.detached_from = session->second.name;
+    state.departure = cause;
+    state.previous_session = state.session;
+    state.session.reset();
+    state.view.invalidate();
+    state.revision = ++server.state_->revision;
+    return server.state_->client_snapshot(state);
+}
+
+std::optional<ClientDeparture> StockClientLifecycle::departure(const Server &server,
+                                                               ClientId client) {
+    const auto entry = server.state_->clients.find(client);
+    return entry == server.state_->clients.end() ? std::nullopt : entry->second->departure;
+}
+
 void StockClientLifecycle::disconnect(Server &server, ClientId client_id) {
     const auto client_entry = server.state_->clients.find(client_id);
     if (client_entry == server.state_->clients.end()) {

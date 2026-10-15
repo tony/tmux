@@ -1,3 +1,4 @@
+#include "client/client.hpp"
 #include "client/client_terminal.hpp"
 #include "client/client_terminal_routing.hpp"
 #include "client/client_view.hpp"
@@ -20,6 +21,7 @@
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
+#include <utility>
 
 namespace tmux_cxx {
 namespace {
@@ -207,6 +209,8 @@ TEST(ClientEntities, AttachmentOwnsOnlyClientRelationship) {
     ASSERT_EQ(::ioctl(slave_owner.get(), TIOCSWINSZ, &initial_size), 0);
     termios original{};
     ASSERT_EQ(::tcgetattr(slave_owner.get(), &original), 0);
+    const auto original_flags = ::fcntl(slave_owner.get(), F_GETFL);
+    ASSERT_GE(original_flags, 0);
 
     Server server;
     auto session = server.create_session("retained", "/bin/cat");
@@ -260,6 +264,7 @@ TEST(ClientEntities, AttachmentOwnsOnlyClientRelationship) {
     ASSERT_TRUE(detached);
     EXPECT_FALSE(detached->session);
     EXPECT_EQ(detached->detached_from, "retained");
+    EXPECT_EQ(StockClientLifecycle::departure(server, *client), ClientDeparture::detached);
     auto api_catalogs = build_server_api_catalogs();
     ASSERT_TRUE(api_catalogs);
     EXPECT_EQ(
@@ -270,22 +275,96 @@ TEST(ClientEntities, AttachmentOwnsOnlyClientRelationship) {
     EXPECT_TRUE(same_terminal_mode(detached_mode, original));
 
     ASSERT_TRUE(server.attach_client(*client, session->id));
+    EXPECT_FALSE(StockClientLifecycle::departure(server, *client));
     ASSERT_TRUE(server.kill_session(session->id));
     const auto killed_session_clients = server.clients();
     ASSERT_EQ(killed_session_clients.size(), 1U);
     EXPECT_FALSE(killed_session_clients.front().session);
     EXPECT_EQ(killed_session_clients.front().detached_from, "retained");
+    EXPECT_EQ(StockClientLifecycle::departure(server, *client), ClientDeparture::session_exited);
+    termios exited_mode{};
+    ASSERT_EQ(::tcgetattr(slave_owner.get(), &exited_mode), 0);
+    EXPECT_TRUE(same_terminal_mode(exited_mode, original));
+    EXPECT_EQ(::fcntl(slave_owner.get(), F_GETFL), original_flags);
     EXPECT_TRUE(server.sessions().empty());
 
     auto survivor = server.create_session("survivor", "/bin/cat");
     ASSERT_TRUE(survivor);
     ASSERT_TRUE(server.attach_client(*client, survivor->id));
+    EXPECT_FALSE(StockClientLifecycle::departure(server, *client));
     StockClientLifecycle::disconnect(server, *client);
     termios restored{};
     ASSERT_EQ(::tcgetattr(slave_owner.get(), &restored), 0);
     EXPECT_TRUE(same_terminal_mode(restored, original));
     ASSERT_EQ(server.sessions().size(), 1U);
     EXPECT_EQ(server.sessions().front().id, survivor->id);
+}
+
+/** @brief An unusable client terminal cannot retain a destroyed session or affect other clients.
+ */
+TEST(ClientEntities, SessionDestructionIsolatesTerminalRestorationFailure) {
+    // Fork pane programs before opening the terminal so none inherit its master.
+    Server server;
+    const auto target = server.create_session("broken-terminal", "/bin/cat");
+    const auto survivor = server.create_session("unrelated-terminal", "/bin/cat");
+    ASSERT_TRUE(target);
+    ASSERT_TRUE(survivor);
+    int master = -1, slave = -1;
+    ASSERT_EQ(::openpty(&master, &slave, nullptr, nullptr, nullptr), 0);
+    posix::OwnedFd master_owner(master), slave_owner(slave);
+    const auto broken = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(broken);
+    ASSERT_TRUE(StockClientLifecycle::identify_terminal(
+        server, *broken, posix::OwnedFd(::dup(slave)), posix::OwnedFd(::dup(slave)),
+        protocol::tmux::TmuxCompatibilityPolicy{}.assess(
+            protocol::tmux::modern_profile,
+            protocol::tmux::ProtocolDirection::stock_client_to_cxx_server,
+            protocol::tmux::ConnectionMode::interactive)));
+    ASSERT_TRUE(server.attach_client(*broken, target->id));
+    const auto healthy_target_client = StockClientLifecycle::accept(server);
+    const auto survivor_client = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(healthy_target_client);
+    ASSERT_TRUE(survivor_client);
+    for (const auto [client, session] : {std::pair{*healthy_target_client, target->id},
+                                         std::pair{*survivor_client, survivor->id}}) {
+        ASSERT_TRUE(StockClientLifecycle::identify_command(
+            server, client,
+            protocol::tmux::TmuxCompatibilityPolicy{}.assess(
+                protocol::tmux::modern_profile,
+                protocol::tmux::ProtocolDirection::stock_client_to_cxx_server,
+                protocol::tmux::ConnectionMode::control)));
+        ASSERT_TRUE(server.attach_client(client, session));
+    }
+    master_owner.reset();
+    const auto failed_detach = server.detach_client(*broken);
+    ASSERT_FALSE(failed_detach);
+    EXPECT_EQ(failed_detach.error().code, TmuxErrorCode::io);
+    const auto before = server.clients();
+    const auto failed_client = std::ranges::find(before, *broken, &ClientSnapshot::id);
+    ASSERT_NE(failed_client, before.end());
+    EXPECT_EQ(failed_client->session, target->id);
+
+    const auto removed = server.kill_session(target->id);
+
+    ASSERT_TRUE(removed) << removed.error().message;
+    const auto sessions = server.sessions();
+    ASSERT_EQ(sessions.size(), 1U);
+    EXPECT_EQ(sessions.front().id, survivor->id);
+    const auto clients = server.clients();
+    ASSERT_EQ(clients.size(), 2U);
+    EXPECT_EQ(std::ranges::find(clients, *broken, &ClientSnapshot::id), clients.end());
+    const auto departed = std::ranges::find(clients, *healthy_target_client, &ClientSnapshot::id);
+    ASSERT_NE(departed, clients.end());
+    EXPECT_FALSE(departed->session);
+    EXPECT_EQ(StockClientLifecycle::departure(server, *healthy_target_client),
+              ClientDeparture::session_exited);
+    const auto retained = std::ranges::find(clients, *survivor_client, &ClientSnapshot::id);
+    ASSERT_NE(retained, clients.end());
+    EXPECT_EQ(retained->session, survivor->id);
+    EXPECT_FALSE(StockClientLifecycle::departure(server, *survivor_client));
+    EXPECT_FALSE(server.pane_status(target->pane));
+    ASSERT_TRUE(server.send_pane_input(survivor->pane, "still-live\n"));
+    EXPECT_TRUE(server.pane_pty_write_pending(survivor->pane));
 }
 
 /** @brief Root input, send-prefix, and detach preserve split-read key-table behavior. */

@@ -249,10 +249,8 @@ def test_stock_kill_session_restores_attached_terminal(server: str, fixture: str
 
 
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
-def test_stock_control_self_kill_retains_declared_command_channel(
-    server: str, fixture: str
-) -> None:
-    """Control self-kill preserves guarded commands under its declared quirk until explicit exit."""
+def test_stock_control_self_kill_drains_guard_then_exits(server: str, fixture: str) -> None:
+    """Drain self-kill command output before the attached control client exits."""
     binary = os.environ[fixture]
     environment = stock_fixture_environment(binary)
     with tmux_cxx.ServerConnection(server) as observer:
@@ -285,7 +283,6 @@ def test_stock_control_self_kill_retains_declared_command_channel(
             connected = observer.clients()
             assert len(connected) == 1 and connected[0].session == session.id
             compatibility = observer.stock_client_compatibility(connected[0].id)
-            assert "unattached_control_channel_stays_open" in compatibility.quirks
             assert {"has-session", "has", "kill-session"} <= set(compatibility.commands)
             client.stdin.write(f"kill-session -t ${session.id}\n".encode())
             client.stdin.flush()
@@ -297,22 +294,9 @@ def test_stock_control_self_kill_retains_declared_command_channel(
             ends = [line for line in removed.splitlines() if line.startswith(b"%end ")]
             assert len(begins) == len(ends) == 1 and begins[0].split()[1:] == ends[0].split()[1:]
             assert removed.index(b"%end ") < removed.index(b"%sessions-changed\n")
-            detached = observer.clients()
-            assert len(detached) == 1 and detached[0].id == connected[0].id
-            assert detached[0].session is None and detached[0].detached_from == session.name
-            assert [value.id for value in observer.sessions()] == [survivor.id]
-            assert client.poll() is None
-            client.stdin.write(f"has-session -t ${session.id}\n".encode())
-            client.stdin.flush()
-            missing = read_control_block(client.stdout.fileno())
-            assert b"%error " in missing
-            client.stdin.write(b"list-sessions -F '#{session_name}'\n")
-            client.stdin.flush()
-            retained = read_control_block(client.stdout.fileno())
-            assert b"%end " in retained and b"%error " not in retained
-            assert survivor.name.encode() in retained
-            client.stdin.write(b"\n")
-            client.stdin.flush()
+            if b"%exit" not in removed:
+                removed += read_control_until(client.stdout.fileno(), b"%exit")
+            assert removed.index(b"%sessions-changed\n") < removed.index(b"%exit")
             assert client.wait(timeout=0.7) == 0, client.stderr.read()
             assert observer.clients() == []
             assert [value.id for value in observer.sessions()] == [survivor.id]

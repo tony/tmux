@@ -47,6 +47,7 @@ Result<ClientSnapshot> Server::attach_client(ClientId client, SessionId session)
     }
     client_state.session = session;
     client_state.detached_from.clear();
+    client_state.departure.reset();
     client_state.view.invalidate();
     client_state.revision = ++state_->revision;
     return state_->client_snapshot(client_state);

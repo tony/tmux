@@ -10,12 +10,166 @@
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/wait_channel/operations/signal_wait_channel.hpp>
 
+#include <algorithm>
 #include <array>
+#include <fcntl.h>
 #include <gtest/gtest.h>
 #include <pty.h>
+#include <termios.h>
 #include <unistd.h>
 
 namespace tmux_cxx::protocol::tmux {
+/** @brief Session destruction reports normal EXIT after restoration; explicit detach keeps DETACH.
+ */
+TEST(TmuxProtocol, SessionDepartureSelectsExitWithoutChangingExplicitDetach) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    for (const auto &profile : {legacy_profile, modern_profile}) {
+        for (const bool destroy_session : {false, true}) {
+            SCOPED_TRACE(profile.name);
+            SCOPED_TRACE(destroy_session);
+            int master = -1, slave = -1;
+            ASSERT_EQ(::openpty(&master, &slave, nullptr, nullptr, nullptr), 0);
+            posix::OwnedFd master_owner(master), slave_owner(slave);
+            termios original{};
+            ASSERT_EQ(::tcgetattr(slave, &original), 0);
+            const auto original_flags = ::fcntl(slave, F_GETFL);
+            ASSERT_GE(original_flags, 0);
+            Server server;
+            const auto session = server.create_session("departure", "/bin/cat");
+            ASSERT_TRUE(session);
+            const auto client = StockClientLifecycle::accept(server);
+            ASSERT_TRUE(client);
+            StockClientIdentification identification;
+            identification.terminal_type = "xterm-256color";
+            identification.process_id = static_cast<std::uint32_t>(::getpid());
+            StockCommandExchange exchange(profile);
+            const std::vector<std::string> arguments{"attach-session", "-t", "departure"};
+            const auto frames = exchange.begin_command(identification, arguments);
+            ASSERT_TRUE(frames);
+            AcceptedClientProtocol protocol(*client);
+            control::CommandSequence sequence;
+            for (const auto &frame : *frames) {
+                std::vector<posix::OwnedFd> transferred;
+                if (frame.descriptor != StockClientDescriptor::none)
+                    transferred.emplace_back(::dup(slave));
+                ASSERT_TRUE(protocol.receive_client_traffic(frame.bytes, std::move(transferred),
+                                                            server, catalogs->stock_commands,
+                                                            sequence));
+            }
+            ASSERT_EQ(server.clients().front().session, session->id);
+            if (destroy_session)
+                ASSERT_TRUE(server.kill_session(session->id));
+            else
+                ASSERT_TRUE(server.detach_client(*client));
+            termios restored{};
+            ASSERT_EQ(::tcgetattr(slave, &restored), 0);
+            EXPECT_EQ(restored.c_iflag, original.c_iflag);
+            EXPECT_EQ(restored.c_oflag, original.c_oflag);
+            EXPECT_EQ(restored.c_cflag, original.c_cflag);
+            EXPECT_EQ(restored.c_lflag, original.c_lflag);
+            EXPECT_TRUE(std::ranges::equal(restored.c_cc, original.c_cc));
+            EXPECT_EQ(::fcntl(slave, F_GETFL), original_flags);
+            const auto departed =
+                protocol.advance_server_driven_output(server, server.clients().front());
+            ASSERT_TRUE(departed);
+            EXPECT_FALSE(departed->close_after_write);
+            const Bytes payload = destroy_session
+                                      ? Bytes{0, 0, 0, 0}
+                                      : Bytes{'d', 'e', 'p', 'a', 'r', 't', 'u', 'r', 'e', 0};
+            EXPECT_EQ(departed->outbound_bytes,
+                      encode_imsg(
+                          message_number(destroy_session ? TmuxMessage::exit : TmuxMessage::detach),
+                          payload, profile));
+            ASSERT_TRUE(protocol.next_protocol_deadline());
+            const auto completed = protocol.receive_client_traffic(
+                encode_imsg(message_number(TmuxMessage::exiting), {}, profile), {}, server,
+                catalogs->stock_commands, sequence);
+            ASSERT_TRUE(completed);
+            EXPECT_TRUE(completed->close_after_write);
+            EXPECT_EQ(completed->outbound_bytes,
+                      encode_imsg(message_number(TmuxMessage::exited), {}, profile));
+        }
+    }
+}
+
+/** @brief Attached control clients drain final records and exit; initially unattached ones stay
+ * open.
+ */
+TEST(TmuxProtocol, DestroyedControlAttachmentDrainsBeforeExit) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    for (const auto &profile : {legacy_profile, modern_profile}) {
+        for (const bool attached : {false, true}) {
+            SCOPED_TRACE(profile.name);
+            SCOPED_TRACE(attached);
+            Server server;
+            const auto session = server.create_session("control-departure", "/bin/cat");
+            ASSERT_TRUE(session);
+            const auto client = StockClientLifecycle::accept(server);
+            ASSERT_TRUE(client);
+            std::array<int, 2> descriptors{};
+            ASSERT_EQ(::pipe2(descriptors.data(), O_CLOEXEC | O_NONBLOCK), 0);
+            posix::OwnedFd input_reader(descriptors[0]), input_writer(descriptors[1]);
+            ASSERT_EQ(::pipe2(descriptors.data(), O_CLOEXEC | O_NONBLOCK), 0);
+            posix::OwnedFd output_reader(descriptors[0]), output_writer(descriptors[1]);
+            StockClientIdentification identification;
+            identification.client_flags = 0x2000;
+            identification.terminal_type = "dumb";
+            identification.process_id = static_cast<std::uint32_t>(::getpid());
+            StockCommandExchange exchange(profile);
+            const std::vector<std::string> arguments =
+                attached ? std::vector<std::string>{"attach-session", "-t", "control-departure"}
+                         : std::vector<std::string>{"list-sessions"};
+            const auto frames = exchange.begin_command(identification, arguments);
+            ASSERT_TRUE(frames);
+            AcceptedClientProtocol protocol(*client);
+            control::CommandSequence sequence;
+            for (const auto &frame : *frames) {
+                std::vector<posix::OwnedFd> transferred;
+                if (frame.descriptor == StockClientDescriptor::standard_input)
+                    transferred.push_back(std::move(input_reader));
+                else if (frame.descriptor == StockClientDescriptor::standard_output)
+                    transferred.push_back(std::move(output_writer));
+                ASSERT_TRUE(protocol.receive_client_traffic(frame.bytes, std::move(transferred),
+                                                            server, catalogs->stock_commands,
+                                                            sequence));
+            }
+            ASSERT_TRUE(protocol.advance_server_driven_output(server, server.clients().front()));
+            ASSERT_TRUE(server.kill_session(session->id));
+            const auto departed =
+                protocol.advance_server_driven_output(server, server.clients().front());
+            ASSERT_TRUE(departed);
+            EXPECT_TRUE(departed->outbound_bytes.empty());
+            EXPECT_FALSE(departed->close_after_write);
+            const auto route = protocol.control_mode_route();
+            ASSERT_TRUE(route);
+            EXPECT_EQ(route->accepts_commands, !attached);
+            EXPECT_TRUE(route->output_pending);
+            const auto flushed =
+                protocol.advance_control_mode({.input_ready = false,
+                                               .input_closed = false,
+                                               .output_ready = true,
+                                               .output_closed = false,
+                                               .descriptor_failed = false},
+                                              server, catalogs->stock_commands, sequence);
+            ASSERT_TRUE(flushed);
+            EXPECT_EQ(flushed->close_after_write, attached);
+            EXPECT_EQ(flushed->outbound_bytes, attached
+                                                   ? encode_imsg(message_number(TmuxMessage::exit),
+                                                                 Bytes{0, 0, 0, 0}, profile)
+                                                   : Bytes{});
+            std::array<char, 4096> output{};
+            const auto received = ::read(output_reader.get(), output.data(), output.size());
+            ASSERT_GT(received, 0);
+            const std::string_view records(output.data(), static_cast<std::size_t>(received));
+            EXPECT_NE(records.find("%end "), records.npos);
+            EXPECT_NE(records.find("%sessions-changed\n"), records.npos);
+            EXPECT_LT(records.find("%end "), records.find("%sessions-changed\n"));
+        }
+    }
+}
+
 /** @brief Empty startup argv selects the registered default for ordinary and control clients. */
 TEST(TmuxProtocol, EmptyStartupArgumentsRunDefaultWithoutChangingBlankControlInput) {
     const auto catalogs = build_server_api_catalogs();

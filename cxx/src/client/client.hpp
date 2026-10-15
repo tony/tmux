@@ -15,6 +15,11 @@ namespace tmux_cxx {
 namespace commands {
 class CommandQueue;
 }
+/** @brief Retain why an attached client lost its session until its protocol completes departure. */
+enum class ClientDeparture {
+    detached,      ///< Explicit detachment preserves tmux's DETACH response.
+    session_exited ///< Destruction of the attached session requests normal successful EXIT.
+};
 /** @brief Own one tmux client's attachment and terminal route independently of retained sessions.
  */
 struct Client {
@@ -26,7 +31,8 @@ struct Client {
     std::optional<SessionId> session; ///< Currently attached retained session.
     std::optional<SessionId>
         previous_session;      ///< Prior session retained only across direct retargeting.
-    std::string detached_from; ///< Session name reported during the latest detachment.
+    std::string detached_from; ///< Session name retained during the latest departure.
+    std::optional<ClientDeparture> departure; ///< Internal cause after attachment is cleared.
     std::optional<protocol::tmux::StockConnectionCompatibility>
         stock_compatibility; ///< Selected stock profile, mode support, evidence, and limitations.
     std::unique_ptr<ClientTerminal>

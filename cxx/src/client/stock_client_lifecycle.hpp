@@ -2,13 +2,17 @@
 
 #include "platform/posix/owned_fd.hpp"
 
+#include <tmux_cxx/client/client_snapshot.hpp>
 #include <tmux_cxx/identity.hpp>
 #include <tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp>
 #include <tmux_cxx/terminal/terminal_snapshot.hpp>
 #include <tmux_cxx/tmux_error.hpp>
 
+#include <optional>
+
 namespace tmux_cxx {
 class Server;
+enum class ClientDeparture;
 /** @brief Translate accepted stock-connection lifetime into server-owned tmux client entities. */
 class StockClientLifecycle {
   public:
@@ -62,6 +66,10 @@ class StockClientLifecycle {
     static Result<void>
     update_stock_compatibility(Server &server, ClientId client_id,
                                protocol::tmux::StockConnectionCompatibility compatibility);
+    /** @brief Restore the terminal before clearing attachment and retaining its departure cause. */
+    static Result<ClientSnapshot> depart(Server &server, ClientId client, ClientDeparture cause);
+    /** @brief Return a retained departure cause without changing the client relationship. */
+    static std::optional<ClientDeparture> departure(const Server &server, ClientId client);
     /** @brief End one client relationship and restore its terminal without destroying sessions. */
     static void disconnect(Server &server, ClientId client_id);
 
