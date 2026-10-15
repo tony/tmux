@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 
 namespace tmux_cxx {
 namespace {
@@ -270,6 +271,14 @@ Result<commands::CommandCatalog> probe_catalog() {
         return std::unexpected(added.error());
     return std::move(registry).freeze(*operation_catalog);
 }
+/** @brief Require one queued event while keeping unexpected absence a fatal test failure.
+ * @throws std::runtime_error when the queue produces no event. */
+commands::CommandQueueEvent next_command_event(commands::CommandQueue &queue, Server &server) {
+    auto event = queue.advance_one(server);
+    if (!event)
+        throw std::runtime_error("command queue did not produce the required event");
+    return std::move(*event);
+}
 } // namespace
 
 /** @brief Prepare every typed request before effects and retain quoted separators after input
@@ -296,15 +305,15 @@ TEST(CommandQueue, PreparationOwnsRequestsAndRejectsWholeMalformedGroups) {
     const auto preparations = WriteProbeCommand::reads;
     commands::CommandQueue queue;
     ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::startup));
-    const auto first = queue.advance_one(server);
-    ASSERT_TRUE(first && first->outcome);
-    EXPECT_EQ(first->source, commands::CommandSource::startup);
-    EXPECT_EQ(first->kind, commands::CommandQueueEventKind::fired);
-    EXPECT_FALSE(first->list_finished);
+    const auto first = next_command_event(queue, server);
+    ASSERT_TRUE(first.outcome);
+    EXPECT_EQ(first.source, commands::CommandSource::startup);
+    EXPECT_EQ(first.kind, commands::CommandQueueEventKind::fired);
+    EXPECT_FALSE(first.list_finished);
     EXPECT_EQ(*server.read_paste_buffer("kept"), ";");
-    const auto second = queue.advance_one(server);
-    ASSERT_TRUE(second && second->outcome);
-    EXPECT_TRUE(second->list_finished);
+    const auto second = next_command_event(queue, server);
+    ASSERT_TRUE(second.outcome);
+    EXPECT_TRUE(second.list_finished);
     EXPECT_EQ(*server.read_paste_buffer("other"), "escaped;");
     EXPECT_EQ(WriteProbeCommand::reads, preparations);
     EXPECT_TRUE(queue.empty());
@@ -329,9 +338,9 @@ TEST(CommandQueue, DefinitionsSurviveExecutionAndCancellation) {
     commands::CommandQueue queue;
     ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
     ASSERT_EQ(list->size(), 1U);
-    const auto first = queue.advance_one(server);
-    ASSERT_TRUE(first && first->outcome);
-    EXPECT_EQ(first->outcome->output, "payload");
+    const auto first = next_command_event(queue, server);
+    ASSERT_TRUE(first.outcome);
+    EXPECT_EQ(first.outcome->output, "payload");
     EXPECT_EQ(*server.read_paste_buffer("retained"), "payload");
     const auto retained = *list;
     list.reset();
@@ -339,9 +348,9 @@ TEST(CommandQueue, DefinitionsSurviveExecutionAndCancellation) {
     queue.clear();
     ASSERT_EQ(retained.size(), 1U);
     ASSERT_TRUE(queue.enqueue(retained, {}, commands::CommandSource::submitted));
-    const auto repeated = queue.advance_one(server);
-    ASSERT_TRUE(repeated && repeated->outcome);
-    EXPECT_EQ(repeated->outcome->output, "payload");
+    const auto repeated = next_command_event(queue, server);
+    ASSERT_TRUE(repeated.outcome);
+    EXPECT_EQ(repeated.outcome->output, "payload");
     EXPECT_EQ(*server.read_paste_buffer("retained"), "payload");
     EXPECT_EQ(WriteProbeCommand::reads, 1U);
     EXPECT_TRUE(queue.empty());
@@ -394,8 +403,8 @@ TEST(CommandQueue, PackedArgumentsKeepTheirOwnSeparatorGrammar) {
     Server server;
     commands::CommandQueue queue;
     ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::startup));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("tail"), "one");
     EXPECT_EQ(*server.read_paste_buffer("literal"), "two;");
 }
@@ -417,30 +426,30 @@ TEST(CommandQueue, WaitingPreservesOtherQueuesAndFiresOnce) {
     commands::CommandQueue sibling;
     ASSERT_TRUE(queue.enqueue(*held, {}, commands::CommandSource::submitted));
     ASSERT_TRUE(sibling.enqueue(*independent, {}, commands::CommandSource::submitted));
-    const auto started = queue.advance_one(server);
-    ASSERT_TRUE(started && started->outcome);
-    EXPECT_EQ(started->kind, commands::CommandQueueEventKind::fired);
-    EXPECT_TRUE(started->outcome->output.empty());
-    EXPECT_FALSE(started->list_finished);
+    const auto started = next_command_event(queue, server);
+    ASSERT_TRUE(started.outcome);
+    EXPECT_EQ(started.kind, commands::CommandQueueEventKind::fired);
+    EXPECT_TRUE(started.outcome->output.empty());
+    EXPECT_FALSE(started.list_finished);
     EXPECT_TRUE(queue.waiting());
     EXPECT_FALSE(queue.has_runnable_work());
     EXPECT_EQ(queue.next_deadline(), state->deadline);
     EXPECT_FALSE(queue.advance_one(server));
-    ASSERT_TRUE(sibling.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(sibling, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("sibling"), "open");
     EXPECT_FALSE(server.read_paste_buffer("suffix"));
     state->ready = true;
-    const auto resumed = queue.advance_one(server);
-    ASSERT_TRUE(resumed && resumed->outcome);
-    EXPECT_EQ(resumed->kind, commands::CommandQueueEventKind::resumed);
-    EXPECT_FALSE(resumed->list_finished);
-    EXPECT_EQ(resumed->outcome->output, "released");
+    const auto resumed = next_command_event(queue, server);
+    ASSERT_TRUE(resumed.outcome);
+    EXPECT_EQ(resumed.kind, commands::CommandQueueEventKind::resumed);
+    EXPECT_FALSE(resumed.list_finished);
+    EXPECT_EQ(resumed.outcome->output, "released");
     EXPECT_EQ(state->executions, 1U);
     EXPECT_EQ(state->retirements, 1U);
     EXPECT_FALSE(queue.waiting());
     EXPECT_TRUE(queue.has_runnable_work());
     EXPECT_FALSE(queue.next_deadline());
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("suffix"), "done");
     EXPECT_TRUE(queue.empty());
 }
@@ -460,19 +469,19 @@ TEST(CommandQueue, ErrorsDropOneGroupAndPreserveLaterSubmissions) {
     ASSERT_TRUE(queue.enqueue_error({TmuxErrorCode::invalid_argument, "parse rejected"},
                                     commands::CommandSource::submitted));
     ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
-    const auto failed_event = queue.advance_one(server);
-    ASSERT_TRUE(failed_event && !failed_event->outcome);
-    EXPECT_EQ(failed_event->outcome.error().operation, "probe-fail");
-    EXPECT_TRUE(failed_event->list_finished);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
+    const auto failed_event = next_command_event(queue, server);
+    ASSERT_FALSE(failed_event.outcome);
+    EXPECT_EQ(failed_event.outcome.error().operation, "probe-fail");
+    EXPECT_TRUE(failed_event.list_finished);
     EXPECT_EQ(*server.read_paste_buffer("prefix"), "kept");
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
-    const auto parse_error = queue.advance_one(server);
-    ASSERT_TRUE(parse_error && !parse_error->outcome);
-    EXPECT_EQ(parse_error->source, commands::CommandSource::submitted);
-    EXPECT_EQ(parse_error->outcome.error().message, "parse rejected");
-    EXPECT_TRUE(parse_error->list_finished);
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    const auto parse_error = next_command_event(queue, server);
+    ASSERT_FALSE(parse_error.outcome);
+    EXPECT_EQ(parse_error.source, commands::CommandSource::submitted);
+    EXPECT_EQ(parse_error.outcome.error().message, "parse rejected");
+    EXPECT_TRUE(parse_error.list_finished);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("later"), "kept");
     EXPECT_TRUE(queue.empty());
 }
@@ -499,25 +508,24 @@ TEST(CommandQueue, StoredFailureGroupsRemoveLaterUses) {
                                     commands::CommandSource::submitted));
     ASSERT_TRUE(queue.enqueue(*separately_parsed, {}, commands::CommandSource::submitted));
     ASSERT_TRUE(sibling.enqueue(retained, {}, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
-    const auto failed = queue.advance_one(server);
-    ASSERT_TRUE(failed && !failed->outcome);
-    EXPECT_TRUE(failed->list_finished);
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
+    const auto failed = next_command_event(queue, server);
+    ASSERT_FALSE(failed.outcome);
+    EXPECT_TRUE(failed.list_finished);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("later"), "kept");
-    const auto parse_error = queue.advance_one(server);
-    ASSERT_TRUE(parse_error);
-    ASSERT_FALSE(parse_error->outcome);
-    EXPECT_EQ(parse_error->outcome.error().message, "separate parse error");
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
-    const auto separate_failure = queue.advance_one(server);
-    ASSERT_TRUE(separate_failure && !separate_failure->outcome);
+    const auto parse_error = next_command_event(queue, server);
+    ASSERT_FALSE(parse_error.outcome);
+    EXPECT_EQ(parse_error.outcome.error().message, "separate parse error");
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
+    const auto separate_failure = next_command_event(queue, server);
+    ASSERT_FALSE(separate_failure.outcome);
     EXPECT_TRUE(queue.empty());
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
-    ASSERT_TRUE(sibling.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(sibling, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("prefix"), "kept");
     ASSERT_TRUE(queue.enqueue(retained, {}, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
 }
 
 /** @brief Cancel one repeated suspension independently and retain unrelated work after another
@@ -540,25 +548,25 @@ TEST(CommandQueue, RepeatedSuspensionsOwnTheirFailureAndCancellation) {
                                     commands::CommandSource::submitted));
     ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
     ASSERT_TRUE(sibling.enqueue(*held, {}, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
-    ASSERT_TRUE(sibling.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
+    ASSERT_TRUE(next_command_event(sibling, server).outcome);
     sibling.clear();
     EXPECT_EQ(state->retirements, 1U);
     EXPECT_TRUE(queue.waiting());
     state->failure = TmuxError{TmuxErrorCode::invalid_argument, "continuation rejected"};
     state->ready = true;
-    const auto failed = queue.advance_one(server);
-    ASSERT_TRUE(failed && !failed->outcome);
-    EXPECT_EQ(failed->kind, commands::CommandQueueEventKind::resumed);
-    EXPECT_EQ(failed->outcome.error().operation, "probe-wait");
+    const auto failed = next_command_event(queue, server);
+    ASSERT_FALSE(failed.outcome);
+    EXPECT_EQ(failed.kind, commands::CommandQueueEventKind::resumed);
+    EXPECT_EQ(failed.outcome.error().operation, "probe-wait");
     EXPECT_EQ(state->retirements, 2U);
     EXPECT_EQ(state->executions, 2U);
     EXPECT_EQ(state->resumes, 1U);
     EXPECT_FALSE(queue.waiting());
-    const auto diagnostic = queue.advance_one(server);
-    ASSERT_TRUE(diagnostic && !diagnostic->outcome);
-    EXPECT_EQ(diagnostic->outcome.error().message, "retained diagnostic");
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    const auto diagnostic = next_command_event(queue, server);
+    ASSERT_FALSE(diagnostic.outcome);
+    EXPECT_EQ(diagnostic.outcome.error().message, "retained diagnostic");
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("later"), "kept");
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
     EXPECT_TRUE(queue.empty());
@@ -585,19 +593,19 @@ TEST(CommandQueue, AdmittedContextsSurviveCallerChangesAndSuspension) {
     source.client = *second;
     ASSERT_TRUE(queue.enqueue(*held, source, commands::CommandSource::submitted));
     source.client.reset();
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     ASSERT_EQ(state->fired_client, *first);
     EXPECT_FALSE(queue.advance_one(server));
     EXPECT_EQ(state->resumed_client, *first);
     state->ready = true;
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("admission"), std::to_string(first->value));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_EQ(state->fired_client, *second);
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_EQ(state->resumed_client, *second);
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("admission"), std::to_string(second->value));
     EXPECT_EQ(state->executions, 2U);
     EXPECT_EQ(state->retirements, 2U);
@@ -617,7 +625,7 @@ TEST(CommandQueue, CancellationAndAdmissionPreserveEffects) {
     Server server;
     commands::CommandQueue queue;
     ASSERT_TRUE(queue.enqueue(*held, {}, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     queue.clear();
     EXPECT_EQ(state->retirements, 1U);
     EXPECT_TRUE(queue.empty());
@@ -675,9 +683,9 @@ TEST(CommandQueue, InsertedBatchesWaitBehindParentAndPrecedeItsSuffix) {
     commands::CommandQueue sibling;
     ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
     ASSERT_TRUE(sibling.enqueue(*sibling_list, {}, commands::CommandSource::submitted));
-    const auto fired = queue.advance_one(server);
-    ASSERT_TRUE(fired && fired->outcome);
-    EXPECT_FALSE(fired->list_finished);
+    const auto fired = next_command_event(queue, server);
+    ASSERT_TRUE(fired.outcome);
+    EXPECT_FALSE(fired.list_finished);
     ASSERT_EQ(parent_state->admissions.size(), 2U);
     ASSERT_FALSE(parent_state->admissions[0]);
     ASSERT_FALSE(parent_state->admissions[1]);
@@ -689,20 +697,20 @@ TEST(CommandQueue, InsertedBatchesWaitBehindParentAndPrecedeItsSuffix) {
     parent_state->insert_while_waiting = true;
     EXPECT_FALSE(queue.advance_one(server));
     EXPECT_FALSE(server.read_paste_buffer("child"));
-    ASSERT_TRUE(sibling.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(sibling, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("sibling"), "sibling");
     parent_state->children = {*fourth};
     parent_state->wait->ready = true;
-    const auto resumed = queue.advance_one(server);
-    ASSERT_TRUE(resumed && resumed->outcome);
-    EXPECT_EQ(resumed->kind, commands::CommandQueueEventKind::resumed);
-    EXPECT_FALSE(resumed->list_finished);
+    const auto resumed = next_command_event(queue, server);
+    ASSERT_TRUE(resumed.outcome);
+    EXPECT_EQ(resumed.kind, commands::CommandQueueEventKind::resumed);
+    EXPECT_FALSE(resumed.list_finished);
     for (const auto label : {"child", "grandchild", "second", "third", "fourth", "suffix"}) {
-        const auto event = queue.advance_one(server);
-        ASSERT_TRUE(event && event->outcome) << label;
-        EXPECT_EQ(event->outcome->output, label);
-        EXPECT_EQ(event->source, commands::CommandSource::startup);
-        EXPECT_EQ(event->list_finished, std::string_view(label) == "suffix");
+        const auto event = next_command_event(queue, server);
+        ASSERT_TRUE(event.outcome) << label;
+        EXPECT_EQ(event.outcome->output, label);
+        EXPECT_EQ(event.source, commands::CommandSource::startup);
+        EXPECT_EQ(event.list_finished, std::string_view(label) == "suffix");
         const auto stored = server.read_paste_buffer(label);
         ASSERT_TRUE(stored) << label;
         EXPECT_EQ(*stored, label);
@@ -734,19 +742,19 @@ TEST(CommandQueue, ParentFailureKeepsInsertedChildrenAndTheirCompletionBoundary)
     ASSERT_TRUE(queue.enqueue_error({TmuxErrorCode::invalid_argument, "retained diagnostic"},
                                     commands::CommandSource::submitted));
     ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
-    const auto failed = queue.advance_one(server);
-    ASSERT_TRUE(failed && !failed->outcome);
-    EXPECT_EQ(failed->outcome.error().operation, "probe-insert");
-    EXPECT_FALSE(failed->list_finished);
-    const auto inserted = queue.advance_one(server);
-    ASSERT_TRUE(inserted && inserted->outcome);
-    EXPECT_EQ(inserted->outcome->output, "child");
-    EXPECT_EQ(inserted->source, commands::CommandSource::startup);
-    EXPECT_TRUE(inserted->list_finished);
-    const auto diagnostic = queue.advance_one(server);
-    ASSERT_TRUE(diagnostic && !diagnostic->outcome);
-    EXPECT_EQ(diagnostic->outcome.error().message, "retained diagnostic");
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    const auto failed = next_command_event(queue, server);
+    ASSERT_FALSE(failed.outcome);
+    EXPECT_EQ(failed.outcome.error().operation, "probe-insert");
+    EXPECT_FALSE(failed.list_finished);
+    const auto inserted = next_command_event(queue, server);
+    ASSERT_TRUE(inserted.outcome);
+    EXPECT_EQ(inserted.outcome->output, "child");
+    EXPECT_EQ(inserted.source, commands::CommandSource::startup);
+    EXPECT_TRUE(inserted.list_finished);
+    const auto diagnostic = next_command_event(queue, server);
+    ASSERT_FALSE(diagnostic.outcome);
+    EXPECT_EQ(diagnostic.outcome.error().message, "retained diagnostic");
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_TRUE(queue.empty());
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
     EXPECT_EQ(*server.read_paste_buffer("parent"), "parent");
@@ -782,24 +790,24 @@ TEST(CommandQueue, InsertionBoundsIncludeEarlierAcceptedBatches) {
         ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::submitted));
         for (unsigned index = 0; index < (byte_bound ? 3U : 252U); ++index)
             ASSERT_TRUE(queue.enqueue(*filler, {}, commands::CommandSource::submitted));
-        ASSERT_TRUE(queue.advance_one(server)->outcome);
+        ASSERT_TRUE(next_command_event(queue, server).outcome);
         ASSERT_EQ(state->admissions.size(), 3U);
         ASSERT_FALSE(state->admissions[0]);
         ASSERT_EQ(state->admissions[1], TmuxErrorCode::backpressure);
         ASSERT_FALSE(state->admissions[2]);
-        ASSERT_TRUE(queue.advance_one(server)->outcome);
+        ASSERT_TRUE(next_command_event(queue, server).outcome);
         EXPECT_TRUE(server.read_paste_buffer("accepted"));
-        const auto accepted_last = queue.advance_one(server);
-        ASSERT_TRUE(accepted_last && accepted_last->outcome);
-        EXPECT_EQ(accepted_last->outcome->output, "accepted2");
-        const auto suffix = queue.advance_one(server);
-        ASSERT_TRUE(suffix && suffix->outcome);
-        EXPECT_EQ(suffix->outcome->output, "suffix");
+        const auto accepted_last = next_command_event(queue, server);
+        ASSERT_TRUE(accepted_last.outcome);
+        EXPECT_EQ(accepted_last.outcome->output, "accepted2");
+        const auto suffix = next_command_event(queue, server);
+        ASSERT_TRUE(suffix.outcome);
+        EXPECT_EQ(suffix.outcome->output, "suffix");
         EXPECT_FALSE(server.read_paste_buffer("forbidden"));
         EXPECT_FALSE(server.read_paste_buffer("forbidden2"));
         queue.clear();
         ASSERT_TRUE(queue.enqueue(*last, {}, commands::CommandSource::submitted));
-        ASSERT_TRUE(queue.advance_one(server)->outcome);
+        ASSERT_TRUE(next_command_event(queue, server).outcome);
         EXPECT_TRUE(queue.empty());
     }
 }
@@ -832,18 +840,17 @@ TEST(CommandQueue, SourceFileDiagnosticAdmissionIsAtomicAtBothBounds) {
         ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
         for (unsigned index = 0; index < (byte_bound ? 3U : 252U); ++index)
             ASSERT_TRUE(queue.enqueue(*filler, {}, commands::CommandSource::submitted));
-        const auto fired = queue.advance_one(server);
-        ASSERT_TRUE(fired && fired->outcome);
+        const auto fired = next_command_event(queue, server);
+        ASSERT_TRUE(fired.outcome);
         ASSERT_EQ(state->admissions.size(), 2U);
         EXPECT_FALSE(state->admissions[0]);
         EXPECT_EQ(state->admissions[1], TmuxErrorCode::backpressure);
         unsigned diagnostics = 0;
         while (!queue.empty()) {
-            const auto event = queue.advance_one(server);
-            ASSERT_TRUE(event);
+            const auto event = next_command_event(queue, server);
             diagnostics +=
-                event->kind == commands::CommandQueueEventKind::source_file_read_error ||
-                event->kind == commands::CommandQueueEventKind::source_file_configuration_error;
+                event.kind == commands::CommandQueueEventKind::source_file_read_error ||
+                event.kind == commands::CommandQueueEventKind::source_file_configuration_error;
         }
         EXPECT_EQ(diagnostics, 0U);
         EXPECT_EQ(*server.read_paste_buffer("suffix"), "suffix");
@@ -876,17 +883,17 @@ TEST(CommandQueue, InsertedContextsRemainIndependentAndDelayStartupCompletion) {
     commands::CommandQueue queue;
     ASSERT_TRUE(queue.enqueue(*parent, {*first}, commands::CommandSource::startup));
     for (unsigned index = 0; index < 4; ++index) {
-        const auto event = queue.advance_one(server);
-        ASSERT_TRUE(event && event->outcome);
-        EXPECT_EQ(event->list_finished, index == 3);
+        const auto event = next_command_event(queue, server);
+        ASSERT_TRUE(event.outcome);
+        EXPECT_EQ(event.list_finished, index == 3);
     }
     EXPECT_EQ(*server.read_paste_buffer("child-context"), std::to_string(second->value));
     EXPECT_EQ(*server.read_paste_buffer("parent-context"), std::to_string(first->value));
     ASSERT_TRUE(queue.enqueue(*sole_parent, {*first}, commands::CommandSource::startup));
     for (unsigned index = 0; index < 3; ++index) {
-        const auto event = queue.advance_one(server);
-        ASSERT_TRUE(event && event->outcome);
-        EXPECT_EQ(event->list_finished, index == 2);
+        const auto event = next_command_event(queue, server);
+        ASSERT_TRUE(event.outcome);
+        EXPECT_EQ(event.list_finished, index == 2);
     }
     EXPECT_TRUE(queue.empty());
 }
@@ -908,16 +915,16 @@ TEST(CommandQueue, ResumedInsertionAndCancellationOwnTheirResources) {
     Server server;
     commands::CommandQueue queue;
     ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_TRUE(state->admissions.empty());
     EXPECT_FALSE(queue.advance_one(server));
     state->wait->ready = true;
-    const auto resumed = queue.advance_one(server);
-    ASSERT_TRUE(resumed && resumed->outcome);
+    const auto resumed = next_command_event(queue, server);
+    ASSERT_TRUE(resumed.outcome);
     ASSERT_EQ(state->admissions.size(), 1U);
     ASSERT_FALSE(state->admissions[0]);
-    EXPECT_FALSE(resumed->list_finished);
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    EXPECT_FALSE(resumed.list_finished);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_EQ(*server.read_paste_buffer("child"), "child");
     const auto failing_parent = commands::CommandList::from_control_text(
         *catalog, "probe-insert failed-parent; pw skipped never");
@@ -925,17 +932,17 @@ TEST(CommandQueue, ResumedInsertionAndCancellationOwnTheirResources) {
     state->wait->ready = false;
     state->wait->failure = TmuxError{TmuxErrorCode::invalid_argument, "resume rejected"};
     ASSERT_TRUE(queue.enqueue(*failing_parent, {}, commands::CommandSource::startup));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     state->wait->ready = true;
-    const auto failed = queue.advance_one(server);
-    ASSERT_TRUE(failed && !failed->outcome);
-    EXPECT_EQ(failed->kind, commands::CommandQueueEventKind::resumed);
-    EXPECT_EQ(failed->outcome.error().operation, "probe-insert");
-    EXPECT_FALSE(failed->list_finished);
-    const auto surviving_child = queue.advance_one(server);
-    ASSERT_TRUE(surviving_child && surviving_child->outcome);
-    EXPECT_EQ(surviving_child->outcome->output, "child");
-    EXPECT_TRUE(surviving_child->list_finished);
+    const auto failed = next_command_event(queue, server);
+    ASSERT_FALSE(failed.outcome);
+    EXPECT_EQ(failed.kind, commands::CommandQueueEventKind::resumed);
+    EXPECT_EQ(failed.outcome.error().operation, "probe-insert");
+    EXPECT_FALSE(failed.list_finished);
+    const auto surviving_child = next_command_event(queue, server);
+    ASSERT_TRUE(surviving_child.outcome);
+    EXPECT_EQ(surviving_child.outcome->output, "child");
+    EXPECT_TRUE(surviving_child.list_finished);
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
     EXPECT_TRUE(queue.empty());
     state->wait->failure.reset();
@@ -946,7 +953,7 @@ TEST(CommandQueue, ResumedInsertionAndCancellationOwnTheirResources) {
     ASSERT_TRUE(canceled_child);
     state->children = {*canceled_child};
     ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_TRUE(queue.waiting());
     queue.clear();
     EXPECT_EQ(state->wait->retirements, 3U);
@@ -979,13 +986,13 @@ TEST(CommandQueue, EscapingExceptionsKeepAcceptedChildrenAndReleaseTheTurn) {
     ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
     ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
     EXPECT_THROW(queue.advance_one(server), std::runtime_error);
-    const auto accepted = queue.advance_one(server);
-    ASSERT_TRUE(accepted && accepted->outcome);
-    EXPECT_EQ(accepted->outcome->output, "child");
-    EXPECT_TRUE(accepted->list_finished);
+    const auto accepted = next_command_event(queue, server);
+    ASSERT_TRUE(accepted.outcome);
+    EXPECT_EQ(accepted.outcome->output, "child");
+    EXPECT_TRUE(accepted.list_finished);
     EXPECT_EQ(*server.read_paste_buffer("parent"), "parent");
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
-    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(next_command_event(queue, server).outcome);
     EXPECT_TRUE(queue.empty());
     ASSERT_TRUE(state->saved_invocation);
     const auto inactive = state->saved_invocation->insert(*child, {});

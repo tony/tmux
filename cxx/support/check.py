@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -94,10 +95,44 @@ def native() -> None:
     run([str(ROOT / ".venv/bin/ctest"), "--preset", "dev", "--no-tests=error", "-L", "inner"])
 
 
+def verify_analysis_completions(output: str, expected: set[Path], command: list[str]) -> set[Path]:
+    """Require one ordered driver completion per source using the exact analyzer command."""
+    if not expected or not command:
+        raise RuntimeError("analysis completion requires sources and an analyzer command")
+    expected = {source.resolve() for source in expected}
+    completed: set[Path] = set()
+    for line in output.splitlines():
+        if not re.match(r"^\[\s*\d+/", line):
+            continue
+        record = re.fullmatch(r"\[\s*(\d+)/(\d+)\]\[\d+\.\ds\] (.+)", line)
+        if record is None:
+            raise RuntimeError("invalid analysis completion record")
+        try:
+            arguments = shlex.split(record[3])
+        except ValueError as error:
+            raise RuntimeError("invalid analysis completion command") from error
+        if (
+            int(record[1]) != len(completed) + 1
+            or int(record[2]) != len(expected)
+            or len(arguments) != len(command) + 1
+            or arguments[:-1] != command
+        ):
+            raise RuntimeError("inconsistent analysis completion command or counter")
+        source = Path(arguments[-1]).resolve()
+        if source not in expected or source in completed:
+            raise RuntimeError("unexpected or duplicate analysis completion source")
+        completed.add(source)
+    if completed != expected:
+        raise RuntimeError("analysis completion did not cover every expected source")
+    return completed
+
+
 def analysis() -> None:
-    """Analyze authored compile edges, preserving completed work and rejecting missing coverage."""
+    """Analyze every authored compile command without rebuilding native objects or products."""
     build = ROOT / "_build/analysis"
     analyzer = ROOT / "_build/tools/llvm/bin/clang-tidy"
+    driver = analyzer.with_name("run-clang-tidy")
+    config = ROOT / ".clang-tidy"
     run([str(ROOT / ".venv/bin/cmake"), "--preset", "analysis"])
     expected = {path.resolve() for path in native_sources() if path.suffix == ".cpp"}
     # This isolated negative executable intentionally leaks and accesses outside an allocation.
@@ -106,7 +141,7 @@ def analysis() -> None:
     expected.difference_update(path.resolve() for path in installed_consumer_sources())
     expected.add(build / "generated/exposure.cpp")
     records = json.loads((build / "compile_commands.json").read_text())
-    compiled = {Path(record["file"]).resolve() for record in records}
+    compiled = {(Path(record["directory"]) / record["file"]).resolve() for record in records}
     if not expected or expected - compiled:
         raise RuntimeError("native analysis requires every authored C++ translation unit")
     commands = ROOT / "_build/reports/analysis-commands.log"
@@ -121,27 +156,99 @@ def analysis() -> None:
                 analyzed.add((build / argument.removeprefix("--source=")).resolve())
     if expected - analyzed:
         raise RuntimeError("native analysis requires a clang-tidy compile edge for every unit")
+    run(
+        [
+            str(ROOT / ".venv/bin/cmake"),
+            "--build",
+            "--preset",
+            "analysis",
+            "--target",
+            "generated/exposure.cpp",
+            "binding_documentation_header",
+            "node_declarations",
+        ],
+        report=ROOT / "_build/reports/analysis-prerequisites.log",
+    )
+    presets = json.loads((ROOT / "CMakePresets.json").read_text())
+    preset = next(preset for preset in presets["buildPresets"] if preset["name"] == "analysis")
+    arguments = [
+        str(PYTHON),
+        str(driver),
+        "-j",
+        str(preset.get("jobs", 0)),
+        "-clang-tidy-binary",
+        str(analyzer),
+        "-config-file",
+        str(config),
+        "-quiet",
+    ]
     probe = ROOT / "_build/probes/analysis/rejected.cpp"
     probe.parent.mkdir(parents=True, exist_ok=True)
     probe.write_text(
         "/** @brief Exercise fatal division diagnostics in the configured analyzer. */\n"
         "int main() { int divisor = 0; return 10 / divisor; }\n"
     )
-    run(
-        [
-            str(analyzer),
-            "--quiet",
-            "--config-file=.clang-tidy",
-            str(probe),
-            "--",
-            "-std=c++23",
-        ],
-        diagnostics=("clang-analyzer-core.DivideZero",),
-        report=ROOT / "_build/reports/analysis-negative.log",
+    (probe.parent / "compile_commands.json").write_text(
+        json.dumps(
+            [
+                {
+                    "directory": str(ROOT),
+                    "file": str(probe),
+                    "arguments": [
+                        str(ROOT / "_build/tools/llvm/bin/clang++"),
+                        "-std=c++23",
+                        "-c",
+                        str(probe),
+                    ],
+                }
+            ]
+        )
+        + "\n"
     )
+    negative = ROOT / "_build/reports/analysis-negative.log"
     run(
-        [str(ROOT / ".venv/bin/cmake"), "--build", "--preset", "analysis"],
-        report=ROOT / "_build/reports/analysis.log",
+        [*arguments, "-p", str(probe.parent)],
+        diagnostics=("clang-analyzer-core.DivideZero",),
+        report=negative,
+    )
+    verify_analysis_completions(
+        negative.read_text(),
+        {probe},
+        [str(analyzer), f"-p={probe.parent}", "-quiet", f"--config-file={config}"],
+    )
+    selected = ROOT / "_build/probes/analysis/sources"
+    selected.mkdir(parents=True, exist_ok=True)
+    (selected / "compile_commands.json").write_text(
+        json.dumps(
+            [
+                record
+                for record in records
+                if (Path(record["directory"]) / record["file"]).resolve() in expected
+            ]
+        )
+        + "\n"
+    )
+    report = ROOT / "_build/reports/analysis.log"
+    run(
+        [*arguments, "-p", str(selected)],
+        report=report,
+    )
+    completed = verify_analysis_completions(
+        report.read_text(),
+        expected,
+        [str(analyzer), f"-p={selected}", "-quiet", f"--config-file={config}"],
+    )
+    (ROOT / "_build/reports/analysis-completion.json").write_text(
+        json.dumps(
+            {
+                "expected": len(expected),
+                "completed": len(completed),
+                "expected_sources": sorted(str(source) for source in expected),
+                "completed_sources": sorted(str(source) for source in completed),
+            },
+            indent=2,
+        )
+        + "\n"
     )
     for source in installed_consumer_sources():
         run(

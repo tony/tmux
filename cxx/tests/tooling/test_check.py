@@ -1,8 +1,9 @@
-"""Preserve current check evidence when an owned subprocess exceeds its deadline."""
+"""Enforce check deadlines and exact analyzer completion evidence."""
 
 import json
 import os
 import selectors
+import shlex
 import signal
 import subprocess
 import sys
@@ -149,3 +150,63 @@ def test_elapsed_budget_failure_is_recorded_in_gate_report(
     report = json.loads((tmp_path / "_build/reports/check-native.json").read_text())
     assert report["passed"] is False
     assert report["seconds"] == report["budget_seconds"] == 5
+
+
+def test_analysis_completions_require_exact_sources(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Accept completed files in arbitrary order with exact quoted analyzer commands."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "support"))
+    from support import check
+
+    sources = {tmp_path / "first source's.cpp", tmp_path / "second.cpp"}
+    command = [
+        str(tmp_path / "LLVM tools/clang-tidy"),
+        f"-p={tmp_path / 'analysis build'}",
+        "-quiet",
+        f"--config-file={tmp_path / '.clang-tidy'}",
+    ]
+    output = "Running clang-tidy in 2 threads for 2 files ...\n"
+    for ordinal, source in enumerate(sorted(sources, reverse=True), 1):
+        output += f"[{ordinal: >2}/2][0.1s] {shlex.join([*command, str(source)])}\n"
+        output += "nonfatal analyzer diagnostics\n"
+    assert check.verify_analysis_completions(output, sources, command) == sources
+
+
+def test_analysis_completions_reject_incomplete_or_inconsistent_runs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Reject empty, interrupted, duplicated, foreign, or weakened completion evidence."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "support"))
+    from support import check
+
+    first, second = tmp_path / "first.cpp", tmp_path / "second.cpp"
+    sources = {first, second}
+    command = [
+        str(tmp_path / "clang-tidy"),
+        f"-p={tmp_path}",
+        "-quiet",
+        "--config-file=.clang-tidy",
+    ]
+    first_record = f"[1/2][0.1s] {shlex.join([*command, str(first)])}\n"
+    second_record = f"[2/2][0.2s] {shlex.join([*command, str(second)])}\n"
+    valid = first_record + second_record
+    rejected = {
+        "zero selection": "Running clang-tidy in 2 threads for 0 files ...\n",
+        "truncated run": first_record,
+        "duplicate source": first_record
+        + second_record.replace(str(second), str(tmp_path / "nested/../first.cpp")),
+        "unexpected source": valid.replace(str(second), str(tmp_path / "foreign.cpp")),
+        "inconsistent total": valid.replace("[1/2]", "[1/3]"),
+        "inconsistent ordinal": valid.replace("[2/2]", "[1/2]"),
+        "wrong analyzer": valid.replace(command[0], str(tmp_path / "other-clang-tidy")),
+        "weakened flags": valid.replace("-quiet", "-quiet -checks=-*"),
+        "extra source": valid.replace(str(second), f"{second} {tmp_path / 'foreign.cpp'}"),
+        "malformed quoting": first_record + "[2/2][0.2s] 'unterminated\n",
+        "truncated record": first_record + "[2/2][0.2s]\n",
+    }
+    for output in rejected.values():
+        with pytest.raises(RuntimeError, match="analysis completion"):
+            check.verify_analysis_completions(output, sources, command)
+    with pytest.raises(RuntimeError, match="analysis completion"):
+        check.verify_analysis_completions("", set(), command)
