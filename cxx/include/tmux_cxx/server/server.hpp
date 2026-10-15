@@ -43,6 +43,8 @@ class ClientViewRefresh;
 class LatestClientWindowSize;
 class PaneOutputReader;
 class SessionEventReader;
+class SessionSelection;
+class SessionActivity;
 /** @brief Own persistent sessions and PTYs; mutation belongs to the server thread.
  * Callers must leave child reaping and owned process-group signaling to this server. */
 class Server {
@@ -70,12 +72,12 @@ class Server {
                                               std::optional<std::uint32_t> timeout_ms = 750);
     /** @brief Transfer or release a global channel lock independently of wait-object disposal. */
     Result<void> unlock_wait_channel(std::string_view channel);
-    /** @brief Create a persistent session with a real PTY; reject invalid or duplicate names before
-     * spawning.
+    /** @brief Create a persistent session, its first window, and a PTY-backed pane.
      *
      * Names require UTF-8, at most 128 bytes, and no NUL, colon, period, or line-break characters.
      */
-    Result<SessionSnapshot> create_session(std::string name, std::string command);
+    Result<SessionSnapshot> create_session(std::optional<std::string> name, std::string command,
+                                           terminal::CellSize initial_size = {24, 80});
     /** @brief Materialize sessions in identity order. */
     std::vector<SessionSnapshot> sessions() const;
     /** @brief Rename a live session after validating uniqueness and the replacement name.
@@ -250,6 +252,8 @@ class Server {
     friend class LatestClientWindowSize;
     friend class PaneOutputReader;
     friend class SessionEventReader;
+    friend class SessionSelection;
+    friend class SessionActivity;
     struct State;
     /** @brief Spawn one preallocated pane at its owner-qualified initial terminal geometry. */
     Result<void> spawn_pane(PaneId pane, WindowId window, terminal::CellSize size,

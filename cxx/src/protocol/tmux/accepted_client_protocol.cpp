@@ -449,6 +449,13 @@ void AcceptedClientProtocol::consume_client_message(Server &server,
     case TmuxMessage::resize:
         resize_attached_client(server, payload);
         return;
+    case TmuxMessage::wakeup:
+    case TmuxMessage::unlock:
+        if (!attached_terminal_admission() || !payload.empty())
+            throw std::invalid_argument("stock resume requires an attached ordinary client");
+        if (auto resumed = StockClientLifecycle::resume(server, client_id_); !resumed)
+            throw std::runtime_error(resumed.error().message);
+        return;
     case TmuxMessage::exiting:
         complete_client_exit(server, payload);
         return;

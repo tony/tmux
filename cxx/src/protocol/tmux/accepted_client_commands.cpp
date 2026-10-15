@@ -18,6 +18,17 @@
 
 namespace tmux_cxx::protocol::tmux {
 namespace {
+/** @brief Select the registered default only for an argument-free initial stock command. */
+Result<commands::CommandList> read_startup_commands(const commands::CommandCatalog &catalog,
+                                                    const TmuxProtocolProfile &profile,
+                                                    std::span<const std::uint8_t> payload) {
+    auto arguments = decode_command_arguments(profile, payload);
+    if (!arguments)
+        return std::unexpected(arguments.error());
+    return arguments->empty() ? commands::CommandList::from_default(catalog)
+                              : commands::CommandList::from_arguments(catalog, *arguments);
+}
+
 /** @brief Admit a prepared group or its ordered error without invoking command behavior. */
 void admit_command_list(commands::CommandQueue &queue, Result<commands::CommandList> list,
                         ClientId client, commands::CommandSource source) {
@@ -229,18 +240,14 @@ void AcceptedClientProtocol::invoke_client_command(Server &server,
         auto admission = std::move(awaiting->admission);
         auto channel = std::move(awaiting->channel);
         auto cursor = std::move(awaiting->session_event_cursor);
-        auto arguments = decode_command_arguments(admission.profile, payload);
-        auto list = arguments ? commands::CommandList::from_arguments(catalog, *arguments)
-                              : Result<commands::CommandList>(std::unexpected(arguments.error()));
+        auto list = read_startup_commands(catalog, admission.profile, payload);
         admit_command_list(queue->get(), std::move(list), client_id_,
                            commands::CommandSource::startup);
         phase_.emplace<ControlModePhase>(std::move(admission), std::move(channel),
                                          control::SessionNotificationFeed{std::move(cursor)});
     } else if (auto *awaiting = std::get_if<AwaitingOneShotCommandPhase>(&phase_)) {
         auto admission = std::move(awaiting->admission);
-        auto arguments = decode_command_arguments(admission.profile, payload);
-        auto list = arguments ? commands::CommandList::from_arguments(catalog, *arguments)
-                              : Result<commands::CommandList>(std::unexpected(arguments.error()));
+        auto list = read_startup_commands(catalog, admission.profile, payload);
         if (list) {
             if (auto delivery = list->require_separate_printing_and_attachment(); !delivery) {
                 list = std::unexpected(delivery.error());

@@ -3,6 +3,7 @@
 #include "client/client.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
+#include "session/session_activity.hpp"
 #include "window/window_size.hpp"
 
 namespace tmux_cxx {
@@ -37,6 +38,7 @@ Result<ClientSnapshot> Server::attach_client(ClientId client, SessionId session)
             return std::unexpected(size_update.error());
         }
     }
+    SessionActivity::record(*this, session);
     if (client_state.session == session) {
         return state_->client_snapshot(client_state);
     }

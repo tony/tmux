@@ -2,9 +2,82 @@
 
 #include "client/client.hpp"
 #include "server/state.hpp"
+#include "session/session_activity.hpp"
 #include <tmux_cxx/protocol/tmux/protocol_quirk.hpp>
 
 namespace tmux_cxx {
+StockClientLifecycle::AttachmentPreparation::AttachmentPreparation(
+    Server &server, ClientId client, bool restore, terminal::CellSize initial_size) noexcept
+    : server_(server), client_(client), restore_(restore), initial_size_(initial_size) {}
+
+StockClientLifecycle::AttachmentPreparation::~AttachmentPreparation() { (void)restore(); }
+
+StockClientLifecycle::AttachmentPreparation::AttachmentPreparation(
+    AttachmentPreparation &&other) noexcept
+    : server_(other.server_), client_(other.client_),
+      restore_(std::exchange(other.restore_, false)), initial_size_(other.initial_size_) {}
+
+Result<void> StockClientLifecycle::AttachmentPreparation::restore() {
+    if (!restore_)
+        return {};
+    auto restored = StockClientLifecycle::restore_preparation(server_, client_);
+    if (restored)
+        restore_ = false;
+    return restored;
+}
+
+void StockClientLifecycle::AttachmentPreparation::commit() noexcept { restore_ = false; }
+
+Result<void> StockClientLifecycle::restore_preparation(Server &server, ClientId client) {
+    const auto entry = server.state_->clients.find(client);
+    if (entry == server.state_->clients.end() || !entry->second->terminal)
+        return {};
+    return entry->second->terminal->restore();
+}
+
+Result<StockClientLifecycle::AttachmentPreparation>
+StockClientLifecycle::prepare_attachment(Server &server, ClientId client) {
+    const auto entry = server.state_->clients.find(client);
+    if (entry == server.state_->clients.end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
+    auto &state = *entry->second;
+    if (!state.stock_identification_complete)
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::unsupported, "client identification is incomplete"});
+    const bool control = state.stock_compatibility &&
+                         state.stock_compatibility->mode == protocol::tmux::ConnectionMode::control;
+    if (!state.terminal && !control)
+        return std::unexpected(TmuxError{TmuxErrorCode::unsupported,
+                                         "client has no attachable terminal or control route"});
+    const bool activated = state.terminal && !state.terminal->active();
+    terminal::CellSize initial_size{24, 80};
+    if (state.terminal) {
+        auto measured = state.terminal->measure();
+        if (!measured)
+            return std::unexpected(measured.error());
+        initial_size = *measured;
+        if (auto activation = state.terminal->activate(); !activation)
+            return std::unexpected(activation.error());
+    }
+    return AttachmentPreparation(server, client, activated, initial_size);
+}
+
+Result<void> StockClientLifecycle::resume(Server &server, ClientId client) {
+    const auto entry = server.state_->clients.find(client);
+    if (entry == server.state_->clients.end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
+    auto &state = *entry->second;
+    if (!state.stock_identification_complete || !state.session || !state.terminal)
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "client is not attached to a terminal"});
+    if (auto activated = state.terminal->activate(); !activated)
+        return std::unexpected(activated.error());
+    if (auto resized = server.resize_client(client); !resized)
+        return std::unexpected(resized.error());
+    SessionActivity::record(server, *state.session);
+    return {};
+}
+
 Result<ClientId> StockClientLifecycle::accept(Server &server) {
     if (server.state_->shutdown_attempted) {
         return std::unexpected(TmuxError{TmuxErrorCode::closed, "server is shutting down"});

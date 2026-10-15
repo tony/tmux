@@ -1,4 +1,5 @@
 #include "client/client_key_input.hpp"
+#include "session/session_activity.hpp"
 
 #include <tmux_cxx/pane/operations/send_pane_input.hpp>
 
@@ -37,6 +38,12 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
     TerminalKeyDecoder::Clock::time_point now) {
     failed_action_consumed_ = false;
     key_table::KeyBindingInvocation invocation{server, client, selection, prefix_keys.prefix};
+    /** @brief Consume accepted keys once while updating their original session's activity. */
+    const auto consume = [&](std::size_t count) {
+        SessionActivity::record(server, selection.session);
+        pending_bytes_.erase(0, count);
+        decoder_.consume();
+    };
     while (!pending_bytes_.empty()) {
         if (remaining_routing_steps_ == 0) {
             return key_table::KeyBindingEffect::client_selection_unchanged;
@@ -47,8 +54,7 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
         }
         if (!prefix_pending_ && decoded.key && prefix_keys.contains(*decoded.key)) {
             --remaining_routing_steps_;
-            pending_bytes_.erase(0, decoded.byte_count);
-            decoder_.consume();
+            consume(decoded.byte_count);
             prefix_pending_ = true;
             continue;
         }
@@ -69,15 +75,13 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
                 return key_table::KeyBindingEffect::client_selection_unchanged;
             }
             --remaining_routing_steps_;
-            pending_bytes_.erase(0, decoded.byte_count);
-            decoder_.consume();
+            consume(decoded.byte_count);
             failed_action_consumed_ = true;
             return std::unexpected(binding.error());
         }
         if (*binding) {
             --remaining_routing_steps_;
-            pending_bytes_.erase(0, decoded.byte_count);
-            decoder_.consume();
+            consume(decoded.byte_count);
             if (**binding == key_table::KeyBindingEffect::client_detached) {
                 pending_bytes_.clear();
                 return key_table::KeyBindingEffect::client_detached;
@@ -92,8 +96,7 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
         }
         if (was_prefix || pane_table != root_table) {
             --remaining_routing_steps_;
-            pending_bytes_.erase(0, decoded.byte_count);
-            decoder_.consume();
+            consume(decoded.byte_count);
             continue;
         }
         std::size_t passthrough_bytes = decoded.byte_count;
@@ -112,8 +115,7 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
         }
         if (!program_input_capacity) {
             --remaining_routing_steps_;
-            pending_bytes_.erase(0, passthrough_bytes);
-            decoder_.consume();
+            consume(passthrough_bytes);
             continue;
         }
         const auto admitted_bytes =
@@ -127,8 +129,7 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
             return std::unexpected(admitted.error());
         }
         --remaining_routing_steps_;
-        pending_bytes_.erase(0, admitted_bytes);
-        decoder_.consume();
+        consume(admitted_bytes);
         return key_table::KeyBindingEffect::pane_program_input_changed;
     }
     return key_table::KeyBindingEffect::client_selection_unchanged;

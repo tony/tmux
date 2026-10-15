@@ -262,6 +262,7 @@ add_library(tmux_cxx_server STATIC
   src/session/operations/read_session_events.cpp
   src/session/operations/wait_session_events.cpp
   src/session/session_event_journal.cpp src/session/session_event_reader.cpp
+  src/session/session_activity.cpp src/session/session_selection.cpp
   src/client/client.cpp src/client/client_terminal.cpp src/client/client_terminal_routing.cpp
   src/client/client_key_input.cpp
   src/client/client_command_queue.cpp
@@ -597,7 +598,7 @@ if(BUILD_TESTING)
     tests/cpp/native_request_scope_test.cpp
     tests/cpp/window_layout_commands_test.cpp
     tests/cpp/command_registry_test.cpp tests/cpp/control_command_line_test.cpp
-    tests/cpp/session_target_test.cpp
+    tests/cpp/session_target_test.cpp tests/cpp/session_defaults_test.cpp
     tests/cpp/session_window_selection_test.cpp
     tests/cpp/read_layout_status_test.cpp
     tests/cpp/tmux_format_test.cpp

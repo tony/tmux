@@ -2,14 +2,18 @@
 
 #include <tmux_cxx/protocol/native/operation.hpp>
 #include <tmux_cxx/session/session_snapshot.hpp>
+#include <tmux_cxx/terminal/terminal_snapshot.hpp>
+
+#include <optional>
 
 namespace tmux_cxx {
 /** @brief Describe the typed session.create operation and its stable native identity. */
 struct CreateSession {
     /** @brief Session name and shell command owned before process creation. */
     struct Request {
-        std::string name;    ///< Session name validated before effects.
-        std::string command; ///< Shell command executed through /bin/sh -c.
+        std::optional<std::string> name; ///< Explicit name, or a server-allocated numeric name.
+        std::string command;             ///< Shell command executed through /bin/sh -c.
+        terminal::CellSize initial_size{24, 80}; ///< Engine-only initial PTY size.
     };
     /** @brief Session snapshot retained independently of the live session. */
     using Response = SessionSnapshot;

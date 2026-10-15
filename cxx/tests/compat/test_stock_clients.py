@@ -134,6 +134,65 @@ def discard_terminal_output(descriptor: int) -> None:
 
 
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_stock_bare_invocation_creates_distinct_attached_sessions(
+    server: str, fixture: str
+) -> None:
+    """Run the real argument-free startup twice and retain each numeric session after detach."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    environment["TERM"] = "xterm-256color"
+    with tmux_cxx.ServerConnection(server) as observer:
+        first_pane = None
+        for index in range(2):
+            master, slave = os.openpty()
+            inspection = os.dup(slave)
+            try:
+                fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 9, 43, 0, 0))
+                original_mode = termios.tcgetattr(inspection)
+                original_flags = fcntl.fcntl(inspection, fcntl.F_GETFL)
+                with subprocess.Popen(
+                    [binary, "-N", "-f", "/dev/null", "-S", server],
+                    stdin=slave,
+                    stdout=slave,
+                    stderr=subprocess.PIPE,
+                    env=environment,
+                ) as client:
+                    os.close(slave)
+                    slave = -1
+                    try:
+                        read_terminal_until(master, b"\x1b[?1049h")
+                        os.write(master, f"printf '%s-%s-%s\\n' STOCK {index} READY\n".encode())
+                        read_terminal_until(master, f"STOCK-{index}-READY".encode())
+                        sessions = observer.sessions()
+                        assert [session.name for session in sessions] == [
+                            str(number) for number in range(index + 1)
+                        ]
+                        if first_pane is None:
+                            first_pane = sessions[0].pane
+                        assert sessions[0].pane == first_pane
+                        attached = observer.clients()
+                        assert len(attached) == 1 and attached[0].session == sessions[index].id
+                        window = observer.window(sessions[index].window)
+                        assert (window.rows, window.columns) == (9, 43)
+                        os.write(master, b"\x02d")
+                        assert client.wait(timeout=0.75) == 0
+                        assert client.stderr is not None
+                        assert client.stderr.read() == b""
+                    finally:
+                        if client.poll() is None:
+                            client.kill()
+                            client.communicate(timeout=0.15)
+                assert termios.tcgetattr(inspection) == original_mode
+                assert fcntl.fcntl(inspection, fcntl.F_GETFL) == original_flags
+            finally:
+                if slave >= 0:
+                    os.close(slave)
+                os.close(master)
+                os.close(inspection)
+        assert [session.name for session in observer.sessions()] == ["0", "1"]
+
+
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
 def test_stock_attach_routes_terminal_and_preserves_session(server: str, fixture: str) -> None:
     """A stock client sees every split pane, routes active input, and restores on detach."""
     with tmux_cxx.ServerConnection(server) as observer:

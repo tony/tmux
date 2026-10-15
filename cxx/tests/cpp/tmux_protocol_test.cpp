@@ -12,9 +12,75 @@
 
 #include <array>
 #include <gtest/gtest.h>
+#include <pty.h>
 #include <unistd.h>
 
 namespace tmux_cxx::protocol::tmux {
+/** @brief Empty startup argv selects the registered default for ordinary and control clients. */
+TEST(TmuxProtocol, EmptyStartupArgumentsRunDefaultWithoutChangingBlankControlInput) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    for (const auto &profile : {legacy_profile, modern_profile}) {
+        for (const bool control_mode : {false, true}) {
+            SCOPED_TRACE(profile.name);
+            SCOPED_TRACE(control_mode);
+            int master = -1;
+            int slave = -1;
+            ASSERT_EQ(::openpty(&master, &slave, nullptr, nullptr, nullptr), 0);
+            posix::OwnedFd master_owner(master);
+            posix::OwnedFd slave_owner(slave);
+            Server server;
+            const auto client = StockClientLifecycle::accept(server);
+            ASSERT_TRUE(client);
+            StockClientIdentification identification;
+            identification.client_flags = control_mode ? 0x2000 : 0;
+            identification.terminal_type = "xterm-256color";
+            identification.process_id = static_cast<std::uint32_t>(::getpid());
+            StockCommandExchange exchange(profile);
+            const auto frames = exchange.begin_command(identification, {});
+            ASSERT_TRUE(frames);
+            AcceptedClientProtocol protocol(*client);
+            control::CommandSequence sequence;
+            Bytes replies;
+            for (const auto &frame : *frames) {
+                std::vector<posix::OwnedFd> transferred;
+                if (frame.descriptor != StockClientDescriptor::none)
+                    transferred.emplace_back(::dup(slave_owner.get()));
+                const auto accepted =
+                    protocol.receive_client_traffic(frame.bytes, std::move(transferred), server,
+                                                    catalogs->stock_commands, sequence);
+                ASSERT_TRUE(accepted);
+                replies.insert(replies.end(), accepted->outbound_bytes.begin(),
+                               accepted->outbound_bytes.end());
+                EXPECT_FALSE(accepted->close_after_write);
+            }
+            const auto sessions = server.sessions();
+            EXPECT_EQ(sessions.size(), 1U);
+            if (sessions.empty())
+                continue;
+            EXPECT_EQ(sessions.front().name, "0");
+            EXPECT_EQ(server.clients().front().session, sessions.front().id);
+            if (!control_mode) {
+                EXPECT_EQ(replies, encode_imsg(message_number(TmuxMessage::ready), {}, profile));
+            } else {
+                EXPECT_TRUE(replies.empty());
+                ASSERT_TRUE(protocol.control_mode_route());
+                ASSERT_EQ(::write(master_owner.get(), "\n", 1), 1);
+                const auto blank =
+                    protocol.advance_control_mode({.input_ready = true,
+                                                   .input_closed = false,
+                                                   .output_ready = true,
+                                                   .output_closed = false,
+                                                   .descriptor_failed = false},
+                                                  server, catalogs->stock_commands, sequence);
+                ASSERT_TRUE(blank);
+                EXPECT_TRUE(blank->close_after_write);
+                EXPECT_EQ(server.sessions().size(), 1U);
+            }
+        }
+    }
+}
+
 /** @brief Observed blank input or EOF cancels a ready startup wait before its destructive suffix
  * can execute. */
 TEST(TmuxProtocol, ExitInputCancelsReadyStartupBeforeSuffix) {

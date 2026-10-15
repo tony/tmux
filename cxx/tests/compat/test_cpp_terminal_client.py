@@ -157,6 +157,9 @@ def test_cpp_terminal_client_preserves_shell_and_restores_terminal(
                 match = re.search(rb"INITIAL:kept:(\d+):DONE", output)
                 assert match is not None, output
                 shell_descriptor = os.pidfd_open(int(match[1]))
+                client.send_signal(signal.SIGCONT)
+                os.write(master, b"printf '%s-%s\\n' CLIENT RESUMED\n")
+                client_marker(master, client, b"CLIENT-RESUMED")
                 os.write(master, b"\x02d")
                 assert client.wait(timeout=0.75) == 0
                 client_marker(master, client, b"[detached]")

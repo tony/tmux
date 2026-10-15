@@ -29,7 +29,7 @@ node = "createSession"
 id = 1
 identity = "session.create"
 result = "session"
-parameters = [{ name = "name", kind = "text" }, { name = "command", kind = "text", default = "/bin/sh" }]
+parameters = [{ name = "name", kind = "text", request_kind = "optional_text" }, { name = "command", kind = "text", default = "/bin/sh" }]
 
 [[operations]]
 type = "ListSessions"

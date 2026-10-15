@@ -9,7 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-REQUEST_KINDS = {"optional_milliseconds": "std::optional<std::uint32_t>"}
+REQUEST_KINDS = {
+    "optional_milliseconds": "std::optional<std::uint32_t>",
+    "optional_text": "std::optional<std::string>",
+}
 KINDS = {
     "text": ("std::string", "string"),
     "bytes": ("std::string", "Buffer"),

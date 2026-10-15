@@ -25,6 +25,28 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Copy the registered default's policy under a distinct spelling and no aliases. */
+struct AlternateDefaultCommand : CreateSessionCommand {
+    static constexpr std::array<std::string_view, 0> aliases{}; ///< No spelling collisions.
+    /** @brief Retain default selection while varying only the fixture's public spelling. */
+    static constexpr auto description =
+        /** @brief Copy inherited metadata without borrowing the overridden description. */
+        [] {
+            auto copied = CreateSessionCommand::description;
+            copied.name = "alternate-default";
+            copied.aliases = aliases;
+            return copied;
+        }();
+};
+/** @brief Reuse the rejected default's spelling for an ordinary nondefault query. */
+struct NonDefaultAlternative : ListSessionsCommand {
+    static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spellings.
+    static constexpr commands::CommandDescription description{
+        "alternate-default", aliases, ListSessionsCommand::operations,
+        commands::ClientContinuation::unchanged,
+        commands::CommandOutput::printed}; ///< Independent nondefault registration.
+};
+
 /** @brief Supply request-dependent attachment metadata without catalog-specific branches. */
 struct ConditionalAttachmentCommand {
     /** @brief Retain the requested transition before group admission. */
@@ -66,6 +88,26 @@ struct UnknownCommandOutput : CreateSessionCommand {
         static_cast<commands::CommandOutput>(255)}; ///< Controlled invalid output metadata.
 };
 } // namespace
+
+/** @brief Duplicate defaults reject atomically before reserving their command spellings. */
+TEST(CommandRegistry, DuplicateDefaultRejectsWithoutReservingSpelling) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    commands::CommandRegistry registry;
+    ASSERT_TRUE(registry.add<CreateSessionCommand>());
+    const auto duplicate = registry.add<AlternateDefaultCommand>();
+    EXPECT_FALSE(duplicate);
+    if (!duplicate)
+        EXPECT_EQ(duplicate.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_TRUE(registry.add<NonDefaultAlternative>());
+    const auto catalog = std::move(registry).freeze(catalogs->native_operations);
+    ASSERT_TRUE(catalog);
+    const auto selected = catalog->default_definition();
+    ASSERT_TRUE(selected);
+    EXPECT_EQ(selected->name(), "new-session");
+    EXPECT_EQ(selected->continuation(), commands::ClientContinuation::attached);
+    EXPECT_FALSE(commands::CommandList::from_arguments(*catalog, {}));
+}
 
 /** @brief Typed request metadata governs group admission before any command executes. */
 TEST(CommandRegistry, RequestContinuationControlsGroupAdmission) {
@@ -147,6 +189,14 @@ TEST(CommandRegistry, PrintingAndAttachmentRejectBeforeEffects) {
     ASSERT_TRUE(printed);
     EXPECT_EQ(printed->continuation(), commands::ClientContinuation::unchanged);
     EXPECT_EQ(printed->output(), commands::CommandOutput::printed);
+    const auto attached_new =
+        commands::CommandList::from_control_text(catalogs->stock_commands, "new -s admission; ls");
+    ASSERT_TRUE(attached_new);
+    EXPECT_FALSE(attached_new->require_separate_printing_and_attachment());
+    const auto detached_new = commands::CommandList::from_control_text(catalogs->stock_commands,
+                                                                       "new -d -s admission; ls");
+    ASSERT_TRUE(detached_new);
+    EXPECT_TRUE(detached_new->require_separate_printing_and_attachment());
 }
 
 /** @brief Scope-selecting option commands require both concrete assignment operations at startup.

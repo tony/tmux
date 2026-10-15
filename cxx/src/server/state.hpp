@@ -26,7 +26,10 @@ namespace tmux_cxx {
 struct Server::State {
     std::string server_instance;             ///< Random identity scoped to this server lifetime.
     std::uint64_t next_session_identity = 1; ///< Session identity allocation counter.
-    std::uint64_t next_window_identity = 1;  ///< Window identity allocation counter.
+    std::uint64_t next_session_name_ordinal = 0; ///< Persistent numeric-name allocation counter.
+    std::uint64_t session_activity =
+        0; ///< Ordered accepted session activity, separate from revisions.
+    std::uint64_t next_window_identity = 1;      ///< Window identity allocation counter.
     std::uint64_t next_window_link_identity = 1; ///< Window-link identity allocation counter.
     std::uint64_t next_pane_identity = 1;        ///< Pane identity allocation counter.
     std::uint64_t next_client_identity = 1;      ///< Client identity allocation counter.

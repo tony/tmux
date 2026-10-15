@@ -21,7 +21,8 @@ struct Session {
     options::OptionTable options; ///< Session-local option overrides inherited from the server.
     std::uint64_t revision;       ///< Most recent session mutation in the server revision sequence.
     std::vector<WindowLinkId>
-        previous_windows{}; ///< Surviving alternatives in most-recent selection order.
+        previous_windows{};     ///< Surviving alternatives in most-recent selection order.
+    std::uint64_t activity = 0; ///< Last accepted activity ordinal used by default attachment.
 };
 /** @brief Reject invalid UTF-8, empty, oversized, or ambiguous tmux session names. */
 inline bool valid_session_name(std::string_view name) {
