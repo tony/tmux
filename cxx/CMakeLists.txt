@@ -604,7 +604,8 @@ if(BUILD_TESTING)
   target_link_libraries(server_test PRIVATE tmux_cxx_server tmux_cxx_cli GTest::gtest_main)
   set_property(SOURCE tests/cpp/source_file_reader_test.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS TMUX_CXX_TEST_DAEMON="$<TARGET_FILE:tmux-cxx>")
-  add_dependencies(server_test tmux-cxx)
+  # Source-reader tests execute the daemon; their compilation only needs its path.
+  set_property(TARGET server_test APPEND PROPERTY LINK_DEPENDS "$<TARGET_FILE:tmux-cxx>")
   target_include_directories(server_test PRIVATE src)
   tmux_cxx_target(server_test)
   add_executable(sanitizer_probe tests/cpp/sanitizer_probe.cpp)
