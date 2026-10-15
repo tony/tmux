@@ -2,6 +2,7 @@
  * Pane border resizing follows tmux layout.c at d1fedcc9a0e98dba.
  * Absolute sizing follows layout_resize_pane_to at tmux 3.7,
  * revision 81f88f8517c9fc5371b56cf117530c6b477c96ac.
+ * Pane removal follows layout_destroy_cell at that same revision.
  * Layout serialization follows layout-custom.c at the same tmux 3.7 revision.
  * Copyright (c) 2009 Nicholas Marriott <nicholas.marriott@gmail.com>
  * Copyright (c) 2016 Stephen Kent <smkent@smkent.net>
@@ -333,6 +334,33 @@ bool resize_axis(WindowLayout::Cell &cell, LayoutAxis axis, std::int32_t change)
     return true;
 }
 
+/** @brief Remove one leaf, grow its adjacent sibling, and replace a lone parent with its survivor.
+ */
+Result<bool> remove_layout_leaf(std::unique_ptr<WindowLayout::Cell> &cell, PaneId pane) {
+    for (std::size_t index = 0; index < cell->children.size(); ++index) {
+        auto &child = cell->children[index];
+        if (child->kind == WindowLayoutCellKind::leaf && child->pane == pane) {
+            const auto axis = cell->kind == WindowLayoutCellKind::left_right ? LayoutAxis::columns
+                                                                             : LayoutAxis::rows;
+            const auto sibling = index == 0 ? 1 : index - 1;
+            const auto reclaimed = static_cast<std::int32_t>(extent(*child, axis)) + 1;
+            if (!resize_axis(*cell->children[sibling], axis, reclaimed))
+                return std::unexpected(TmuxError{TmuxErrorCode::protocol,
+                                                 "pane removal could not reclaim sibling space"});
+            cell->children.erase(cell->children.begin() + static_cast<std::ptrdiff_t>(index));
+            if (cell->children.size() == 1) {
+                auto survivor = std::move(cell->children.front());
+                cell = std::move(survivor);
+            }
+            return true;
+        }
+        const auto removed = remove_layout_leaf(child, pane);
+        if (!removed || *removed)
+            return removed;
+    }
+    return false;
+}
+
 /** @brief Transfer available cells across one pane border using tmux's ordered donors and recursive
  * minima. */
 Result<bool> move_pane_border(const PaneBorder &border, LayoutAxis axis, bool grow,
@@ -420,6 +448,23 @@ Result<void> WindowLayout::split(PaneId target, PaneId new_pane, PaneSplitOrient
                       too_small ? "pane has no space for a new pane" : "pane no longer exists"});
     }
     derive_layout_offsets(*root_, 0, 0);
+    return {};
+}
+
+Result<void> WindowLayout::remove(PaneId pane) {
+    if (pane.value == 0)
+        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument, "invalid pane identity"});
+    if (root_->kind == WindowLayoutCellKind::leaf && root_->pane == pane)
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "cannot remove the final layout pane"});
+    auto candidate = clone_cell(*root_);
+    const auto removed = remove_layout_leaf(candidate, pane);
+    if (!removed)
+        return std::unexpected(removed.error());
+    if (!*removed)
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "pane no longer exists"});
+    derive_layout_offsets(*candidate, 0, 0);
+    root_ = std::move(candidate);
     return {};
 }
 

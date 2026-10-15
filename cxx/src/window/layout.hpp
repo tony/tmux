@@ -41,6 +41,11 @@ class WindowLayout {
     ~WindowLayout();
     /** @brief Divide one leaf equally after reserving a one-cell border. */
     Result<void> split(PaneId target, PaneId new_pane, PaneSplitOrientation orientation);
+    /** @brief Remove a non-final leaf and reclaim its space into the preceding sibling, or next
+     * for the first.
+     *
+     * Invalid identities and the final leaf leave this layout unchanged. */
+    Result<void> remove(PaneId pane);
     /** @brief Refit the tree to bounded window dimensions while preserving every leaf minimum. */
     Result<terminal::CellSize> resize(terminal::CellSize requested);
     /** @brief Move the nearest matching pane border, clamp at subtree minima, and report changed

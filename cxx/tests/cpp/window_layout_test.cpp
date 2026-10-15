@@ -176,4 +176,107 @@ TEST(WindowLayoutPresets, SingletonPreservesGeometry) {
     }
     expect_geometry(layout, PaneId{1}, 0, 0, {24, 80});
 }
+
+/** @brief Removal gives the leaf and border to the preceding sibling, or the next for the first.
+ */
+TEST(WindowLayoutRemoval, ReclaimsAdjacentSiblingSpaceInBothAxes) {
+    /** @brief Retain exact survivor order and extents for each removed sibling. */
+    struct Example {
+        PaneId removed;             ///< Leaf removed from the ordered three-pane partition.
+        PaneId first;               ///< First surviving leaf.
+        PaneId last;                ///< Last surviving leaf.
+        std::uint16_t first_extent; ///< Reclaimed first-leaf extent along the partition axis.
+        std::uint16_t last_extent;  ///< Retained or reclaimed last-leaf extent.
+        std::uint32_t last_offset;  ///< Last-leaf offset after border reclamation.
+    };
+    constexpr std::array examples{
+        Example{PaneId{1}, PaneId{2}, PaneId{3}, 13, 3, 14},
+        Example{PaneId{2}, PaneId{1}, PaneId{3}, 13, 3, 14},
+        Example{PaneId{3}, PaneId{1}, PaneId{2}, 8, 8, 9},
+    };
+    for (const auto orientation :
+         {PaneSplitOrientation::left_right, PaneSplitOrientation::top_bottom}) {
+        const bool horizontal = orientation == PaneSplitOrientation::left_right;
+        for (const auto &example : examples) {
+            SCOPED_TRACE(example.removed.value);
+            WindowLayout layout(PaneId{1},
+                                horizontal ? terminal::CellSize{9, 17} : terminal::CellSize{17, 9});
+            ASSERT_TRUE(layout.split(PaneId{1}, PaneId{2}, orientation));
+            ASSERT_TRUE(layout.split(PaneId{2}, PaneId{3}, orientation));
+
+            ASSERT_TRUE(layout.remove(example.removed));
+
+            const auto survivors = layout.panes();
+            ASSERT_EQ(survivors.size(), 2U);
+            EXPECT_EQ(survivors.front().pane, example.first);
+            EXPECT_EQ(survivors.back().pane, example.last);
+            EXPECT_FALSE(layout.pane(example.removed));
+            expect_geometry(layout, example.first, 0, 0,
+                            horizontal ? terminal::CellSize{9, example.first_extent}
+                                       : terminal::CellSize{example.first_extent, 9});
+            expect_geometry(layout, example.last, horizontal ? 0 : example.last_offset,
+                            horizontal ? example.last_offset : 0,
+                            horizontal ? terminal::CellSize{9, example.last_extent}
+                                       : terminal::CellSize{example.last_extent, 9});
+        }
+    }
+}
+
+/** @brief Nested receivers distribute reclaimed cells through descendants and collapse lone
+ * parents. */
+TEST(WindowLayoutRemoval, ReclaimsNestedSpaceAndCollapsesParents) {
+    for (const auto orientation :
+         {PaneSplitOrientation::left_right, PaneSplitOrientation::top_bottom}) {
+        const bool horizontal = orientation == PaneSplitOrientation::left_right;
+        const auto perpendicular =
+            horizontal ? PaneSplitOrientation::top_bottom : PaneSplitOrientation::left_right;
+        const auto size = horizontal ? terminal::CellSize{9, 17} : terminal::CellSize{17, 9};
+        WindowLayout layout(PaneId{1}, size);
+        ASSERT_TRUE(layout.split(PaneId{1}, PaneId{2}, orientation));
+        ASSERT_TRUE(layout.split(PaneId{1}, PaneId{3}, perpendicular));
+        ASSERT_TRUE(layout.split(PaneId{3}, PaneId{4}, orientation));
+
+        ASSERT_TRUE(layout.remove(PaneId{2}));
+
+        const auto survivors = layout.panes();
+        ASSERT_EQ(survivors.size(), 3U);
+        EXPECT_EQ(survivors[0].pane, PaneId{1});
+        EXPECT_EQ(survivors[1].pane, PaneId{3});
+        EXPECT_EQ(survivors[2].pane, PaneId{4});
+        expect_geometry(layout, PaneId{1}, 0, 0,
+                        horizontal ? terminal::CellSize{4, 17} : terminal::CellSize{17, 4});
+        expect_geometry(layout, PaneId{3}, horizontal ? 5 : 0, horizontal ? 0 : 5,
+                        horizontal ? terminal::CellSize{4, 9} : terminal::CellSize{9, 4});
+        expect_geometry(layout, PaneId{4}, horizontal ? 5 : 10, horizontal ? 10 : 5,
+                        horizontal ? terminal::CellSize{4, 7} : terminal::CellSize{7, 4});
+
+        ASSERT_TRUE(layout.remove(PaneId{3}));
+        expect_geometry(layout, PaneId{4}, horizontal ? 5 : 0, horizontal ? 0 : 5,
+                        horizontal ? terminal::CellSize{4, 17} : terminal::CellSize{17, 4});
+        ASSERT_TRUE(layout.remove(PaneId{1}));
+        expect_geometry(layout, PaneId{4}, 0, 0, size);
+        EXPECT_EQ(layout.dump(), WindowLayout(PaneId{4}, size).dump());
+    }
+}
+
+/** @brief Unknown identities and the final leaf leave the complete layout unchanged. */
+TEST(WindowLayoutRemoval, RejectsUnknownAndFinalPaneWithoutMutation) {
+    WindowLayout layout(PaneId{1}, {9, 17});
+    ASSERT_TRUE(layout.split(PaneId{1}, PaneId{2}, PaneSplitOrientation::left_right));
+    const auto before = layout.dump();
+    const auto zero = layout.remove(PaneId{0});
+    ASSERT_FALSE(zero);
+    EXPECT_EQ(zero.error().code, TmuxErrorCode::invalid_argument);
+    const auto missing = layout.remove(PaneId{99});
+    ASSERT_FALSE(missing);
+    EXPECT_EQ(missing.error().code, TmuxErrorCode::not_found);
+    EXPECT_EQ(layout.dump(), before);
+
+    ASSERT_TRUE(layout.remove(PaneId{2}));
+    const auto singleton = layout.dump();
+    const auto final = layout.remove(PaneId{1});
+    ASSERT_FALSE(final);
+    EXPECT_EQ(final.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_EQ(layout.dump(), singleton);
+}
 } // namespace tmux_cxx
