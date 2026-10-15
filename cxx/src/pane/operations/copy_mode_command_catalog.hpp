@@ -10,10 +10,23 @@
 
 #include <array>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <variant>
 
 namespace tmux_cxx {
+/** @brief Repeat semantics of the registered copy-action catalog. */
+inline constexpr std::string_view copy_mode_action_support =
+    "send-keys -X supports registered actions; positive -N affects only relative movement and "
+    "scrolling";
+/** @brief Feature boundaries of the registered copy-action catalog. */
+inline constexpr std::string_view copy_mode_action_limits =
+    "copy search, word and rectangular selection, mouse, clipboard, copy-pipe commands, and custom "
+    "mode-style remain unsupported";
+/** @brief Storage bound applied by copy-selection operations. */
+inline constexpr std::string_view copy_selection_size_support =
+    "copy selection extraction is bounded to 256 KiB";
+
 /** @brief Own one copy command's concrete native request until typed execution. */
 template <class Operation> struct CopyModeCommandInvocation {
     typename Operation::Request arguments; ///< Owned pane target and operation-specific arguments.

@@ -7,8 +7,9 @@ Result<RenameWindowCommand::Request>
 RenameWindowCommand::read(std::span<const std::string> arguments) {
     if (arguments.size() != 3 || arguments[0] != "-t" ||
         arguments[2].find("#{") != arguments[2].npos) {
-        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                         "supported syntax: rename-window -t session:index name"});
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument,
+                      "supported syntax: " + std::string(RenameWindowCommand::description.syntax)});
     }
     auto target = parse_session_window_target(arguments[1]);
     if (!target) {

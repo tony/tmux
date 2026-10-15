@@ -19,9 +19,17 @@ struct PreviousWindowCommand {
                                            ListSessions::description.id,
                                            ListWindowLinks::description.id};
     ///< Navigation and live membership queries.
+    /** @brief Target and navigation restrictions for backward window selection. */
+    static constexpr std::array<std::string_view, 1> notes{
+        "previous-window requires an exact session target; alerts, last-window, implicit targets, "
+        "and other navigation flags are unsupported"};
     /** @brief Borrow command spellings and the typed navigation dependency. */
-    static constexpr commands::CommandDescription description{"previous-window", aliases,
-                                                              operations};
+    static constexpr commands::CommandDescription description{.name = "previous-window",
+                                                              .syntax =
+                                                                  "previous-window -t session",
+                                                              .aliases = aliases,
+                                                              .operations = operations,
+                                                              .notes = notes};
     /** @brief Require one explicit session target and reject unsupported navigation flags. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @copybrief tmux_cxx::NextWindowCommand::execute */

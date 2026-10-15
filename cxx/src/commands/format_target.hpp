@@ -14,9 +14,20 @@
 #include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <array>
+#include <string_view>
 #include <vector>
 
 namespace tmux_cxx::commands {
+/** @brief Default and ambiguity rules shared by format target resolution. */
+inline constexpr std::string_view format_target_support =
+    "read targets use live queued defaults, the attached or sole session; ambiguous unattached or "
+    "linked %pane/@window targets require session:index[.pane_index]; prefixes, patterns, relative "
+    "targets, and activity-based default selection are unsupported";
+/** @brief Failure and indexing conventions shared by list targets. */
+inline constexpr std::string_view format_list_target_support =
+    "missing list targets fail; membership and pane base indices start at zero and are not "
+    "configurable";
+
 /** @brief Declare every typed query used by format target capture and row materialization. */
 inline constexpr std::array format_target_operations{
     ListSessions::description.id,    ListClients::description.id,

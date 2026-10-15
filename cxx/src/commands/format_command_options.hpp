@@ -6,8 +6,14 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace tmux_cxx::commands {
+/** @brief Option-reader contract shared by format-aware commands. */
+inline constexpr std::string_view format_command_flags_support =
+    "format-command flags may be grouped and values attached; repeated flags and undeclared flags "
+    "are unsupported";
+
 /** @brief Identify the shared stock read-command flags without dispatching entity operations. */
 enum class FormatCommandFlag : std::uint32_t {
     all = 1,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include "window/window_name.hpp"
 #include "window_link/window_target.hpp"
 #include <tmux_cxx/session/operations/list_sessions.hpp>
 #include <tmux_cxx/window/operations/create_window.hpp>
@@ -24,8 +25,19 @@ struct NewWindowCommand {
         CreateWindow::description.id, SelectWindow::description.id, ListSessions::description.id,
         ListWindowLinks::description.id};
     ///< Creation, selection, and target queries.
+    /** @brief Creation defaults shared with native window operations. */
+    static constexpr std::array<std::string_view, 3> notes{
+        window_name_support, window_initial_name_support,
+        "new-window omitted targets use queued context, client attachment, then session activity; "
+        "omitted indices use the first free slot from zero; formats and other flags are "
+        "unsupported"};
     /** @brief Borrow command spellings and every operation used by its execution. */
-    static constexpr commands::CommandDescription description{"new-window", aliases, operations};
+    static constexpr commands::CommandDescription description{
+        .name = "new-window",
+        .syntax = "new-window [-d] [-t session[:index]] [-n name] [--] [command]",
+        .aliases = aliases,
+        .operations = operations,
+        .notes = notes};
     /** @brief Parse optional target/name/detachment and at most one literal shell command. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Create through typed operations, then select and retain the new command target unless

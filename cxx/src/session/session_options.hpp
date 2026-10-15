@@ -5,8 +5,12 @@
 #include <tmux_cxx/session/session_prefix_keys.hpp>
 
 #include <array>
+#include <string_view>
 
 namespace tmux_cxx::session_options {
+/** @brief Implemented session-option surface for command discovery. */
+inline constexpr std::string_view support = "implemented session options are prefix and prefix2";
+
 /** @brief Define the primary session-prefix key with tmux's C-b default. */
 inline constexpr options::OptionDefinition prefix{"prefix", options::OptionScope::session,
                                                   options::OptionValueType::key,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_definition.hpp"
+#include "commands/command_description.hpp"
 
 #include <tmux_cxx/tmux_error.hpp>
 
@@ -27,6 +28,9 @@ class CommandCatalog {
                                 std::span<const std::string> arguments) const;
     /** @brief Copy supported command spellings and aliases for compatibility reports. */
     std::vector<std::string> spellings() const;
+    /** @brief Borrow canonical descriptions in name order until this catalog is replaced, moved,
+     * or destroyed. */
+    std::span<const CommandDescription> descriptions() const;
 
   private:
     friend class CommandRegistry;
@@ -39,8 +43,11 @@ class CommandCatalog {
         CommandAdapter adapter;          ///< Typed preparation entry point.
     };
     /** @brief Adopt validated command entries already sorted by spelling. */
-    explicit CommandCatalog(std::vector<Entry> commands, std::string_view default_command);
-    std::vector<Entry> commands_;      ///< Frozen command entries sorted by spelling.
+    explicit CommandCatalog(std::vector<Entry> commands,
+                            std::vector<CommandDescription> descriptions,
+                            std::string_view default_command);
+    std::vector<Entry> commands_;                  ///< Frozen command entries sorted by spelling.
+    std::vector<CommandDescription> descriptions_; ///< One immutable row per canonical command.
     std::string_view default_command_; ///< Borrowed canonical startup default, absent when empty.
 };
 } // namespace tmux_cxx::commands

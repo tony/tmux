@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include "session/session_selection.hpp"
 #include <tmux_cxx/client/operations/attach_client.hpp>
 #include <tmux_cxx/session/operations/list_sessions.hpp>
 
@@ -18,9 +19,18 @@ struct AttachSessionCommand {
     static constexpr std::array operations{
         AttachClient::description.id,
         ListSessions::description.id}; ///< Attachment and target query.
+    /** @brief Attachment support borrowed from shared session selection. */
+    static constexpr std::array<std::string_view, 2> notes{
+        session_attachment_support, "attachment and session switching support only exact session "
+                                    "names or $identities; other flags are unsupported"};
     /** @brief Borrowed spellings and the required client attachment operation. */
     static constexpr commands::CommandDescription description{
-        "attach-session", aliases, operations, commands::ClientContinuation::attached};
+        .name = "attach-session",
+        .syntax = "attach-session [-t target]",
+        .aliases = aliases,
+        .operations = operations,
+        .continuation = commands::ClientContinuation::attached,
+        .notes = notes};
     /** @brief Accept an omitted target or one explicit target and reject unsupported options. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Attach the invoking client and carry the session's selected membership into

@@ -12,8 +12,22 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace tmux_cxx {
+/** @brief Capture and reentry guarantees owned by copy mode. */
+inline constexpr std::string_view copy_mode_capture_support =
+    "basic copy mode freezes captured cells while program parsing and raw output continue; reentry "
+    "preserves the capture; cancel restores the live program display";
+/** @brief Selection conventions shared by native and stock copy actions. */
+inline constexpr std::string_view copy_mode_selection_support =
+    "copy selections use live window mode-keys for endpoint inclusion and cached entry keys for "
+    "reverse highlighting; extraction preserves whole UTF-8 cells";
+/** @brief Backing-source fidelity exposed by copy-mode reflow. */
+inline constexpr std::string_view copy_mode_reflow_support =
+    "copy reflow preserves written-space extent and soft wraps; historical erased-cell high-water "
+    "marks and original tab provenance are unavailable";
+
 /** @brief Retain copy-mode coordinates, frozen-source evidence, and independent display freshness.
  */
 struct CopyModeState {

@@ -22,10 +22,50 @@
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/session/operations/list_sessions.hpp>
 
+#include <algorithm>
+#include <array>
 #include <gtest/gtest.h>
 
 namespace tmux_cxx {
 namespace {
+/** @brief Supply unfamiliar command metadata that must survive canonical and alias registration.
+ */
+struct CatalogMetadataCommand : ListSessionsCommand {
+    static constexpr std::array aliases{std::string_view{"catalog-alias"}};
+    ///< Alternate spelling sharing one canonical support description.
+    static constexpr std::array notes{std::string_view{"catalog-owned support note"}};
+    ///< Distinctive entity-owned fact absent from central protocol policy.
+    /** @brief Preserve query behavior while declaring independent discovery metadata. */
+    static constexpr auto description =
+        /** @brief Own canonical syntax and borrowed immutable notes beside the request. */
+        [] {
+            auto copied = ListSessionsCommand::description;
+            copied.name = "catalog-probe";
+            copied.aliases = aliases;
+            copied.syntax = "catalog-probe";
+            copied.notes = notes;
+            return copied;
+        }();
+};
+
+/** @brief Reject incomplete support metadata without reserving the valid command's spelling. */
+template <bool MissingSyntax> struct IncompleteMetadataCommand : CatalogMetadataCommand {
+    static constexpr std::array empty_note{std::string_view{}};
+    ///< An explicitly empty note differs from a valid empty note list.
+    /** @brief Vary one support requirement while retaining otherwise valid registration metadata.
+     */
+    static constexpr auto description =
+        /** @brief Remove syntax or supply an empty note for controlled registration rejection. */
+        [] {
+            auto copied = CatalogMetadataCommand::description;
+            if constexpr (MissingSyntax)
+                copied.syntax = {};
+            else
+                copied.notes = empty_note;
+            return copied;
+        }();
+};
+
 /** @brief Copy the registered default's policy under a distinct spelling and no aliases. */
 struct AlternateDefaultCommand : CreateSessionCommand {
     static constexpr std::array<std::string_view, 0> aliases{}; ///< No spelling collisions.
@@ -35,6 +75,7 @@ struct AlternateDefaultCommand : CreateSessionCommand {
         [] {
             auto copied = CreateSessionCommand::description;
             copied.name = "alternate-default";
+            copied.syntax = "alternate-default [-d] [-s session-name] [shell-command]";
             copied.aliases = aliases;
             return copied;
         }();
@@ -43,7 +84,10 @@ struct AlternateDefaultCommand : CreateSessionCommand {
 struct NonDefaultAlternative : ListSessionsCommand {
     static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spellings.
     static constexpr commands::CommandDescription description{
-        "alternate-default", aliases, ListSessionsCommand::operations,
+        "alternate-default",
+        "alternate-default",
+        aliases,
+        ListSessionsCommand::operations,
         commands::ClientContinuation::unchanged,
         commands::CommandOutput::printed}; ///< Independent nondefault registration.
 };
@@ -57,7 +101,8 @@ struct ConditionalAttachmentCommand {
     static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spelling.
     static constexpr std::array operations{ListSessions::description.id}; ///< Required operation.
     static constexpr commands::CommandDescription description{
-        "conditional-attachment", aliases, operations}; ///< Static registration contract.
+        "conditional-attachment", "conditional-attachment attach|detach", aliases,
+        operations}; ///< Static registration contract.
     /** @brief Parse one fixture delivery choice without touching a server. */
     static Result<Request> read(std::span<const std::string> arguments) {
         if (arguments.size() != 1 || (arguments[0] != "attach" && arguments[0] != "detach"))
@@ -78,17 +123,59 @@ struct ConditionalAttachmentCommand {
 /** @brief Reuse valid command syntax with an undeclared attachment transition. */
 struct UnknownCommandContinuation : CreateSessionCommand {
     static constexpr commands::CommandDescription description{
-        "new-session", CreateSessionCommand::aliases, CreateSessionCommand::operations,
+        "new-session", CreateSessionCommand::description.syntax, CreateSessionCommand::aliases,
+        CreateSessionCommand::operations,
         static_cast<commands::ClientContinuation>(255)}; ///< Controlled invalid delivery metadata.
 };
 /** @brief Reuse valid command syntax with an undeclared output classification. */
 struct UnknownCommandOutput : CreateSessionCommand {
     static constexpr commands::CommandDescription description{
-        "new-session", CreateSessionCommand::aliases, CreateSessionCommand::operations,
+        "new-session",
+        CreateSessionCommand::description.syntax,
+        CreateSessionCommand::aliases,
+        CreateSessionCommand::operations,
         commands::ClientContinuation::unchanged,
         static_cast<commands::CommandOutput>(255)}; ///< Controlled invalid output metadata.
 };
 } // namespace
+
+/** @brief Canonical metadata survives freezing once while aliases retain the same execution
+ * identity. */
+TEST(CommandRegistry, CanonicalSupportSurvivesAliasLookup) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    commands::CommandRegistry registry;
+    ASSERT_TRUE(registry.add<ListSessionsCommand>());
+    ASSERT_TRUE(registry.add<CatalogMetadataCommand>());
+    const auto catalog = std::move(registry).freeze(catalogs->native_operations);
+    ASSERT_TRUE(catalog);
+    const auto descriptions = catalog->descriptions();
+    ASSERT_EQ(descriptions.size(), 2U);
+    EXPECT_EQ(descriptions[0].name, "catalog-probe");
+    EXPECT_EQ(descriptions[1].name, "list-sessions");
+    EXPECT_EQ(descriptions[0].syntax, "catalog-probe");
+    ASSERT_EQ(descriptions[0].notes.size(), 1U);
+    EXPECT_EQ(descriptions[0].notes.front(), "catalog-owned support note");
+    const std::array arguments{std::string{"catalog-alias"}};
+    const auto definition = catalog->define(arguments);
+    ASSERT_TRUE(definition);
+    EXPECT_EQ(definition->name(), "catalog-probe");
+    EXPECT_EQ(std::ranges::count(catalog->spellings(), "catalog-alias"), 1);
+}
+
+/** @brief Missing syntax and empty notes reject before names or aliases become reserved. */
+TEST(CommandRegistry, IncompleteSupportDoesNotReserveSpellings) {
+    /** @brief Check one malformed descriptor independently of another registration attempt. */
+    const auto rejected_then_valid = []<class Command> {
+        commands::CommandRegistry registry;
+        const auto invalid = registry.add<Command>();
+        ASSERT_FALSE(invalid);
+        EXPECT_EQ(invalid.error().code, TmuxErrorCode::invalid_argument);
+        EXPECT_TRUE(registry.add<CatalogMetadataCommand>());
+    };
+    rejected_then_valid.operator()<IncompleteMetadataCommand<true>>();
+    rejected_then_valid.operator()<IncompleteMetadataCommand<false>>();
+}
 
 /** @brief Duplicate defaults reject atomically before reserving their command spellings. */
 TEST(CommandRegistry, DuplicateDefaultRejectsWithoutReservingSpelling) {

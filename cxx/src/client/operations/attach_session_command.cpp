@@ -11,8 +11,9 @@ AttachSessionCommand::read(std::span<const std::string> arguments) {
     if (arguments.empty())
         return Request{};
     if (arguments.size() != 2 || arguments[0] != "-t" || arguments[1].empty()) {
-        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                         "supported syntax: attach-session [-t target]"});
+        return std::unexpected(TmuxError{
+            TmuxErrorCode::invalid_argument,
+            "supported syntax: " + std::string(AttachSessionCommand::description.syntax)});
     }
     return Request{arguments[1]};
 }

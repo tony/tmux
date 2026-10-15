@@ -11,9 +11,14 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace tmux_cxx {
+/** @brief Preset constraints shared by layout commands. */
+inline constexpr std::string_view window_layout_support =
+    "named layouts use default main sizes; custom layouts are unsupported";
+
 /** @brief Describe one layout leaf without exposing the owning tree. */
 struct PaneGeometry {
     PaneId pane;             ///< Pane occupying this leaf.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include "session/session.hpp"
 #include <tmux_cxx/session/operations/rename_session.hpp>
 
 #include <array>
@@ -17,9 +18,17 @@ struct RenameSessionCommand {
     static constexpr std::array<std::string_view, 1> aliases{"rename"};
     static constexpr std::array operations{
         RenameSession::description.id}; ///< Required native operation.
+    /** @brief Naming and targeting guarantees shared with session renaming. */
+    static constexpr std::array<std::string_view, 2> notes{
+        session_name_support, "rename-session requires an exact session name or $identity and one "
+                              "replacement name; implicit targets and other flags are unsupported"};
     /** @brief Borrowed spellings and the required native operation identity. */
-    static constexpr commands::CommandDescription description{"rename-session", aliases,
-                                                              operations};
+    static constexpr commands::CommandDescription description{.name = "rename-session",
+                                                              .syntax =
+                                                                  "rename-session -t target name",
+                                                              .aliases = aliases,
+                                                              .operations = operations,
+                                                              .notes = notes};
     /** @brief Require an explicit target and one replacement name. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Resolve the target against current state and reuse native rename validation. */

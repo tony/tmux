@@ -19,8 +19,17 @@ struct SplitWindowCommand {
         SplitPane::description.id, ListSessions::description.id, ListClients::description.id,
         ListWindowLinks::description.id,
         ListPanes::description.id}; ///< Required split and pre-mutation target observations.
+    /** @brief Target and initial zoom guarantees shared with pane splitting. */
+    static constexpr std::array<std::string_view, 1> notes{
+        "split-window -Z zooms its resulting pane; an exact percent-prefixed pane target is "
+        "required; implicit targets and other flags are unsupported"};
     /** @brief Borrowed spellings and the required pane operation identity. */
-    static constexpr commands::CommandDescription description{"split-window", aliases, operations};
+    static constexpr commands::CommandDescription description{
+        .name = "split-window",
+        .syntax = "split-window [-h|-v] [-Z] -t %pane [command]",
+        .aliases = aliases,
+        .operations = operations,
+        .notes = notes};
     /** @brief Require an exact pane target, optional orientation and zoom, and one optional
      * command.
      */

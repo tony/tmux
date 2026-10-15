@@ -14,6 +14,10 @@
 #include <variant>
 
 namespace tmux_cxx::commands {
+/** @brief Lookup guarantees shared by captured entity format fields. */
+inline constexpr std::string_view format_field_support =
+    "formats support captured entity fields and aliases; unknown fields expand empty";
+
 /** @brief Keep typed identities, exact integers, booleans, and literal text at format lookup.
  *
  * Text views borrow the supplied entity context, which must remain alive and unmodified. */

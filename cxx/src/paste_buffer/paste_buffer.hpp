@@ -9,6 +9,13 @@
 #include <string_view>
 
 namespace tmux_cxx {
+/** @brief Name validation shared by paste-buffer commands. */
+inline constexpr std::string_view paste_buffer_name_support =
+    "paste-buffer names require UTF-8, at most 128 bytes, and no control characters";
+/** @brief Byte conversion owned by pane paste operations. */
+inline constexpr std::string_view paste_buffer_input_support =
+    "paste preserves bytes except LF-to-CR separators";
+
 inline constexpr std::size_t paste_buffer_byte_limit = 262144; ///< Maximum bytes in one buffer.
 inline constexpr std::size_t paste_buffer_named_limit = 50;    ///< Maximum retained named buffers.
 inline constexpr std::size_t paste_buffer_automatic_limit = 50;

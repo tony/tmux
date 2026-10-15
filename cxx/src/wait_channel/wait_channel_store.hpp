@@ -8,6 +8,10 @@
 #include <string_view>
 
 namespace tmux_cxx {
+/** @brief Shared naming contract for signals and locks. */
+inline constexpr std::string_view wait_channel_name_support =
+    "channel names use 1..128 bytes without NUL";
+
 /** @brief Own bounded named tmux signals, global locks, and FIFO pending registrations. */
 class WaitChannelStore {
   public:

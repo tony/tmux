@@ -9,6 +9,11 @@
 #include <vector>
 
 namespace tmux_cxx::commands {
+/** @brief Literal grammar shared by control lines and configuration files. */
+inline constexpr std::string_view command_text_support =
+    "command text supports registered groups, quotes, escapes, and token-leading comments; "
+    "configuration expansion is unsupported";
+
 inline constexpr std::size_t command_file_name_byte_limit = 4096;
 ///< Maximum shared filename bytes retained separately from command argument accounting.
 inline constexpr std::size_t command_file_byte_limit = 1024U * 1024U;

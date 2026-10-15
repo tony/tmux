@@ -11,6 +11,11 @@
 #include <vector>
 
 namespace tmux_cxx {
+/** @brief Name validation shared by session mutations. */
+inline constexpr std::string_view session_name_support =
+    "session names require nonempty UTF-8 and at most 128 bytes; colon, dot, NUL, CR, and LF are "
+    "unsupported";
+
 /** @brief Own session naming, indexed window memberships, and the selected membership. */
 struct Session {
     SessionId id;     ///< Stable identity allocated by this server.

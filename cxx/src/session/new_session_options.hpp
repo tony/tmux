@@ -10,6 +10,8 @@
 namespace tmux_cxx {
 /** @brief Own validated new-session syntax shared by stock commands and local CLI actions. */
 struct NewSessionOptions {
+    static constexpr std::string_view syntax = "new-session [-d] [-s name] [--] [command]";
+    ///< Shared stock and local CLI creation grammar.
     std::optional<std::string> name; ///< Omission requests the server's next numeric name.
     std::string command = "/bin/sh"; ///< One command executed through the server's shell.
     bool detached = false;           ///< Detached creation requires no terminal route.
@@ -38,8 +40,8 @@ struct NewSessionOptions {
                 options.name = arguments[position + 1];
                 position += 2;
             } else if (argument.starts_with('-')) {
-                return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                                 "expected new-session [-d] [-s name] [command]"});
+                return std::unexpected(
+                    TmuxError{TmuxErrorCode::invalid_argument, "expected " + std::string(syntax)});
             } else {
                 break;
             }

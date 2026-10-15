@@ -5,8 +5,13 @@
 #include <utility>
 
 namespace tmux_cxx::commands {
-CommandCatalog::CommandCatalog(std::vector<Entry> commands, std::string_view default_command)
-    : commands_(std::move(commands)), default_command_(default_command) {}
+CommandCatalog::CommandCatalog(std::vector<Entry> commands,
+                               std::vector<CommandDescription> descriptions,
+                               std::string_view default_command)
+    : commands_(std::move(commands)), descriptions_(std::move(descriptions)),
+      default_command_(default_command) {}
+
+std::span<const CommandDescription> CommandCatalog::descriptions() const { return descriptions_; }
 
 std::vector<std::string> CommandCatalog::spellings() const {
     std::vector<std::string> spellings;

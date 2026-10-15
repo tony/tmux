@@ -10,7 +10,6 @@
 
 namespace tmux_cxx::commands {
 namespace {
-constexpr std::size_t maximum_output = 1024 * 1024; ///< Shared command and expansion byte bound.
 /** @brief Resolve the most specific captured entity field before falling back to its enclosing
  * scope. */
 std::optional<FormatValue> read_field(std::string_view name, const TmuxFormatContext &context) {
@@ -354,7 +353,8 @@ TmuxFormat::fields(const TmuxFormatContext &context) {
     return result;
 }
 Result<void> append_command_output(std::string &output, std::string_view text) {
-    if (output.size() > maximum_output || text.size() > maximum_output - output.size()) {
+    if (output.size() > maximum_command_output_bytes ||
+        text.size() > maximum_command_output_bytes - output.size()) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::backpressure, "stock command output exceeds 1 MiB"});
     }

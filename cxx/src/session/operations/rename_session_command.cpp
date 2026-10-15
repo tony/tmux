@@ -5,8 +5,9 @@ namespace tmux_cxx {
 Result<RenameSessionCommand::Request>
 RenameSessionCommand::read(std::span<const std::string> arguments) {
     if (arguments.size() != 3 || arguments[0] != "-t") {
-        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                         "supported syntax: rename-session -t target name"});
+        return std::unexpected(TmuxError{
+            TmuxErrorCode::invalid_argument,
+            "supported syntax: " + std::string(RenameSessionCommand::description.syntax)});
     }
     return Request{arguments[1], arguments[2]};
 }

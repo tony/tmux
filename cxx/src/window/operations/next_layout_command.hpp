@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include "window/layout.hpp"
 #include "window_link/window_target.hpp"
 
 #include <tmux_cxx/session/operations/list_sessions.hpp>
@@ -20,8 +21,16 @@ struct NextLayoutCommand {
     static constexpr std::array operations{
         ListSessions::description.id, ListWindowLinks::description.id,
         NextLayout::description.id}; ///< Target lookup and shared layout operation.
+    /** @brief Target and preset restrictions for forward layout cycling. */
+    static constexpr std::array<std::string_view, 2> notes{
+        window_layout_support, "next-layout requires an exact session:index target; implicit "
+                               "targets and other flags are unsupported"};
     static constexpr commands::CommandDescription description{
-        "next-layout", aliases, operations}; ///< Frozen spellings and native dependencies.
+        .name = "next-layout",
+        .syntax = "next-layout -t session:index",
+        .aliases = aliases,
+        .operations = operations,
+        .notes = notes}; ///< Frozen spellings and native dependencies.
     /** @brief Require one exact session:index target and reject undeclared arguments. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Resolve the current membership and invoke its shared next-layout operation. */

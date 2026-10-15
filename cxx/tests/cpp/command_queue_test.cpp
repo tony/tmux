@@ -24,7 +24,8 @@ struct WriteProbeCommand {
     static inline unsigned reads = 0; ///< Number of typed preparations in the current test.
     static constexpr std::array aliases{std::string_view{"pw"}}; ///< Alias sharing preparation.
     static constexpr std::array operations{SetPasteBuffer::description.id}; ///< Actual dependency.
-    static constexpr commands::CommandDescription description{"probe-write", aliases, operations};
+    static constexpr commands::CommandDescription description{
+        "probe-write", "probe-write buffer data", aliases, operations};
     ///< Test command using the existing paste-buffer operation.
     /** @brief Parse exactly one owned buffer name and payload before execution. */
     static Result<Request> read(std::span<const std::string> arguments) {
@@ -51,7 +52,8 @@ struct FailProbeCommand {
     static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spelling.
     static constexpr std::array operations{
         SetPasteBuffer::description.id}; ///< Shared test catalog.
-    static constexpr commands::CommandDescription description{"probe-fail", aliases, operations};
+    static constexpr commands::CommandDescription description{"probe-fail", "probe-fail", aliases,
+                                                              operations};
     ///< Failure used to verify group-local removal.
     /** @brief Validate the empty argument list independently of later execution failure. */
     static Result<Request> read(std::span<const std::string> arguments) {
@@ -74,7 +76,8 @@ struct ObserveContextCommand {
     };
     static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spelling.
     static constexpr std::array operations{SetPasteBuffer::description.id}; ///< Real mutation.
-    static constexpr commands::CommandDescription description{"probe-context", aliases, operations};
+    static constexpr commands::CommandDescription description{
+        "probe-context", "probe-context buffer", aliases, operations};
     ///< Observer registered through the normal typed catalog.
     /** @brief Parse one owned buffer name without observing invocation state. */
     static Result<Request> read(std::span<const std::string> arguments) {
@@ -121,7 +124,8 @@ struct AwaitProbeCommand {
     static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spelling.
     static constexpr std::array operations{
         SetPasteBuffer::description.id}; ///< Shared test catalog.
-    static constexpr commands::CommandDescription description{"probe-wait", aliases, operations};
+    static constexpr commands::CommandDescription description{"probe-wait", "probe-wait", aliases,
+                                                              operations};
     ///< Test-only pending command with an owned continuation.
     /** @brief Capture the current readiness owner during the single preparation call. */
     static Result<Request> read(std::span<const std::string> arguments) {
@@ -182,7 +186,8 @@ struct InsertProbeCommand {
     static inline std::shared_ptr<InsertionState> current; ///< State captured during parsing only.
     static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spelling.
     static constexpr std::array operations{SetPasteBuffer::description.id}; ///< Real mutation.
-    static constexpr commands::CommandDescription description{"probe-insert", aliases, operations};
+    static constexpr commands::CommandDescription description{"probe-insert", "probe-insert label",
+                                                              aliases, operations};
     ///< Test adapter invoking the production insertion boundary.
     /** @brief Capture one label and the currently selected immutable request owner. */
     static Result<Request> read(std::span<const std::string> arguments) {

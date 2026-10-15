@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include "pane/copy_mode.hpp"
 #include "pane/operations/copy_mode_command_catalog.hpp"
 
 namespace tmux_cxx {
@@ -10,6 +11,14 @@ struct SendKeysCommand {
         CopyModeCommandRequest; ///< Concrete request selected after complete argument validation.
     static constexpr std::array<std::string_view, 1> aliases{
         "send"}; ///< Exact stock alternate spelling.
+    static constexpr std::string_view syntax = "send-keys -X [-N positive-count] -t %pane action";
+    ///< Exact supported mode-action grammar.
+    static constexpr std::array<std::string_view, 5> notes{
+        copy_mode_action_support, copy_mode_action_limits, copy_selection_size_support,
+        copy_mode_selection_support,
+        "send-keys requires -X, an exact percent-prefixed pane, and a registered action; ordinary "
+        "key injection is unsupported"};
+    ///< Shared and command-owned support facts retained by the frozen catalog.
     static const commands::CommandDescription description;
     ///< Immutable stock spelling and dependencies derived from the copy-command catalog.
     /** @brief Require -X, explicit pane target, optional positive repeat count, and one supported

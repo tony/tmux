@@ -9,6 +9,9 @@
 #include <string_view>
 
 namespace tmux_cxx::window_options {
+/** @brief Implemented window-option surface for command discovery. */
+inline constexpr std::string_view support = "implemented window options are mode-keys emacs/vi";
+
 inline constexpr options::OptionDefinition mode_keys{
     "mode-keys", options::OptionScope::window, options::OptionValueType::mode_keys,
     WindowModeKeys::emacs}; ///< Window-scoped copy-mode convention with tmux's emacs default.

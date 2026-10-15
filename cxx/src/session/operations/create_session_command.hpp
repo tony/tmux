@@ -17,14 +17,17 @@ struct CreateSessionCommand {
     static constexpr std::array operations{
         CreateSession::description.id, AttachClient::description.id,
         ListSessions::description.id}; ///< Creation and attached target selection requirements.
+    /** @brief Naming and attachment defaults shared with session creation. */
+    static constexpr std::array<std::string_view, 2> notes{
+        session_name_support, "new-session uses the next numeric name when omitted and attaches "
+                              "unless detached; other flags are unsupported"};
     /** @brief Borrowed spellings and required native operation identities. */
-    static constexpr commands::CommandDescription description{
-        "new-session",
-        aliases,
-        operations,
-        commands::ClientContinuation::unchanged,
-        commands::CommandOutput::none,
-        true};
+    static constexpr commands::CommandDescription description{.name = "new-session",
+                                                              .syntax = NewSessionOptions::syntax,
+                                                              .aliases = aliases,
+                                                              .operations = operations,
+                                                              .default_command = true,
+                                                              .notes = notes};
     /** @brief Accept optional name, detached creation, and one command through shared syntax. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Declare attachment from the validated request before command-group admission. */

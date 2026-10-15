@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include "wait_channel/wait_channel_store.hpp"
 #include <tmux_cxx/client/operations/list_clients.hpp>
 #include <tmux_cxx/wait_channel/operations/lock_wait_channel.hpp>
 #include <tmux_cxx/wait_channel/operations/signal_wait_channel.hpp>
@@ -24,8 +25,17 @@ struct WaitForCommand {
         WaitForSignal::description.id, SignalWaitChannel::description.id,
         LockWaitChannel::description.id, UnlockWaitChannel::description.id,
         ListClients::description.id}; ///< Required typed transitions and live-client validation.
+    /** @brief Signal and lock behavior shared with pending client commands. */
+    static constexpr std::array<std::string_view, 2> notes{
+        wait_channel_name_support,
+        "wait-for supports named signals and global locks; combined flags prefer -S, then -L, then "
+        "-U; pending waits suspend only their client queue"};
     static constexpr commands::CommandDescription description{
-        "wait-for", aliases, operations}; ///< Immutable stock command metadata.
+        .name = "wait-for",
+        .syntax = "wait-for [-SLU] [--] channel",
+        .aliases = aliases,
+        .operations = operations,
+        .notes = notes}; ///< Immutable stock command metadata.
     /** @brief Parse grouped flags with upstream signal, lock, then unlock precedence before
      * execution. */
     static Result<Request> read(std::span<const std::string> arguments);

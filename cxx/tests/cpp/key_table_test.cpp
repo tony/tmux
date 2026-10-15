@@ -33,6 +33,7 @@
 #include <termios.h>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 
 namespace tmux_cxx::key_table {
 using test::await_pane_output;
@@ -70,13 +71,24 @@ template <protocol::native::OperationId... Prerequisites> struct InvalidPrerequi
 struct RootFallbackBinding {
     static constexpr std::array operations{DetachClient::description.id};
     ///< Shared operation admitted by the isolated test catalog.
+    static constexpr std::array notes{std::string_view{"root fallback support note"}};
+    ///< Borrowed discovery metadata independent of adapter execution.
     /** @brief Declare a synthetic root binding backed by a registered test operation. */
     static constexpr KeyBindingDescription description{"root", KeyCode{'x'}, "detach-client",
-                                                       operations};
+                                                       operations, notes};
     /** @brief Mark root fallback without mutating the otherwise empty test server. */
     static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
         return KeyBindingEffect::client_selection_changed;
     }
+};
+
+/** @brief Reject an empty support note before the valid root binding reserves its key. */
+struct EmptyNoteBinding : RootFallbackBinding {
+    static constexpr std::array notes{std::string_view{}};
+    ///< Explicitly malformed text, distinct from an absent note list.
+    static constexpr KeyBindingDescription description{"root", KeyCode{'x'}, "detach-client",
+                                                       operations, notes};
+    ///< Valid execution metadata with one invalid support note.
 };
 
 int retryable_binding_calls = 0; ///< Count synthetic binding attempts within the owning test.
@@ -157,6 +169,38 @@ TEST(KeyBindingRegistry, StartupValidationPrecedesImmutableLookup) {
     const auto rejected = std::move(invalid).freeze(*operation_catalog);
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
+}
+
+/** @brief Discovery retains borrowed descriptions in table/key order after rejecting an empty
+ * note atomically. */
+TEST(KeyBindingRegistry, DiscoveryPreservesDescriptionsAndRejectsEmptyNotes) {
+    protocol::native::OperationRegistry operations;
+    ASSERT_TRUE(operations.add<DetachClient>());
+    const auto operation_catalog = std::move(operations).freeze();
+    ASSERT_TRUE(operation_catalog);
+    KeyBindingRegistry registry;
+    const auto rejected = registry.add<EmptyNoteBinding>();
+    ASSERT_FALSE(rejected);
+    EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
+    ASSERT_TRUE(registry.add<RootFallbackBinding>());
+    ASSERT_TRUE(registry.add<DetachClientKeyBinding>());
+    const auto catalog = std::move(registry).freeze(*operation_catalog);
+    ASSERT_TRUE(catalog);
+    std::vector<const KeyBindingDescription *> descriptions;
+
+    catalog->for_each_binding(
+        /** @brief Retain immutable catalog borrows without invoking a key adapter. */
+        [&](const KeyBindingDescription &description) { descriptions.push_back(&description); });
+
+    ASSERT_EQ(descriptions.size(), 2U);
+    EXPECT_EQ(descriptions[0]->table, "prefix");
+    EXPECT_EQ(descriptions[0]->key, KeyCode{'d'});
+    EXPECT_EQ(descriptions[1]->table, "root");
+    EXPECT_EQ(descriptions[1]->key, KeyCode{'x'});
+    EXPECT_EQ(descriptions[1]->command, "detach-client");
+    ASSERT_EQ(descriptions[1]->notes.size(), 1U);
+    EXPECT_EQ(descriptions[1]->notes.data(), RootFallbackBinding::notes.data());
+    EXPECT_EQ(descriptions[1]->notes.front(), "root fallback support note");
 }
 
 /** @brief Reject zero prerequisites before an invalid declaration can reserve a valid binding's

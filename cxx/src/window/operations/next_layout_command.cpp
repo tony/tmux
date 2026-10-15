@@ -5,8 +5,9 @@
 namespace tmux_cxx {
 Result<NextLayoutCommand::Request> NextLayoutCommand::read(std::span<const std::string> arguments) {
     if (arguments.size() != 2 || arguments[0] != "-t") {
-        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                         "supported syntax: next-layout -t session:index"});
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument,
+                      "supported syntax: " + std::string(NextLayoutCommand::description.syntax)});
     }
     auto target = parse_session_window_target(arguments[1]);
     if (!target) {

@@ -8,6 +8,10 @@
 #include <string_view>
 
 namespace tmux_cxx {
+/** @brief Decoder limits exposed to ordinary clients. */
+inline constexpr std::string_view terminal_key_decoder_support =
+    "terminal keys use a 10-ms first-fragment decoder; terminfo and extended keys are unsupported";
+
 /** @brief Distinguish incomplete input, normalized keys, and unsupported raw terminal spans. */
 enum class TerminalKeyStatus { pending, decoded, unsupported };
 

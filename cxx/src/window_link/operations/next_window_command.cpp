@@ -6,7 +6,8 @@ namespace tmux_cxx {
 Result<NextWindowCommand::Request> NextWindowCommand::read(std::span<const std::string> arguments) {
     if (arguments.size() != 2 || arguments[0] != "-t") {
         return std::unexpected(
-            TmuxError{TmuxErrorCode::invalid_argument, "supported syntax: next-window -t session"});
+            TmuxError{TmuxErrorCode::invalid_argument,
+                      "supported syntax: " + std::string(NextWindowCommand::description.syntax)});
     }
     return Request{arguments[1]};
 }

@@ -5,8 +5,13 @@
 #include <tmux_cxx/tmux_error.hpp>
 
 #include <optional>
+#include <string_view>
 
 namespace tmux_cxx {
+/** @brief Shared-window sizing policy exposed to ordinary clients. */
+inline constexpr std::string_view window_size_support =
+    "the latest attached or resized client controls shared window dimensions";
+
 class Server;
 /** @brief Accept positive dimensions bounded by 512 cells per axis and 16384 total cells. */
 bool valid_window_size(terminal::CellSize size) noexcept;

@@ -19,6 +19,12 @@ Result<void> KeyBindingRegistry::add_registration(KeyBindingDescription descript
                                          "key binding requires at least one operation",
                                          std::string(description.command)});
     }
+    for (const auto note : description.notes) {
+        if (note.empty())
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "key binding support note is empty",
+                                             std::string(description.command)});
+    }
     for (std::size_t index = 0; index < description.operations.size(); ++index) {
         const auto operation = description.operations[index];
         if (operation.value == 0) {

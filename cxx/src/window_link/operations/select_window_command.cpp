@@ -4,8 +4,9 @@ namespace tmux_cxx {
 Result<SelectWindowCommand::Request>
 SelectWindowCommand::read(std::span<const std::string> arguments) {
     if (arguments.size() != 2 || arguments[0] != "-t") {
-        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                         "supported syntax: select-window -t session:index"});
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument,
+                      "supported syntax: " + std::string(SelectWindowCommand::description.syntax)});
     }
     auto target = parse_session_window_target(arguments[1]);
     if (target && !target->index) {

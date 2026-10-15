@@ -6,19 +6,6 @@
 #include <concepts>
 
 namespace tmux_cxx::commands {
-/** @brief Describe a stock command's spellings and every native operation it may invoke. */
-struct CommandDescription {
-    std::string_view name; ///< Canonical spelling or explicitly registered stock alias.
-    std::span<const std::string_view> aliases; ///< Borrowed immutable alternate spellings.
-    std::span<const protocol::native::OperationId>
-        operations; ///< Borrowed required native identities.
-    ClientContinuation continuation = ClientContinuation::unchanged;
-    ///< Successful attachment behavior inspected before a group begins execution.
-    CommandOutput output = CommandOutput::none;
-    ///< Successful command-stream output inspected before a group begins execution.
-    bool default_command = false; ///< Select this command for an argument-free stock startup.
-};
-
 /** @brief Require value-owned, copyable request definitions before commands reach server behavior.
  */
 template <class StockCommand>
@@ -81,12 +68,9 @@ class CommandRegistry {
     Result<CommandCatalog> freeze(const protocol::native::OperationCatalog &operations) &&;
 
   private:
-    /** @brief Map one declared command spelling to its native requirement and invocation. */
+    /** @brief Retain one canonical command before validating and expanding its spellings. */
     struct Registration {
-        std::string_view name; ///< Canonical spelling or explicitly registered stock alias.
-        std::string_view canonical_name; ///< Canonical spelling shared by every registered alias.
-        std::span<const protocol::native::OperationId>
-            operations; ///< Required native identities validated before freezing.
+        CommandDescription description; ///< Borrowed immutable syntax, names, and prerequisites.
         CommandCatalog::CommandAdapter adapter; ///< Typed parsing and execution entry point.
     };
     /** @brief Reject duplicate names and aliases atomically before extending the catalog. */

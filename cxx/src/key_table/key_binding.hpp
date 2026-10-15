@@ -22,6 +22,8 @@ struct KeyBindingDescription {
     std::string_view command; ///< Tmux command name used in errors and discovery.
     std::span<const protocol::native::OperationId> operations;
     ///< Borrowed immutable prerequisites whose storage outlives the catalog.
+    std::span<const std::string_view> notes{};
+    ///< Borrowed entity-owned support facts, independent of protocol role policy.
 };
 
 /** @brief Supply the live server and invoking client's resolved selection to one matched binding.

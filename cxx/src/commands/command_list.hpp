@@ -6,9 +6,15 @@
 #include <compare>
 #include <cstdint>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 namespace tmux_cxx::commands {
+/** @brief Execution and failure-group guarantees shared by command admissions. */
+inline constexpr std::string_view command_list_support =
+    "command groups prepare registered syntax before effects; targets resolve when commands fire; "
+    "runtime errors skip the failing group's remaining commands without rollback";
+
 class CommandCatalog;
 /** @brief Identify one parsed failure group across repeated executions within this process. */
 struct CommandGroupId {

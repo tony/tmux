@@ -5,7 +5,8 @@ Result<DeleteBufferCommand::Request>
 DeleteBufferCommand::read(std::span<const std::string> arguments) {
     if (arguments.size() != 2 || arguments[0] != "-b") {
         return std::unexpected(
-            TmuxError{TmuxErrorCode::invalid_argument, "supported syntax: delete-buffer -b name"});
+            TmuxError{TmuxErrorCode::invalid_argument,
+                      "supported syntax: " + std::string(DeleteBufferCommand::description.syntax)});
     }
     return Request{arguments[1]};
 }

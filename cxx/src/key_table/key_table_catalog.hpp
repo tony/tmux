@@ -2,10 +2,15 @@
 
 #include "key_table/key_binding.hpp"
 
+#include <concepts>
+#include <functional>
 #include <optional>
 #include <vector>
 
 namespace tmux_cxx::key_table {
+inline constexpr std::string_view key_table_support = "configurable key tables remain unsupported";
+///< Startup-frozen key tables have no runtime editing commands.
+
 class KeyBindingRegistry;
 
 /** @brief Own one immutable named table of validated operation-backed key bindings. */
@@ -33,6 +38,16 @@ class KeyTable {
 /** @brief Provide immutable lookup across startup-validated tmux key tables. */
 class KeyTableCatalog {
   public:
+    /** @brief Visit immutable descriptions in table/key order, borrowing each until catalog
+     * replacement, movement, or destruction. */
+    template <class Visitor>
+        requires std::invocable<Visitor &, const KeyBindingDescription &>
+    void for_each_binding(Visitor &&visitor) const {
+        for (const auto &table : tables_) {
+            for (const auto &binding : table.bindings_)
+                std::invoke(visitor, binding.description);
+        }
+    }
     /** @brief Report whether one normalized key is bound in the named table. */
     bool contains(std::string_view table, KeyCode key) const;
     /** @brief Invoke one binding, returning an empty optional when the table or key is unbound. */

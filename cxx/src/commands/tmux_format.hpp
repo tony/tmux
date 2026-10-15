@@ -5,10 +5,22 @@
 
 #include <tmux_cxx/tmux_error.hpp>
 
+#include <cstddef>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 namespace tmux_cxx::commands {
+inline constexpr std::size_t maximum_command_output_bytes = 1024 * 1024;
+///< Shared command and expansion byte bound.
+/** @brief Grammar subset owned by compiled tmux formats. */
+inline constexpr std::string_view format_expression_support =
+    "formats support escapes, modern condition/value pairs with optional fallback, ==/!=/&&/||; "
+    "jobs, other modifiers, and option/environment lookup are unsupported";
+/** @brief Resource bounds applied during format compilation. */
+inline constexpr std::string_view format_expression_bounds_support =
+    "formats are bounded to 64 KiB and 32 nested fields";
+
 /** @brief Compile bounded tmux format grammar before observing or emitting command rows. */
 class TmuxFormat {
   public:

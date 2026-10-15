@@ -19,8 +19,16 @@ struct SelectPaneCommand {
         SelectPane::description.id, ListSessions::description.id, ListClients::description.id,
         ListWindowLinks::description.id,
         ListPanes::description.id}; ///< Required selection and pre-mutation target observations.
+    /** @brief Target and zoom guarantees shared with pane selection. */
+    static constexpr std::array<std::string_view, 1> notes{
+        "select-pane -Z preserves existing zoom while selecting an exact percent-prefixed pane; "
+        "implicit targets and other flags are unsupported"};
     /** @brief Borrowed spellings and the required pane operation identity. */
-    static constexpr commands::CommandDescription description{"select-pane", aliases, operations};
+    static constexpr commands::CommandDescription description{.name = "select-pane",
+                                                              .syntax = "select-pane [-Z] -t %pane",
+                                                              .aliases = aliases,
+                                                              .operations = operations,
+                                                              .notes = notes};
     /** @brief Require one exact pane target and optionally preserve existing zoom with -Z. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Select a changed pane and replace its command default when membership is resolved.

@@ -15,8 +15,16 @@ struct HasSessionCommand {
     };
     static constexpr std::array<std::string_view, 1> aliases{"has"};      ///< Stock query alias.
     static constexpr std::array operations{ListSessions::description.id}; ///< Target lookup.
+    /** @brief Target restrictions of the session existence query. */
+    static constexpr std::array<std::string_view, 1> notes{
+        "has-session requires an exact session name or $identity; implicit targets, -a/-C/-g "
+        "flags, and extra operands are unsupported"};
     static constexpr commands::CommandDescription description{
-        "has-session", aliases, operations}; ///< Frozen spellings and native dependency.
+        .name = "has-session",
+        .syntax = "has-session -t target",
+        .aliases = aliases,
+        .operations = operations,
+        .notes = notes}; ///< Frozen spellings and native dependency.
     /** @brief Require one explicit nonempty target and reject undeclared arguments. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Return empty successful output only when the target currently exists. */

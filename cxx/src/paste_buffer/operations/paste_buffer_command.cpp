@@ -9,7 +9,8 @@ namespace tmux_cxx {
 namespace {
 /** @brief Return the exact stock subset advertised by this command adapter. */
 TmuxError paste_buffer_syntax_error() {
-    return {TmuxErrorCode::invalid_argument, "supported syntax: paste-buffer [-b name] -t %pane"};
+    return {TmuxErrorCode::invalid_argument,
+            "supported syntax: " + std::string(PasteBufferCommand::description.syntax)};
 }
 } // namespace
 

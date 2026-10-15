@@ -9,7 +9,7 @@ namespace {
 /** @brief Return the exact stock subset advertised by this command adapter. */
 TmuxError split_window_syntax_error() {
     return {TmuxErrorCode::invalid_argument,
-            "supported syntax: split-window [-h|-v] [-Z] -t %pane [command]"};
+            "supported syntax: " + std::string(SplitWindowCommand::description.syntax)};
 }
 } // namespace
 

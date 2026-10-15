@@ -18,8 +18,16 @@ struct NextWindowCommand {
     static constexpr std::array operations{NextWindow::description.id, ListSessions::description.id,
                                            ListWindowLinks::description.id};
     ///< Navigation and live membership queries.
+    /** @brief Target and navigation restrictions for forward window selection. */
+    static constexpr std::array<std::string_view, 1> notes{
+        "next-window requires an exact session target; alerts, last-window, implicit targets, and "
+        "other navigation flags are unsupported"};
     /** @brief Borrow command spellings and the typed navigation dependency. */
-    static constexpr commands::CommandDescription description{"next-window", aliases, operations};
+    static constexpr commands::CommandDescription description{.name = "next-window",
+                                                              .syntax = "next-window -t session",
+                                                              .aliases = aliases,
+                                                              .operations = operations,
+                                                              .notes = notes};
     /** @brief Require one explicit session target and reject unsupported navigation flags. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Navigate the live session and carry its resulting membership into subsequent

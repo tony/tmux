@@ -17,8 +17,9 @@ Result<SetBufferCommand::Request> SetBufferCommand::read(std::span<const std::st
     if (arguments.size() == 4 && arguments[0] == "-b" && arguments[2] == "--") {
         return Request{SetPasteBuffer::Request{arguments[1], arguments[3]}};
     }
-    return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                     "supported syntax: set-buffer [-b name] [--] data"});
+    return std::unexpected(
+        TmuxError{TmuxErrorCode::invalid_argument,
+                  "supported syntax: " + std::string(SetBufferCommand::description.syntax)});
 }
 
 Result<commands::CommandOutcome> SetBufferCommand::execute(commands::CommandInvocation &invocation,

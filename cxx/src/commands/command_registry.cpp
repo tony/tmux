@@ -10,6 +10,15 @@ Result<void> CommandRegistry::add_registration(CommandDescription description,
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "invalid or late command registration"});
     }
+    if (description.syntax.empty()) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "command syntax is empty"});
+    }
+    for (const auto note : description.notes) {
+        if (note.empty())
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "command support note is empty"});
+    }
     if (description.continuation != ClientContinuation::unchanged &&
         description.continuation != ClientContinuation::attached) {
         return std::unexpected(
@@ -42,15 +51,14 @@ Result<void> CommandRegistry::add_registration(CommandDescription description,
     }
     for (auto name : registered_names) {
         for (const auto &registration : registrations_) {
-            if (registration.name == name) {
+            if (registration.description.name == name ||
+                std::ranges::contains(registration.description.aliases, name)) {
                 return std::unexpected(
                     TmuxError{TmuxErrorCode::invalid_argument, "duplicate command spelling"});
             }
         }
     }
-    for (auto name : registered_names) {
-        registrations_.push_back({name, description.name, description.operations, adapter});
-    }
+    registrations_.push_back({description, adapter});
     if (description.default_command)
         default_command_ = description.name;
     return {};
@@ -63,7 +71,7 @@ CommandRegistry::freeze(const protocol::native::OperationCatalog &operations) &&
             TmuxError{TmuxErrorCode::invalid_argument, "command catalog is empty"});
     }
     for (const auto &registration : registrations_) {
-        for (const auto operation : registration.operations) {
+        for (const auto operation : registration.description.operations) {
             if (!operations.contains(operation)) {
                 return std::unexpected(
                     TmuxError{TmuxErrorCode::invalid_argument,
@@ -72,12 +80,18 @@ CommandRegistry::freeze(const protocol::native::OperationCatalog &operations) &&
         }
     }
     std::vector<CommandCatalog::Entry> commands;
-    commands.reserve(registrations_.size());
+    std::vector<CommandDescription> descriptions;
+    descriptions.reserve(registrations_.size());
     for (const auto &registration : registrations_) {
-        commands.push_back({registration.name, registration.canonical_name, registration.adapter});
+        const auto &description = registration.description;
+        descriptions.push_back(description);
+        commands.push_back({description.name, description.name, registration.adapter});
+        for (const auto alias : description.aliases)
+            commands.push_back({alias, description.name, registration.adapter});
     }
     std::ranges::sort(commands, {}, &CommandCatalog::Entry::name);
+    std::ranges::sort(descriptions, {}, &CommandDescription::name);
     registration_closed_ = true;
-    return CommandCatalog(std::move(commands), default_command_);
+    return CommandCatalog(std::move(commands), std::move(descriptions), default_command_);
 }
 } // namespace tmux_cxx::commands

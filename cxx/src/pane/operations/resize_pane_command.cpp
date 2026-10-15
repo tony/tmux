@@ -12,8 +12,7 @@ namespace {
 /** @brief Return the resize grammar supported before any layout effects. */
 TmuxError resize_pane_syntax_error() {
     return {TmuxErrorCode::invalid_argument,
-            "supported syntax: resize-pane -t %pane (-L|-R|-U|-D [cells] | -x columns [-y rows] | "
-            "-y rows | -Z)"};
+            "supported syntax: " + std::string(ResizePaneCommand::description.syntax)};
 }
 
 /** @brief Parse a complete positive cell count within stock tmux's signed integer bound. */

@@ -10,7 +10,7 @@ SelectLayoutCommand::read(std::span<const std::string> arguments) {
     if (arguments.size() != 3) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument,
-                      "supported syntax: select-layout [-n|-p] -t session:index [preset]"});
+                      "supported syntax: " + std::string(SelectLayoutCommand::description.syntax)});
     }
     const bool next = arguments.front() == "-n" || arguments.back() == "-n";
     const bool previous = arguments.front() == "-p" || arguments.back() == "-p";

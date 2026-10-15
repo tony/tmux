@@ -1,6 +1,9 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include "key_table/single_byte_key_parser.hpp"
+#include "session/session_options.hpp"
+#include "window/window_options.hpp"
 #include "window_link/window_target.hpp"
 
 #include <tmux_cxx/session/operations/set_session_option.hpp>
@@ -40,9 +43,20 @@ struct SetOptionCommand {
     static constexpr std::array operations{
         SetSessionOption::description.id,
         SetWindowOption::description.id}; ///< Required operations.
+    /** @brief Supported scopes and value grammar borrowed from option owners. */
+    static constexpr std::array<std::string_view, 4> notes{
+        session_options::support, window_options::support, key_table::single_byte_key_support,
+        "set-option supports global or exact targeted assignments; -w forces window scope; -t must "
+        "end its flag group and consume a following target; unset and implicit targets are "
+        "unsupported"};
     /** @brief Declare set-option spellings and every scoped operation its definitions may select.
      */
-    static constexpr commands::CommandDescription description{"set-option", aliases, operations};
+    static constexpr commands::CommandDescription description{
+        .name = "set-option",
+        .syntax = "set-option [-w] (-g | -t target) [--] option value",
+        .aliases = aliases,
+        .operations = operations,
+        .notes = notes};
     /** @brief Require explicit global or targeted assignment and select its definition-owned scope.
      */
     static Result<Request> read(std::span<const std::string> arguments);

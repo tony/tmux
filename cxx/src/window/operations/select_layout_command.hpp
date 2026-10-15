@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include "window/layout.hpp"
 #include "window/operations/next_layout_command.hpp"
 #include "window/operations/previous_layout_command.hpp"
 #include "window_link/window_target.hpp"
@@ -26,8 +27,18 @@ struct SelectLayoutCommand {
         ListSessions::description.id, ListWindowLinks::description.id, SelectLayout::description.id,
         NextLayout::description.id,
         PreviousLayout::description.id}; ///< Lookup and every supported layout operation.
+    /** @brief Preset selection and cycle restrictions owned by layout commands. */
+    static constexpr std::array<std::string_view, 2> notes{
+        window_layout_support,
+        "select-layout requires an exact session:index target and a named preset or one cycle "
+        "direction; name prefixes and other flags are unsupported"};
     /** @brief Borrow stock spellings and the typed layout dependency for startup validation. */
-    static constexpr commands::CommandDescription description{"select-layout", aliases, operations};
+    static constexpr commands::CommandDescription description{
+        .name = "select-layout",
+        .syntax = "select-layout -t session:index preset | select-layout (-n|-p) -t session:index",
+        .aliases = aliases,
+        .operations = operations,
+        .notes = notes};
     /** @brief Require an explicit membership target and one preset or cycle direction. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Delegate one validated layout choice to its shared typed operation. */

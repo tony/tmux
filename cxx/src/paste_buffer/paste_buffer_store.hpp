@@ -5,9 +5,21 @@
 #include <tmux_cxx/tmux_error.hpp>
 
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace tmux_cxx {
+/** @brief Retention contract for explicitly named buffers. */
+inline constexpr std::string_view paste_buffer_named_support =
+    "at most 50 explicitly named paste buffers of 256 KiB each are retained";
+/** @brief Eviction contract for automatically allocated buffers. */
+inline constexpr std::string_view paste_buffer_automatic_support =
+    "at most 50 automatic paste buffers of 256 KiB each are retained; automatic creation evicts "
+    "only the oldest automatic buffer";
+/** @brief Selection contract for unnamed paste requests. */
+inline constexpr std::string_view paste_buffer_default_support =
+    "default paste selects the newest automatic buffer";
+
 /** @brief Own newest-first named and automatic paste buffers with independent retention bounds. */
 class PasteBufferStore {
   public:

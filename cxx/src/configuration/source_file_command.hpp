@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include "commands/command_text.hpp"
 #include "commands/format_target.hpp"
 #include <tmux_cxx/client/operations/read_stock_client_compatibility.hpp>
 
@@ -28,9 +29,18 @@ struct SourceFileCommand {
     static constexpr std::array aliases{std::string_view{"source"}}; ///< Stock alternate spelling.
     static constexpr auto operations =
         source_file_operations(); ///< Actual target and policy queries.
+    /** @brief Acquisition and admission limits shared with sourced command execution. */
+    static constexpr std::array<std::string_view, 2> notes{
+        commands::command_text_support,
+        "source-file supports literal paths and selected startup configuration; -n parses only and "
+        "-q ignores missing files; glob expansion and ordinary sourced attachment are unsupported"};
     static constexpr commands::CommandDescription description{
-        "source-file", aliases, operations, commands::ClientContinuation::unchanged,
-        commands::CommandOutput::printed};
+        .name = "source-file",
+        .syntax = "source-file [-qn] [-t target] [--] path ...",
+        .aliases = aliases,
+        .operations = operations,
+        .output = commands::CommandOutput::printed,
+        .notes = notes};
     ///< Target queries and possible output from inserted file commands.
     /** @brief Parse literal paths and -n, -q, and -t; reject unsupported source options before
      * acquisition. */

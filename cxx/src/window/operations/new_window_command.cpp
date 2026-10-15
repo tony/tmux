@@ -8,7 +8,7 @@ namespace {
 /** @brief Report the exact implemented new-window grammar. */
 TmuxError new_window_syntax_error() {
     return {TmuxErrorCode::invalid_argument,
-            "supported syntax: new-window [-d] [-t session[:index]] [-n name] [--] [command]"};
+            "supported syntax: " + std::string(NewWindowCommand::description.syntax)};
 }
 } // namespace
 Result<NewWindowCommand::Request> NewWindowCommand::read(std::span<const std::string> arguments) {

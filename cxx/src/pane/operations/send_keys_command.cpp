@@ -8,14 +8,18 @@
 #include <optional>
 
 namespace tmux_cxx {
-const commands::CommandDescription SendKeysCommand::description{"send-keys", aliases,
-                                                                copy_mode_command_operations()};
+const commands::CommandDescription SendKeysCommand::description{.name = "send-keys",
+                                                                .syntax = syntax,
+                                                                .aliases = aliases,
+                                                                .operations =
+                                                                    copy_mode_command_operations(),
+                                                                .notes = notes};
 
 namespace {
 /** @brief Report supported send-keys syntax before any pane or mode effects. */
 TmuxError send_keys_syntax_error() {
     return {TmuxErrorCode::invalid_argument,
-            "supported syntax: send-keys -X [-N positive-count] -t %pane action"};
+            "supported syntax: " + std::string(SendKeysCommand::description.syntax)};
 }
 } // namespace
 

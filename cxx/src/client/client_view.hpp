@@ -5,9 +5,14 @@
 #include <tmux_cxx/pane/pane_screen_snapshot.hpp>
 #include <tmux_cxx/tmux_error.hpp>
 
+#include <string_view>
 #include <vector>
 
 namespace tmux_cxx {
+/** @brief Rendering limits shared by ordinary-client reports. */
+inline constexpr std::string_view client_view_support =
+    "borders use basic ASCII composition without capability-sensitive styling";
+
 /** @brief Pair one pane's layout geometry with its copied display for client composition. */
 struct ClientPaneViewSnapshot {
     PaneGeometry geometry;     ///< Pane identity and interior window coordinates.

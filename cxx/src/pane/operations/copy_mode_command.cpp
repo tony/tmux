@@ -10,7 +10,8 @@ Result<CopyModeCommand::Request> CopyModeCommand::read(std::span<const std::stri
         }
     }
     return std::unexpected(
-        TmuxError{TmuxErrorCode::invalid_argument, "supported syntax: copy-mode -t %pane"});
+        TmuxError{TmuxErrorCode::invalid_argument,
+                  "supported syntax: " + std::string(CopyModeCommand::description.syntax)});
 }
 
 Result<commands::CommandOutcome> CopyModeCommand::execute(commands::CommandInvocation &invocation,

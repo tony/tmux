@@ -8,7 +8,8 @@ namespace tmux_cxx {
 namespace {
 /** @brief Return the exact stock subset advertised by this command adapter. */
 TmuxError select_pane_syntax_error() {
-    return {TmuxErrorCode::invalid_argument, "supported syntax: select-pane [-Z] -t %pane"};
+    return {TmuxErrorCode::invalid_argument,
+            "supported syntax: " + std::string(SelectPaneCommand::description.syntax)};
 }
 } // namespace
 

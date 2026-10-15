@@ -4,8 +4,14 @@
 #include <tmux_cxx/tmux_error.hpp>
 
 #include <optional>
+#include <string_view>
 
 namespace tmux_cxx {
+/** @brief Execution-time default selection for attachment. */
+inline constexpr std::string_view session_attachment_support =
+    "omitted attachment targets prefer the invoking session, then unattached sessions, activity, "
+    "and name";
+
 class Server;
 /** @brief Resolve session defaults from live attachment and activity without changing selection. */
 class SessionSelection {
