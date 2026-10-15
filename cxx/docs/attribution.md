@@ -171,3 +171,14 @@ file selection and bounded diagnostic state. Native-first admission and the
 `first_identified_client_starts_configuration` quirk are declared adaptations;
 default discovery and ordinary pane error presentation remain unimplemented.
 Upstream sources remain read-only references and never enter production targets.
+
+Default session naming and attachment preference reference `session.c`,
+`cmd-find.c`, `cmd-new-session.c`, and `cmd-attach-session.c` at the pinned
+tmux 3.4 and 3.7 revisions above. The C++ implementation separates numeric
+name allocation from stable entity identity and records activity independently
+of mutation revision. Its bounded supported option parser is independent.
+Endpoint startup references `client.c`, `server.c`, and `proc.c` at those
+revisions. The C++ launcher uses an independent private socket namespace,
+typed absence outcomes, filesystem readiness for startup locking, and a
+first-client connection before listener readiness. Upstream files remain
+read-only evidence and do not participate in the C++ build.

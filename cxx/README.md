@@ -8,41 +8,54 @@ Stock tmux 3.4 and 3.7 clients can use the declared command subset, including `h
 
 Single `-C` clients from tmux 3.4 and 3.7 can submit registered command groups at startup and on later input lines, with matching `%begin`, `%end`, and `%error` guards for each command. Attached control clients can switch sessions, receive selection changes, observe new raw bytes from linked panes, and receive committed session catalog and rename notifications. Attachment and switching establish fresh per-pane output baselines, so earlier raw bytes are not replayed. The adapter bounds command lines, argument count, commands per readiness turn, queued output, pane output, and a 4096-record metadata journal. Echo-disabled `-CC`, `no-output`, `pause-after`, and `wait-exit` are rejected during identification before command effects. Other notifications, pause/continue, control-mode format subscriptions, and control-client gap resynchronization remain unsupported. The named `unattached_control_channel_stays_open` quirk exposes the deliberate user-facing difference from stock tmux: an unattached limited client stays open after its initial command.
 
-## Attach with the C++ client
+## Start and attach with the C++ client
 
-Start an owned server in one terminal:
+Create an attached session, starting the C++ daemon when needed:
 
 ```console
-$ _build/dev/tmux-cxx serve \
-    --socket "$PWD/_build/example.sock"
+$ _build/dev/tmux-cxx
 ```
 
-Create a persistent shell from another terminal, then attach:
+Bare invocation always creates a new session. Default numeric names advance
+across named creations, collisions, and failed program creation. Press `C-b d`
+to detach; the daemon preserves the session and its shell.
+
+Create a named session without a terminal, then attach:
 
 ```console
 $ _build/dev/tmux-cxx \
-    --socket "$PWD/_build/example.sock" \
-    create example
+    new-session -d -s example
 ```
 
 ```console
 $ _build/dev/tmux-cxx \
-    --socket "$PWD/_build/example.sock" \
     attach -t example
 ```
 
-Press `C-b d` to detach; repeat the attach command to resume the same shell.
-The server owns terminal input and rendering. The client forwards resize and
-exit requests, preserves the remote exit status, and restores saved terminal
-attributes and descriptor flags. Emergency display cleanup after server loss
+`new` aliases `new-session`; `attach` aliases `attach-session`. Omit `-t` to
+prefer an unattached session, then the most recently active session. An already
+attached stock client's selection takes precedence.
+
+The default socket is `tmux-cxx-<uid>/default` beneath `TMUX_CXX_TMPDIR`
+(default `/tmp`). The daemon creates only that private mode-0700 namespace.
+`TMUX` and `TMUX_TMPDIR` do not select an endpoint. A leading `--socket PATH`
+selects an explicit endpoint whose parent directory must already exist.
+New and attach actions may start the C++ daemon at a missing selected endpoint;
+leading `-N` or `--no-start-server` requires an existing server. Native `create`
+and `list` actions and binding connections remain connect-only.
+
+The server owns terminal input and rendering. The client forwards resize,
+resume, and exit requests, preserves the remote exit status, and restores saved
+terminal attributes and descriptor flags. Emergency display cleanup after server loss
 is best effort; it does not promise restoration of every terminal mode.
 
 The same attach action works with the declared stock tmux 3.4 and 3.7 servers.
 Leading `--profile imsg-16-linux-x86_64` selects 3.4 framing;
 `--profile imsg-32-linux-x86_64` selects 3.7 framing and is the default for the
-C++ endpoint. Profile selection does not detect or verify a remote release,
-retry another layout, or start a server. Automatic startup and socket discovery
-remain open. Native `create` and `list` actions require the C++ server.
+C++ endpoint. Profile selection chooses framing independently of startup
+authorization. It does not detect or verify a remote release or retry another
+layout. Connection, authentication, and protocol errors from live endpoints
+never authorize replacing or restarting them.
 
 The client uses ncurses terminfo standard capabilities. Extended capability
 discovery, terminal feature inference, local file-transfer requests, parent

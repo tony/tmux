@@ -11,7 +11,74 @@ This is an implementation goal, not a scaffolding exercise. A successful
 configure, a renamed source tree, an importable extension, or mocked binding
 tests do not constitute completion. Follow `cxx/AGENTS.md` throughout.
 
-## Current implementation slice: C++ terminal client
+## Current implementation slice: ordinary window creation
+
+Goal: an attached user can create and select a new window with `C-b c`;
+stock `new-window` uses the same creation defaults and typed operations.
+The complete acceptance contract remains active.
+
+Keep creation and selection distinct. `CreateWindow` owns the window, first
+pane, and session membership; `SelectWindow` owns session selection. Stock and
+key adapters compose them without changing existing native create-only behavior.
+
+- [ ] W0: Resolve omitted stock targets at execution from valid queued context,
+  invoking client, then session activity. Do not reuse attachment's preference
+  for unattached sessions. Preserve explicit targets and detached selection.
+- [ ] W1: Put first-free index and initial-name defaults in shared window
+  creation. Preserve required native wire fields and explicit binding calls.
+  Select initial PTY geometry from the destination session's sizing context
+  before spawning, independently of another session's linked shared window.
+- [ ] W2: Register `CreateWindowKeyBinding` beside window operations. Declare
+  every required operation in typed key metadata. Return selection change before
+  routing retained suffix bytes; keep selection owned by the session membership.
+- [ ] W3: Prove same-read key/suffix routing, sparse indices, linked sessions,
+  initial program geometry, failed creation, and detached behavior. Exercise the
+  shared operations through both bindings and real stock clients; run all gates.
+
+## Verified checkpoint: default startup and sessions
+
+Goal: bare invocation starts the C++ server and creates an attached session;
+new/attach use normal defaults while preserving explicit stock endpoints.
+The complete acceptance contract remains active.
+
+The endpoint resolver selects an explicit path or an owned
+`tmux-cxx-<uid>/default` namespace under `TMUX_CXX_TMPDIR` (default `/tmp`).
+It never discovers stock servers from `TMUX` or `TMUX_TMPDIR`. A separately
+owned launcher uses the same executable, startup locking, a first-client
+socketpair, readiness, and bounded child retirement. Wire profile selection
+is independent of startup authorization. Native controllers remain connect-only.
+
+- [x] R0: Preserve required-name native wire requests while allowing an omitted
+  engine/stock name. Allocate numeric names from a persistent ordinal consumed
+  by named creations and collisions. Add session activity and execution-time
+  default attachment selection. Validate terminal admission before attached
+  creation; failed admission must not leave a session. Pass the invoking
+  terminal's dimensions into PTY creation before its program can execute.
+- [x] R1: Let typed command adapters construct complete definitions with
+  request-derived continuation metadata. Preserve static descriptions for
+  commands whose behavior does not depend on flags. No operation-specific
+  branches enter parsing, catalogs, or transports.
+- [x] R2: Implement explicit/default endpoint resolution and owned daemon startup.
+  Validate stock/native/lock path bounds before effects; serialize concurrent
+  starters; retain genuine connect failure categories; reject unsafe paths;
+  replace only stale owned socket identities. Adopt the inherited first client
+  before R. R proves listeners and commits persistent daemon ownership, without
+  claiming configuration completion. Startup failure/cancellation retires only
+  owned children. A pidfd handoff and collected intermediate separate persistent
+  daemon lifetime from the launching client's child-reaping obligation. Lock
+  contention uses descriptor readiness, never sleep loops.
+- [x] R3: Register new-session/new, attach-session/attach, and the default action.
+  Parse syntax before startup. Attached requests use the interactive process;
+  detached new uses bounded command exchange without requiring a TTY. Support
+  connect-only override and leave native create/list queries connect-only.
+  Stock argc-zero startup selects the registered server default command;
+  blank control input keeps its existing detach meaning.
+- [x] R4: Prove bare/new/default attach, numeric allocation, activity ordering,
+  invalid admission, detached operation without a TTY, concurrent startup,
+  stale/unsafe paths, cancellation, installed reexecution, and configuration
+  ordering. Run all configured gates before recording this slice as complete.
+
+## Verified checkpoint: explicit terminal attachment
 
 Goal: attach the C++ executable to an explicit C++ or declared stock endpoint,
 use a real shell, detach, and reattach to the same persistent pane.
@@ -49,9 +116,8 @@ borrowed descriptor numbers; each action returns its process exit status.
   binding, generation, type, documentation, analysis, sanitizer, fuzz, package,
   standalone, and compiler checks before recording this slice as complete.
 
-Automatic daemon startup, default socket discovery, and normal bare/new/attach
-defaults follow around this same client. They remain required, alongside the
-broader original objective; explicit-socket attachment does not complete them.
+The later default-startup checkpoint above builds around this same client.
+The broader acceptance contract remains active.
 
 ## Repository boundary
 

@@ -2417,3 +2417,52 @@ remain open. Emergency display restoration is best effort. Broader terminal
 and command compatibility, observation/recovery, platform coverage, benchmarks,
 and the full-objective audit remain required. The complete goal stays active.
 Local study files stay untracked and outside commits. Nothing has been pushed.
+
+
+## Default startup and session defaults — 2026-10-15
+
+Bare invocation now selects an owned endpoint, starts the same C++ executable
+when absent, and creates an attached shell. Registered new/attach actions share
+pure validation and typed stock operations. Detached creation needs no terminal;
+`-N` and native controllers remain connect-only. Names, activity, and initial
+PTY geometry belong to the session operations rather than transport branches.
+
+Startup uses an owned lock and a gated pidfd handoff. Readiness commits daemon
+persistence after listener and first-client admission; it does not prove startup
+configuration completion. The intermediate is collected before the client
+returns. Cancellation before commitment retires only startup-owned processes.
+Manual serving participates in the same lock. Pane programs close unrelated
+inherited descriptors without changing their parent's copies.
+
+Focused RED/GREEN evidence covers default names/selection, fresh initial
+geometry, flag-dependent attachment admission, concurrent starters, stale and
+unsafe paths, cancellation, daemon parentage, and foreground lock contention.
+A private-handoff probe preserves IO/protocol/EOF classification and proves
+unexpected descriptor closure. Real PTYs cover bare stock 3.4/3.7 startup and
+C++ attachment/resume to both declared stock releases. Installed-wheel startup
+proves executable identity, persistence, and owned shutdown.
+
+| Configured gate | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, generation | PASS | 14.01 s |
+| Documentation and controlled failures | PASS | 120.04 s |
+| Configured analysis and fatal probe | PASS | 10.00 s |
+| Instrumented native and binding suites | PASS | 50.67 s |
+| Protocol, terminal, and format fuzzing | PASS | 4.94 s |
+| Installed native, Python, and Node products | PASS | 58.26 s |
+| Independent build and install | PASS | 104.26 s |
+| Clang C++23, GCC C++23, Clang C++26 | PASS | 65.35 s |
+
+All eight gates passed against unchanged source in `_build/default-startup-final/`;
+focused negatives remain in `_build/default-startup/`. Each compiler variant
+passed 320 CTest entries, including 289 native tests. Documentation and fresh
+standalone builds remain above stretch targets while meeting default budgets.
+Only this checkpoint record and the next-slice plan changed after those gates;
+strict documentation checks also cover those reporting changes.
+
+Ordinary window creation, natural shell-exit cleanup, and the client command
+prompt are the next interactive gaps. Default configuration discovery, full
+shell/cwd policy, hooks, broader terminal/protocol behavior, recovery, platform
+coverage, MCP, benchmarks, and the complete architectural sweep remain open.
+The full objective stays active. Study files remain untracked and excluded from
+commits. Nothing has been pushed.
