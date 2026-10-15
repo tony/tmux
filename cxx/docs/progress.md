@@ -2570,3 +2570,56 @@ hooks, broader protocol detection, observation recovery, platform coverage,
 MCP, benchmarks, and the full architectural sweep remain required. The complete
 goal stays active. All 48 pre-existing study files remain untracked and excluded
 from commits. Nothing has been pushed.
+
+
+## Catalog-owned compatibility checkpoint
+
+All 29 stock command descriptions now own their supported syntax and borrow
+shared limits from their existing tmux components. Registration freezes one
+canonical description per command; aliases retain the same execution identity.
+Invalid syntax or empty notes reject before reserving spellings. Key discovery
+visits the existing immutable table storage directly.
+
+Accepted-client identification and attachment use the same report assembler.
+It reads registered command descriptions and interactive keys, then retains
+adaptations from the authoritative client report. Profiles, codecs, and role
+policy retain wire, release, mode, and adaptation responsibilities. Reverse-role
+declarations remain independent.
+
+A full-catalog codec regression caught the native 128-entry limit before the
+correction. Complete key lines now share entries bounded by the existing
+512-byte note limit. Neither wire bound increased, and no key is truncated.
+Both profiles round-trip all three report modes. Five isolated omissions prove
+metadata rejection, canonical discovery, key discovery, attachment assembly,
+and dynamic adaptation retention; their positive controls also pass.
+
+| Configured gate | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, generation | PASS | 15.22 s |
+| Strict documentation and controlled failures | PASS | 116.28 s |
+| Configured analysis and fatal probe | PASS | 250.64 s |
+| Instrumented native and binding suites | PASS | 154.76 s |
+| Protocol, terminal, and format fuzzing | PASS | 4.89 s |
+| Installed native, Python, and Node products | PASS | 80.24 s |
+| Independent build and install | PASS | 101.35 s |
+| Clang C++23, GCC C++23, Clang C++26 | PASS | 227.24 s |
+
+All eight gates passed against unchanged source in
+`_build/catalog-support-final/`. Each compiler passed 348 CTest entries,
+including 317 native tests. The complete campaign took 951.01 seconds;
+each configured gate met its own budget. The analysis rebuild and other fresh
+outer checks remain above stretch targets. Independent changed-line review
+found no remaining material defect after the codec correction.
+
+A minor wording follow-up remains: control policy names `wait-for` when
+explaining early end guards, including custom catalogs without that spelling.
+The publication rule belongs to protocol policy; its wording should distinguish
+availability from the behavior of a supported suspended command.
+
+The registered command prompt remains unfinished. Its next backing component
+must distinguish command output from program history, preserve display freshness
+across source changes, and define explicit native schema evolution. Configuration,
+hooks, broader protocol detection, observation recovery, platform coverage, MCP,
+benchmarks, and the complete architectural sweep remain required. The full goal
+stays active. All 48 pre-existing research files remain excluded from commits.
+Nothing has been pushed.

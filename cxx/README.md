@@ -796,6 +796,15 @@ its delivery before releasing the observer; sibling observers survive.
 
 Each operation declares its request, result, native identity, effects, and required capabilities. Stock command descriptions declare every operation their execution may invoke. Startup checks entity registrations against the generated public operation catalog, then consumes the registry into immutable runtime lookup before opening sockets. Missing identities, changed descriptions, or undeclared capabilities/effects stop startup. Registered stock commands parse their own options and resolve targets at execution. Typed key bindings declare their table, normalized key, tmux command, and required operation; startup freezes them into an immutable `KeyTableCatalog`. Entity-local CLI adapters own their argument decoding, invocation, and usage synopsis; `main.cpp` selects the process role and invokes the immutable action catalog. The event loop handles readiness and operation-owned continuations.
 
+Stock command descriptions also own canonical syntax and support notes. The
+frozen command catalog retains one description per canonical command; aliases
+share its execution identity. Accepted-client reports enumerate those
+descriptions and the registered interactive key bindings. Shared format, target,
+copy, and paste limits remain beside their component owners. Profiles and codecs
+own wire rules; policy owns release, mode, and adaptation declarations. Attachment
+rebuilds the report from the same catalogs while preserving adaptations recorded
+on the client.
+
 `protocol/native/` owns framing and version/capability negotiation. `connection/` owns native request sockets, admission, pinned server identity, and request-local cancellation/deadlines/effect observations. Entity-local connection adapters encode each operation through the same scoped invocation boundary. Python and Node translate values, errors, bytes, and scheduling; C++ owns tmux validation and behavior. All production inputs remain independent of the surrounding read-only C tmux tree.
 
 `observe_sessions`/`observeSessions` returns copied sessions and the first committed event after that atomic snapshot. `read_session_events`/`readSessionEvents` reads retained changes immediately; `wait_session_events`/`waitSessionEvents` waits for at most 750 milliseconds and returns an empty batch at its deadline. Native replies must retain the pinned server owner and continue the requested sequence exactly. The 4,096-record journal reports a gap after discarded history.

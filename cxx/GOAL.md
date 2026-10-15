@@ -38,6 +38,13 @@ remains active.
   changes, pending sourced commands, client isolation, and restoration through
   native tests and real C++/tmux 3.4/3.7 clients. Run all configured gates.
 
+The catalog-metadata part of P2 is verified: frozen catalogs retain canonical
+syntax, support notes, and actual key bindings; identification and attachment
+share report assembly. Client-local prerequisites and the prompt remain open.
+P0 also needs source-qualified copy snapshots, independent pane display freshness,
+exact prefix-eviction displacement, and explicit native wire evolution. A terminal
+snapshot cannot clone parser continuation.
+
 ## Verified checkpoint: natural pane exit
 
 Goal: a completed shell drains its final output, releases its pane, and closes
