@@ -355,7 +355,7 @@ def test_stock_exit_detaches_client_only(server: str, fixture: str) -> None:
 
 
 def test_zero_sized_stock_terminal_reports_named_quirk(server: str) -> None:
-    """Raw stock identification exposes the declared 24x80 adjustment only when it is applied."""
+    """Retain the zero-size terminal adaptation through interactive attachment."""
     master, slave = os.openpty()
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 0, 0, 0, 0))
@@ -374,6 +374,16 @@ def test_zero_sized_stock_terminal_reports_named_quirk(server: str) -> None:
                     "format_line_uses_enumeration_ordinal",
                     "zero_terminal_dimensions_use_defaults",
                 ]
+                assert "zero rows use 24 and zero columns use 80" in compatibility.limitations
+                session = observer.create_session(
+                    "zero-size", "printf 'zero-size-ready\\n'; exec /bin/cat"
+                )
+                observer.wait_pane_output(session.pane, b"zero-size-ready", 500)
+                peer.sendall(command_frame([b"attach-session", b"-t", b"zero-size"]))
+                read_terminal_until(master, b"zero-size-ready")
+                compatibility = observer.stock_client_compatibility(clients[0].id)
+                assert compatibility.mode == "interactive"
+                assert "zero_terminal_dimensions_use_defaults" in compatibility.quirks
                 assert "zero rows use 24 and zero columns use 80" in compatibility.limitations
     finally:
         os.close(master)

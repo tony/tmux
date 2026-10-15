@@ -346,6 +346,10 @@ void AcceptedClientProtocol::complete_identification(
     if (!client_identification) {
         throw std::runtime_error(client_identification.error().message);
     }
+    auto identified_compatibility = server.stock_client_compatibility(client_id_);
+    if (!identified_compatibility)
+        throw std::runtime_error(identified_compatibility.error().message);
+    compatibility = std::move(*identified_compatibility);
     phase_.emplace<AwaitingOneShotCommandPhase>(
         StockClientAdmission{std::move(selected_profile), std::move(compatibility)});
 }
