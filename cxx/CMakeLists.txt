@@ -168,6 +168,7 @@ add_library(tmux_cxx_connection STATIC
   src/protocol/native/session_event_codec.cpp
   src/connection/server_connection.cpp src/connection/stock_server_connection.cpp
   src/connection/stock_client_transport.cpp
+  src/connection/stock_command_transport.cpp
   src/connection/native_request_scope.cpp
   src/connection/stock_server_operation_catalog.cpp
   src/connection/stock_server_operation_registry.cpp
