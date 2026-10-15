@@ -1,0 +1,10 @@
+{
+  "quote": [
+    "return (cmdq_new_state(current, &state->event, state->flags));",
+    "new_state = cmdq_new_state(current, &state->event, CMDQ_STATE_NOHOOKS);",
+    "cmdq_add_format(new_state, \"hook_arguments\", \"%s\", arguments);",
+    "if (item->state->flags & CMDQ_STATE_NOHOOKS)",
+    "if (entry->flags & CMD_AFTERHOOK)",
+    "if (TAILQ_FIRST(&queue->list)->flags & CMDQ_WAITING)"
+  ]
+}

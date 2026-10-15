@@ -1,0 +1,8 @@
+{
+  "quote": [
+    "file_read(c, cdata->files[n], cmd_source_file_done, cdata);",
+    "cdata->after = new_item;",
+    "cmd_source_file_complete(c, cdata);",
+    "cmdq_continue(item);"
+  ]
+}

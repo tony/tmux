@@ -7,7 +7,7 @@ retrieved: "2026-10-14T22:33:44Z"
 sha256: "8d526db21271da5ccc9a00f5e10ed910b0fa3437caf4100a7fe0648e16fd9f70"
 file: raw/tmux-3-7-source-file-operation-8d526db2.c
 response: {"content_type": "text/plain; charset=utf-8", "date": "Wed, 14 Oct 2026 22:33:44 GMT", "etag": "\"fabcce0314db6d691b903766e57bd37c4963236c3671fbb2fbea19d2a3c13015\"", "status": 200}
-quotes: ["load_cfg_from_buffer(bdata, bsize, path, c, cdata->after,", "cdata->after = new_item;", "cmdq_continue(item);", "CMD_RETURN_WAIT", "Sources a configuration file."]
+quotes: ["load_cfg_from_buffer(bdata, bsize, path, c, cdata->after,", "cdata->after = new_item;", "cmdq_continue(item);", "CMD_RETURN_WAIT", "Sources a configuration file.", "file_read(c, cdata->files[n], cmd_source_file_done, cdata);", "cmd_source_file_complete(c, cdata);"]
 kind: vendor
 ---
 

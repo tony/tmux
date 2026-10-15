@@ -1,0 +1,1447 @@
+$ python3 cxx/docs/research/2026-10-14/tmux-cpp/configuration-hooks/data/capture_command_ownership.py
+exit: 0
+started: 2026-10-15T01:16:37Z
+wall_seconds: 0.148
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.14.6
+
+--- stdout ---
+Source inspection only; no compiler or runtime tests were executed.
+Base commit: 9baddd16a6759fbbfcf76c37b01c0b21a7841fba; captured working-tree bytes may differ from that commit.
+
+FILE cxx/src/commands/command.hpp
+SHA256 243b2f327b0e1526625d2762a2f9a0cd18fcfcd814f80fb5550fddee787cb4ee
+#pragma once
+
+#include "commands/command_context.hpp"
+#include <tmux_cxx/tmux_error.hpp>
+
+#include <chrono>
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+
+namespace tmux_cxx {
+class Server;
+/** @brief Parse and execute registered stock tmux commands through typed entity operations. */
+namespace commands {
+class CommandList;
+class CommandQueue;
+inline constexpr std::size_t command_group_argument_limit = 1000;
+///< Maximum arguments admitted by one submitted command group.
+inline constexpr std::size_t command_group_byte_limit = 64U * 1024U;
+///< Maximum submitted text or retained argument bytes in one group.
+/** @brief Borrow live server and queue-owned context only for one execution or resumption. */
+struct CommandInvocation {
+    /** @brief Borrow the current server and admission context for one direct invocation. */
+    CommandInvocation(Server &server, CommandContext &context) noexcept
+        : server(server), context(context) {}
+    Server &server;          ///< Server whose entities the command may observe or mutate.
+    CommandContext &context; ///< Admission state supplied again on resume.
+    /** @brief Prepare queued-only child work with its own context after this command.
+     * @details Admission includes waiting and staged work; rejection leaves existing work intact.
+     */
+    Result<void> insert(const CommandList &list, CommandContext child_context);
+
+  private:
+    friend class CommandQueue;
+    CommandQueue *queue_ =
+        nullptr; ///< Borrowed insertion owner, present only during queue execution.
+};
+
+/** @brief State what the invoking client does after a command succeeds. */
+enum class ClientContinuation {
+    unchanged, ///< Leave attachment unchanged; queue completion determines command-client exit.
+    attached   ///< Keep the identified ordinary client attached to its selected session.
+};
+
+/** @brief Declare whether a stock command produces ordinary command-stream output. */
+enum class CommandOutput {
+    none,   ///< Produce no successful command-stream text.
+    printed ///< May print command-owned text after successful execution.
+};
+
+/** @brief Carry command-owned display text and the invoking client's next lifecycle state. */
+struct CommandOutcome {
+    std::string output;              ///< Text delivered through the stock command-output stream.
+    ClientContinuation continuation; ///< Client lifecycle selected by the typed command.
+};
+
+using CommandClock = std::chrono::steady_clock; ///< Monotonic command scheduling clock.
+
+/** @brief Retain one operation-owned suspension without repeating its command invocation. */
+struct PendingCommand {
+    std::optional<CommandClock::time_point> deadline; ///< Optional operation-owned wake deadline.
+    std::move_only_function<Result<std::optional<CommandOutcome>>(CommandInvocation &)> resume;
+    ///< Resume against current server and client state; empty success remains suspended.
+};
+
+using CommandReply = std::variant<CommandOutcome, PendingCommand>;
+///< Immediate command completion or a move-owned operation continuation.
+
+} // namespace commands
+} // namespace tmux_cxx
+
+
+FILE cxx/src/commands/command_context.hpp
+SHA256 0f3caa7017f5ee75bfac463be7427c2886467ba569ff9b10f2a398f796c26eb3
+#pragma once
+
+#include <tmux_cxx/identity.hpp>
+
+#include <optional>
+
+namespace tmux_cxx::commands {
+/** @brief Retain a session-qualified window membership and pane without borrowing live entities. */
+struct CommandTarget {
+    SessionId session;        ///< Session owning this exact window membership.
+    WindowLinkId window_link; ///< Session-local membership reaching the shared window.
+    WindowId window;          ///< Shared window containing the target pane.
+    PaneId pane;              ///< Pane selected by this context, independently of entity selection.
+};
+
+/** @brief Own one admission's invoking client and default target across commands and suspension. */
+struct CommandContext {
+    std::optional<ClientId> client =
+        std::nullopt; ///< Absent for server-owned work; never a fake client.
+    std::optional<CommandTarget> current =
+        std::nullopt; ///< Candidate default target revalidated when used.
+};
+} // namespace tmux_cxx::commands
+
+
+FILE cxx/src/commands/command_definition.hpp
+SHA256 c7b5215998412f31c72de02f4040e9f631c4e989c0e66d5451420be1ae96e100
+#pragma once
+
+#include "commands/prepared_command.hpp"
+
+namespace tmux_cxx::commands {
+/** @brief Retain one validated typed command for independent, repeatable preparation. */
+class CommandDefinition {
+  public:
+    using Preparation = std::move_only_function<PreparedCommand::Execution() const>;
+    ///< Copy the immutable typed request into a fresh execution without parsing again.
+    /** @brief Own canonical spelling, argument bounds, delivery metadata, and immutable
+     * preparation.
+     */
+    CommandDefinition(std::string name, std::size_t argument_bytes, Preparation preparation,
+                      ClientContinuation continuation, CommandOutput output)
+        : name_(std::move(name)), argument_bytes_(argument_bytes),
+          preparation_(std::move(preparation)), continuation_(continuation), output_(output) {}
+    /** @brief Transfer the immutable request definition into its storage owner. */
+    CommandDefinition(CommandDefinition &&) noexcept = default;
+    /** @brief Replace a definition through exclusive ownership transfer. */
+    CommandDefinition &operator=(CommandDefinition &&) noexcept = default;
+    /** @brief Prevent copying the erased definition outside its immutable storage. */
+    CommandDefinition(const CommandDefinition &) = delete;
+    /** @brief Prevent assigning duplicate erased definition ownership. */
+    CommandDefinition &operator=(const CommandDefinition &) = delete;
+    /** @brief Return the canonical stock spelling retained independently of the catalog. */
+    std::string_view name() const noexcept { return name_; }
+    /** @brief Report retained argument bytes including their terminators. */
+    std::size_t argument_bytes() const noexcept { return argument_bytes_; }
+    /** @brief Return the declared successful client attachment behavior. */
+    ClientContinuation continuation() const noexcept { return continuation_; }
+    /** @brief Return the declared successful command-stream output behavior. */
+    CommandOutput output() const noexcept { return output_; }
+    /** @brief Copy the validated typed request into one independently owned execution. */
+    PreparedCommand prepare() const {
+        return PreparedCommand{name_, argument_bytes_, preparation_(), continuation_, output_};
+    }
+
+  private:
+    std::string name_; ///< Canonical spelling independent of parser and catalog lifetimes.
+    std::size_t argument_bytes_;      ///< Retained argument bytes used by queue admission.
+    Preparation preparation_;         ///< Const factory owning the validated concrete request.
+    ClientContinuation continuation_; ///< Declared successful attachment behavior.
+    CommandOutput output_;            ///< Declared successful output behavior.
+};
+} // namespace tmux_cxx::commands
+
+
+FILE cxx/src/commands/prepared_command.hpp
+SHA256 072779c90e2e559173646b2f17ccdfe254bd309bc63425f52fa61c9406bc65dc
+#pragma once
+
+#include "commands/command.hpp"
+
+namespace tmux_cxx::commands {
+/** @brief Own one typed request and consume its execution entry point exactly once. */
+class PreparedCommand {
+  public:
+    using Execution = std::move_only_function<Result<CommandReply>(CommandInvocation &)>;
+    ///< Type-erased execution retaining only its concrete owned request.
+    /** @brief Adopt canonical spelling, argument bounds, declared client behavior, and prepared
+     * execution. */
+    PreparedCommand(std::string name, std::size_t argument_bytes, Execution execution,
+                    ClientContinuation continuation, CommandOutput output)
+        : name_(std::move(name)), argument_bytes_(argument_bytes), execution_(std::move(execution)),
+          continuation_(continuation), output_(output) {}
+    /** @brief Transfer prepared request ownership without copying it. */
+    PreparedCommand(PreparedCommand &&) noexcept = default;
+    /** @brief Replace prepared request ownership through a move. */
+    PreparedCommand &operator=(PreparedCommand &&) noexcept = default;
+    /** @brief Prevent copying one-shot prepared requests. */
+    PreparedCommand(const PreparedCommand &) = delete;
+    /** @brief Prevent assigning duplicate request ownership. */
+    PreparedCommand &operator=(const PreparedCommand &) = delete;
+    /** @brief Return the canonical stock spelling used for command error context. */
+    std::string_view name() const noexcept { return name_; }
+    /** @brief Report retained argument bytes including each argument's terminator. */
+    std::size_t argument_bytes() const noexcept { return argument_bytes_; }
+    /** @brief Return the declared successful client attachment transition without executing it. */
+    ClientContinuation continuation() const noexcept { return continuation_; }
+    /** @brief Return the declared successful output behavior without executing it. */
+    CommandOutput output() const noexcept { return output_; }
+    /** @brief Consume this request once and preserve canonical context on execution failure. */
+    Result<CommandReply> execute(CommandInvocation &invocation) {
+        auto execution = std::move(execution_);
+        if (!execution)
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "prepared command already executed", name_});
+        auto reply = execution(invocation);
+        if (!reply)
+            reply.error().operation = name_;
+        return reply;
+    }
+
+  private:
+    std::string name_; ///< Canonical spelling independent of parser and catalog lifetimes.
+    std::size_t argument_bytes_;      ///< Admission accounting for the original owned arguments.
+    Execution execution_;             ///< Concrete request consumed by the first execution call.
+    ClientContinuation continuation_; ///< Successful attachment behavior declared by registration.
+    CommandOutput output_;            ///< Successful output behavior declared by registration.
+};
+} // namespace tmux_cxx::commands
+
+
+FILE cxx/src/commands/command_list.hpp
+SHA256 917cf829fd5f41f9ca8be884d167b3ac55fd5fa83fb59abaeb751d8bf1c27459
+#pragma once
+
+#include "commands/command_definition.hpp"
+
+#include <compare>
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+namespace tmux_cxx::commands {
+class CommandCatalog;
+/** @brief Identify one parsed failure group across repeated executions within this process. */
+struct CommandGroupId {
+    std::uint64_t value = 0; ///< Nonzero definition identity; zero denotes no command group.
+    /** @brief Compare definition identities independently of their invocation queues. */
+    auto operator<=>(const CommandGroupId &) const = default;
+};
+/** @brief Share immutable typed command definitions validated before any command produces effects.
+ */
+class CommandList {
+  public:
+    /** @brief Define quoted control text while preserving literal and separating semicolons. */
+    static Result<CommandList> from_control_text(const CommandCatalog &catalog,
+                                                 std::string_view text);
+    /** @brief Define packed arguments using stock trailing-semicolon and escaped-semicolon rules.
+     */
+    static Result<CommandList> from_arguments(const CommandCatalog &catalog,
+                                              std::span<const std::string> arguments);
+    /** @brief Transfer immutable definition ownership without copying its requests. */
+    CommandList(CommandList &&) = default;
+    /** @brief Replace immutable definitions through ownership transfer. */
+    CommandList &operator=(CommandList &&) = default;
+    /** @brief Retain the same immutable definitions for independent executions. */
+    CommandList(const CommandList &) = default;
+    /** @brief Share another list's immutable definitions without copying mutable execution. */
+    CommandList &operator=(const CommandList &) = default;
+    /** @brief Return the number of reusable commands, or zero after ownership transfer. */
+    std::size_t size() const noexcept { return definitions_ ? definitions_->commands.size() : 0; }
+    /** @brief Report retained argument bytes including their terminators, or zero after transfer.
+     */
+    std::size_t argument_bytes() const noexcept {
+        return definitions_ ? definitions_->argument_bytes : 0;
+    }
+    /** @brief Return the retained failure group, or zero for an empty or moved list. */
+    CommandGroupId group_id() const noexcept {
+        return definitions_ ? definitions_->group : CommandGroupId{};
+    }
+    /** @brief Reject ordinary-client groups mixing printed output and attachment before effects.
+     * @details Legacy clients cannot acknowledge stdout drain before terminal activation. */
+    Result<void> require_separate_printing_and_attachment() const {
+        bool attached = false;
+        bool printing = false;
+        if (!definitions_)
+            return {};
+        for (const auto &command : definitions_->commands) {
+            attached = attached || command.continuation() == ClientContinuation::attached;
+            printing = printing || command.output() == CommandOutput::printed;
+            if (attached && printing)
+                return std::unexpected(
+                    TmuxError{TmuxErrorCode::unsupported,
+                              "ordinary-client printing and attachment require separate groups",
+                              std::string(command.name())});
+        }
+        return {};
+    }
+
+  private:
+    friend class CommandQueue;
+    /** @brief Retain immutable commands independently of catalog, parser, and execution lifetimes.
+     */
+    struct Definitions {
+        std::vector<CommandDefinition> commands; ///< Validated typed definitions in parse order.
+        std::size_t argument_bytes; ///< Whole-list argument accounting for each admitted execution.
+        CommandGroupId group;       ///< Failure identity retained across copies and admissions.
+    };
+    /** @brief Share command definitions after complete group validation succeeds. */
+    CommandList(std::vector<CommandDefinition> commands, std::size_t argument_bytes,
+                CommandGroupId group)
+        : definitions_(std::make_shared<const Definitions>(
+              Definitions{std::move(commands), argument_bytes, group})) {}
+    /** @brief Define every parsed command and enforce group-wide ownership bounds. */
+    static Result<CommandList> from_parsed(const CommandCatalog &catalog,
+                                           std::vector<std::vector<std::string>> arguments);
+    std::shared_ptr<const Definitions> definitions_; ///< Immutable storage shared by list owners.
+};
+} // namespace tmux_cxx::commands
+
+
+FILE cxx/src/commands/command_queue.hpp
+SHA256 7cb43f5229319bef91bb23d43e17bfb0a30d5cb1fda2dd60333a9a4362a7522c
+#pragma once
+
+#include "commands/command_list.hpp"
+
+#include <list>
+
+namespace tmux_cxx::commands {
+inline constexpr std::size_t command_queue_item_limit = 256;
+///< Maximum queued commands and ordered errors, including a suspended head.
+inline constexpr std::size_t command_queue_byte_limit = 256U * 1024U;
+///< Maximum retained argument and ordered-error text bytes for one client.
+
+/** @brief Distinguish startup groups from later submitted command groups. */
+enum class CommandSource {
+    startup,  ///< Group carried by the packed startup command.
+    submitted ///< Later group received through a command input route.
+};
+/** @brief Distinguish first invocation from operation-owned continuation completion. */
+enum class CommandQueueEventKind {
+    fired,  ///< Initial command result or ordered preparation error.
+    resumed ///< Completed operation-owned continuation without another invocation.
+};
+
+/** @brief Transfer one command result to its protocol adapter exactly once. */
+struct CommandQueueEvent {
+    CommandSource source;           ///< Input origin used by the adapter's guard flags.
+    CommandQueueEventKind kind;     ///< Initial execution or resumed completion.
+    Result<CommandOutcome> outcome; ///< Successful output or a recoverable command failure.
+    bool list_finished; ///< The original admission and all inserted descendants have retired.
+};
+
+/** @brief Own bounded ordered commands, independent admission contexts, and deferred child lists.
+ */
+class CommandQueue {
+  public:
+    /** @brief Start an empty client queue without external resource ownership. */
+    CommandQueue() = default;
+    /** @brief Release commands and pending resources before their admission contexts. */
+    ~CommandQueue() { clear(); }
+    /** @brief Prevent copying client-specific command and continuation ownership. */
+    CommandQueue(const CommandQueue &) = delete;
+    /** @brief Prevent assigning duplicate client queue ownership. */
+    CommandQueue &operator=(const CommandQueue &) = delete;
+    /** @brief Prepare independent requests and copy their context before atomic bounded admission.
+     */
+    Result<void> enqueue(const CommandList &list, CommandContext context, CommandSource source);
+    /** @brief Admit one ordered preparation error without discarding earlier submissions. */
+    Result<void> enqueue_error(TmuxError error, CommandSource source);
+    /** @brief Execute or resume one head, publishing accepted children before retirement or
+     * failure.
+     * @details Escaping exceptions retain accepted children, prune the failed group, and propagate.
+     */
+    std::optional<CommandQueueEvent> advance_one(Server &server);
+    /** @brief Cancel pending ownership and discard unstarted commands without reversing effects.
+     * @pre Call between execution turns, never from a running command or continuation.
+     */
+    void clear() noexcept;
+    /** @brief Report whether the head awaits its operation-owned continuation. */
+    bool waiting() const noexcept { return !items_.empty() && items_.front().pending.has_value(); }
+    /** @brief Report prepared work that can fire without resuming a suspended head. */
+    bool has_runnable_work() const noexcept { return !items_.empty() && !waiting(); }
+    /** @brief Report whether this client has no queued command or ordered error. */
+    bool empty() const noexcept { return items_.empty(); }
+    /** @brief Return the suspended operation's optional readiness deadline. */
+    std::optional<CommandClock::time_point> next_deadline() const noexcept {
+        return waiting() ? items_.front().pending->deadline : std::nullopt;
+    }
+
+  private:
+    friend struct CommandInvocation;
+    /** @brief Retain one copied context independently of item adjacency and failure grouping. */
+    struct Admission {
+        CommandContext context; ///< Mutable execution context shared only within this admission.
+        CommandSource source;   ///< Origin inherited by this admission's inserted descendants.
+        std::size_t remaining_items;                    ///< Direct items retaining this context.
+        std::list<Admission>::iterator completion_root; ///< Original submission's retained owner.
+        std::size_t outstanding_items; ///< Root-only count including every inserted descendant.
+    };
+    /** @brief Own one command or diagnostic and retire its suspension before its context. */
+    struct Item {
+        std::list<Admission>::iterator admission; ///< Stable owner of this item's mutable context.
+        CommandGroupId group; ///< Definition failure identity, independent of admission ownership.
+        std::variant<PreparedCommand, TmuxError> work; ///< Command metadata or ordered diagnostic.
+        std::size_t argument_bytes; ///< Original retained argument or diagnostic byte charge.
+        std::optional<PendingCommand> pending; ///< Suspension alongside consumed command metadata.
+    };
+    /** @brief Prepare owner and item nodes privately before allocation-free publication. */
+    struct Batch {
+        std::list<Admission> admissions; ///< Context owners retained before their borrowing items.
+        std::list<Item> items;           ///< Fully prepared commands awaiting publication.
+        std::size_t argument_bytes = 0;  ///< Byte reservation for the complete accepted batch.
+    };
+    /** @brief Stage ordered child batches while guarding one nonreentrant execution turn. */
+    struct Turn {
+        /** @brief Bind insertion and reject recursive advancement until this turn returns. */
+        Turn(CommandQueue &queue, std::list<Item>::iterator head) noexcept;
+        /** @brief Release the invocation-only insertion binding, including during unwinding. */
+        ~Turn();
+        /** @brief Prevent copying a live execution and its private staged ownership. */
+        Turn(const Turn &) = delete;
+        /** @brief Prevent replacing a live execution binding through assignment. */
+        Turn &operator=(const Turn &) = delete;
+        CommandQueue &queue;            ///< Queue borrowed only for the active execution turn.
+        std::list<Item>::iterator head; ///< Stable insertion anchor until accepted batches publish.
+        Batch staged; ///< Accepted batches in request order, included in admission bounds.
+    };
+    /** @brief Check item and byte capacity including the active turn's accepted child batches. */
+    bool has_capacity(std::size_t items, std::size_t bytes) const noexcept;
+    /** @brief Prepare every child request with a private context owner before accepting its batch.
+     */
+    static Batch prepare(const CommandList &list, CommandContext context, CommandSource source);
+    /** @brief Stage a whole child list after the executing head without changing published order.
+     */
+    Result<void> insert(const CommandList &list, CommandContext context);
+    /** @brief Publish accepted children after their head without allocation or new admission
+     * checks.
+     */
+    void publish(Turn &turn) noexcept;
+    /** @brief Retire one item's resources and release contexts after their final dependent item. */
+    bool retire(std::list<Item>::iterator item) noexcept;
+    /** @brief Prune the head's definition group while retaining independently grouped descendants.
+     */
+    bool discard_failed_group() noexcept;
+    std::list<Admission>
+        admissions_; ///< Stable context owners, including retained completion roots.
+    std::list<Item>
+        items_; ///< Execution order independent of admission and failure-group ownership.
+    Turn *turn_ = nullptr;       ///< Borrowed active turn; absent outside execution or resumption.
+    std::size_t item_count_ = 0; ///< Published commands and diagnostics not yet retired.
+    std::size_t argument_bytes_ = 0; ///< Bytes charged to all published items.
+};
+} // namespace tmux_cxx::commands
+
+
+FILE cxx/src/commands/command_queue.cpp
+SHA256 33ae3c31cc9abee4d6c1a294d6113976505fddee28e79d8c8f643a7e371d8dd8
+#include "commands/command_queue.hpp"
+
+#include <iterator>
+
+namespace tmux_cxx::commands {
+Result<void> CommandInvocation::insert(const CommandList &list, CommandContext child_context) {
+    if (!queue_)
+        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                         "command insertion requires an active queue invocation"});
+    return queue_->insert(list, std::move(child_context));
+}
+
+CommandQueue::Turn::Turn(CommandQueue &queue, std::list<Item>::iterator head) noexcept
+    : queue(queue), head(head) {
+    queue.turn_ = this;
+}
+
+CommandQueue::Turn::~Turn() { queue.turn_ = nullptr; }
+
+bool CommandQueue::has_capacity(std::size_t items, std::size_t bytes) const noexcept {
+    const auto staged_items = turn_ ? turn_->staged.items.size() : 0;
+    const auto staged_bytes = turn_ ? turn_->staged.argument_bytes : 0;
+    return items <= command_queue_item_limit - item_count_ - staged_items &&
+           bytes <= command_queue_byte_limit - argument_bytes_ - staged_bytes;
+}
+
+CommandQueue::Batch CommandQueue::prepare(const CommandList &list, CommandContext context,
+                                          CommandSource source) {
+    Batch batch;
+    const auto owner = batch.admissions.insert(
+        batch.admissions.end(), {std::move(context), source, list.size(), {}, list.size()});
+    owner->completion_root = owner;
+    for (const auto &definition : list.definitions_->commands)
+        batch.items.push_back({owner, list.group_id(), definition.prepare(),
+                               definition.argument_bytes(), std::nullopt});
+    batch.argument_bytes = list.argument_bytes();
+    return batch;
+}
+
+Result<void> CommandQueue::enqueue(const CommandList &list, CommandContext context,
+                                   CommandSource source) {
+    if (list.size() == 0)
+        return {};
+    if (!has_capacity(list.size(), list.argument_bytes()))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
+    auto batch = prepare(list, std::move(context), source);
+    item_count_ += batch.items.size();
+    argument_bytes_ += batch.argument_bytes;
+    admissions_.splice(admissions_.end(), batch.admissions);
+    items_.splice(items_.end(), batch.items);
+    return {};
+}
+
+Result<void> CommandQueue::enqueue_error(TmuxError error, CommandSource source) {
+    std::size_t bytes = 0;
+    for (const auto &text : {std::string_view(error.message), std::string_view(error.operation),
+                             std::string_view(error.server_instance)}) {
+        if (text.size() >= command_queue_byte_limit - bytes)
+            return std::unexpected(TmuxError{TmuxErrorCode::backpressure,
+                                             "queued command error exceeds storage bound"});
+        bytes += text.size() + 1;
+    }
+    if (!has_capacity(1, bytes))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
+    Batch batch;
+    const auto owner = batch.admissions.insert(batch.admissions.end(), {{}, source, 1, {}, 1});
+    owner->completion_root = owner;
+    batch.items.push_back({owner, {}, std::move(error), bytes, std::nullopt});
+    admissions_.splice(admissions_.end(), batch.admissions);
+    items_.splice(items_.end(), batch.items);
+    ++item_count_;
+    argument_bytes_ += bytes;
+    return {};
+}
+
+Result<void> CommandQueue::insert(const CommandList &list, CommandContext context) {
+    if (list.size() == 0)
+        return {};
+    if (!has_capacity(list.size(), list.argument_bytes()))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
+    const auto owner = turn_->head->admission;
+    auto batch = prepare(list, std::move(context), owner->source);
+    batch.admissions.front().completion_root = owner->completion_root;
+    batch.admissions.front().outstanding_items = 0;
+    turn_->staged.argument_bytes += batch.argument_bytes;
+    turn_->staged.admissions.splice(turn_->staged.admissions.end(), batch.admissions);
+    turn_->staged.items.splice(turn_->staged.items.end(), batch.items);
+    return {};
+}
+
+void CommandQueue::publish(Turn &turn) noexcept {
+    if (turn.staged.items.empty())
+        return;
+    const auto count = turn.staged.items.size();
+    turn.head->admission->completion_root->outstanding_items += count;
+    item_count_ += count;
+    argument_bytes_ += turn.staged.argument_bytes;
+    admissions_.splice(admissions_.end(), turn.staged.admissions);
+    items_.splice(std::next(turn.head), turn.staged.items);
+    turn.staged.argument_bytes = 0;
+}
+
+bool CommandQueue::retire(std::list<Item>::iterator item) noexcept {
+    const auto owner = item->admission;
+    const auto root = owner->completion_root;
+    argument_bytes_ -= item->argument_bytes;
+    --item_count_;
+    items_.erase(item);
+    --owner->remaining_items;
+    const auto finished = --root->outstanding_items == 0;
+    if (owner != root && owner->remaining_items == 0)
+        admissions_.erase(owner);
+    if (finished)
+        admissions_.erase(root);
+    return finished;
+}
+
+bool CommandQueue::discard_failed_group() noexcept {
+    const auto failed = items_.front().group;
+    const auto root = items_.front().admission->completion_root;
+    bool finished = false;
+    for (auto item = items_.begin(); item != items_.end();) {
+        if (item->group != failed) {
+            ++item;
+            continue;
+        }
+        const auto completes_root = !finished && item->admission->completion_root == root;
+        const auto retired = retire(item++);
+        if (completes_root)
+            finished = retired;
+    }
+    return finished;
+}
+
+std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server) {
+    if (items_.empty() || turn_)
+        return std::nullopt;
+    Turn turn(*this, items_.begin());
+    auto &item = *turn.head;
+    const auto source = item.admission->source;
+    if (auto *diagnostic = std::get_if<TmuxError>(&item.work)) {
+        auto error = std::move(*diagnostic);
+        const auto finished = retire(turn.head);
+        return CommandQueueEvent{source, CommandQueueEventKind::fired,
+                                 std::unexpected(std::move(error)), finished};
+    }
+    CommandInvocation invocation{server, item.admission->context};
+    invocation.queue_ = this;
+    auto &command = std::get<PreparedCommand>(item.work);
+    bool retired = false;
+    try {
+        if (item.pending) {
+            auto resumed = item.pending->resume(invocation);
+            publish(turn);
+            if (resumed && !*resumed)
+                return std::nullopt;
+            if (!resumed) {
+                resumed.error().operation = command.name();
+                auto error = std::move(resumed.error());
+                const auto finished = discard_failed_group();
+                retired = true;
+                return CommandQueueEvent{source, CommandQueueEventKind::resumed,
+                                         std::unexpected(std::move(error)), finished};
+            }
+            auto outcome = std::move(**resumed);
+            const auto finished = retire(turn.head);
+            retired = true;
+            return CommandQueueEvent{source, CommandQueueEventKind::resumed, std::move(outcome),
+                                     finished};
+        }
+        auto reply = command.execute(invocation);
+        publish(turn);
+        if (!reply) {
+            auto error = std::move(reply.error());
+            const auto finished = discard_failed_group();
+            retired = true;
+            return CommandQueueEvent{source, CommandQueueEventKind::fired,
+                                     std::unexpected(std::move(error)), finished};
+        }
+        if (auto *outcome = std::get_if<CommandOutcome>(&*reply)) {
+            auto completed = std::move(*outcome);
+            const auto finished = retire(turn.head);
+            retired = true;
+            return CommandQueueEvent{source, CommandQueueEventKind::fired, std::move(completed),
+                                     finished};
+        }
+        auto pending = std::move(std::get<PendingCommand>(*reply));
+        if (!pending.resume) {
+            TmuxError error{TmuxErrorCode::invalid_argument,
+                            "pending command requires a continuation", std::string(command.name())};
+            const auto finished = discard_failed_group();
+            retired = true;
+            return CommandQueueEvent{source, CommandQueueEventKind::fired,
+                                     std::unexpected(std::move(error)), finished};
+        }
+        item.pending.emplace(std::move(pending));
+        return CommandQueueEvent{source, CommandQueueEventKind::fired,
+                                 CommandOutcome{"", ClientContinuation::unchanged}, false};
+    } catch (...) {
+        publish(turn);
+        if (!retired)
+            discard_failed_group();
+        throw;
+    }
+}
+
+void CommandQueue::clear() noexcept {
+    items_.clear();
+    admissions_.clear();
+    item_count_ = 0;
+    argument_bytes_ = 0;
+}
+} // namespace tmux_cxx::commands
+
+
+FILE cxx/src/commands/format_target.cpp
+SHA256 c8d5ff65b7cd22cf3e88e3de8a2b2145d88d9806ca3e127c6b12a8fe8bb85d4c
+#include "commands/format_target.hpp"
+
+#include "pane/pane_target.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <limits>
+
+namespace tmux_cxx::commands {
+namespace {
+/** @brief Parse one complete positive tmux identity without accepting partial or overflowed input.
+ */
+Result<std::uint64_t> target_identity(std::string_view text) {
+    std::uint64_t identity = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), identity);
+    if (error != std::errc{} || end != text.data() + text.size() || identity == 0) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "invalid tmux target identity"});
+    }
+    return identity;
+}
+/** @brief Parse a complete nonnegative membership or pane index within tmux's signed index bound.
+ */
+Result<std::uint32_t> target_index(std::string_view text) {
+    std::uint32_t index = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), index);
+    if (error != std::errc{} || end != text.data() + text.size() ||
+        index > static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "target index requires 0..2147483647"});
+    }
+    return index;
+}
+/** @brief Choose the current matching membership, then the first index, within one session. */
+const WindowLinkSnapshot *window_membership(const FormatSessionTarget &session, WindowId window) {
+    const auto current = std::ranges::find(session.links, session.current, &WindowLinkSnapshot::id);
+    if (current != session.links.end() && current->window == window) {
+        return &*current;
+    }
+    const auto found = std::ranges::find(session.links, window, &WindowLinkSnapshot::window);
+    return found == session.links.end() ? nullptr : &*found;
+}
+/** @brief Validate a stored default's live session, exact membership, shared window, and pane
+ * relationship. */
+Result<bool> valid_current_target(const FormatTargets &targets, const CommandTarget &current) {
+    for (const auto &session : targets.sessions) {
+        if (session.values.session.id != current.session)
+            continue;
+        const auto link =
+            std::ranges::find(session.links, current.window_link, &WindowLinkSnapshot::id);
+        if (link == session.links.end() || link->session != current.session ||
+            link->window != current.window)
+            return false;
+        auto panes = ListPanes::execute(targets.server, {current.window});
+        if (!panes) {
+            if (panes.error().code == TmuxErrorCode::not_found)
+                return false;
+            return std::unexpected(panes.error());
+        }
+        return std::ranges::find(*panes, current.pane, &PaneSnapshot::id) != panes->end();
+    }
+    return false;
+}
+/** @brief Resolve an identity through the attached session or its sole owning session context. */
+Result<FormatWindowTarget> resolve_window_identity(const FormatTargets &targets, WindowId window) {
+    if (targets.attached) {
+        const auto attached = std::ranges::find_if(
+            targets.sessions,
+            /** @brief Locate the invoking client's captured session context. */
+            [&targets](const auto &session) {
+                return session.values.session.id == *targets.attached;
+            });
+        if (attached != targets.sessions.end()) {
+            if (const auto *link = window_membership(*attached, window)) {
+                return capture_format_window(targets, *attached, *link);
+            }
+        }
+    }
+    const FormatSessionTarget *owner = nullptr;
+    const WindowLinkSnapshot *membership = nullptr;
+    for (const auto &session : targets.sessions) {
+        if (const auto *link = window_membership(session, window)) {
+            if (owner != nullptr) {
+                return std::unexpected(
+                    TmuxError{TmuxErrorCode::invalid_argument,
+                              "linked window target is ambiguous; use session:index"});
+            }
+            owner = &session;
+            membership = link;
+        }
+    }
+    if (owner == nullptr) {
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "window no longer exists"});
+    }
+    return capture_format_window(targets, *owner, *membership);
+}
+} // namespace
+
+Result<FormatTargets> capture_format_targets(CommandInvocation &invocation) {
+    auto sessions = ListSessions::execute(invocation.server, {});
+    if (!sessions) {
+        return std::unexpected(sessions.error());
+    }
+    auto clients = ListClients::execute(invocation.server, {});
+    if (!clients) {
+        return std::unexpected(clients.error());
+    }
+    std::ranges::sort(*sessions, {}, &SessionSnapshot::name);
+    FormatTargets captured{invocation.server, {}, std::nullopt};
+    if (invocation.context.client) {
+        const auto client =
+            std::ranges::find(*clients, *invocation.context.client, &ClientSnapshot::id);
+        if (client == clients->end())
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::not_found, "invoking client no longer exists"});
+        captured.attached = client->session;
+    }
+    captured.sessions.reserve(sessions->size());
+    for (auto &session : *sessions) {
+        auto links = ListWindowLinks::execute(invocation.server, {session.id});
+        if (!links) {
+            return std::unexpected(links.error());
+        }
+        auto selection = ReadSessionWindowSelection::execute(invocation.server, {session.id});
+        if (!selection) {
+            return std::unexpected(selection.error());
+        }
+        std::ranges::sort(*links, {}, &WindowLinkSnapshot::index);
+        const auto attached =
+            std::ranges::count(*clients, std::optional{session.id}, &ClientSnapshot::session);
+        SessionFormatValues values{std::move(session), links->size(),
+                                   static_cast<std::uint64_t>(attached)};
+        captured.sessions.push_back({std::move(values), std::move(*links), selection->current_link,
+                                     selection->previous_link});
+    }
+    if (invocation.context.current) {
+        const auto valid = valid_current_target(captured, *invocation.context.current);
+        if (!valid)
+            return std::unexpected(valid.error());
+        if (*valid)
+            captured.current = invocation.context.current;
+    }
+    return captured;
+}
+
+Result<const FormatSessionTarget *> resolve_format_session(const FormatTargets &targets,
+                                                           std::optional<std::string_view> target) {
+    if (target && (target->find(':') != target->npos || target->starts_with('@') ||
+                   target->starts_with('%'))) {
+        auto resolved = resolve_format_target(targets, target);
+        if (!resolved)
+            return std::unexpected(resolved.error());
+        for (const auto &session : targets.sessions) {
+            if (session.values.session.id == resolved->context.session->session.id) {
+                return &session;
+            }
+        }
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::not_found, "target session no longer exists"});
+    }
+    if (!target) {
+        if (targets.current) {
+            for (const auto &session : targets.sessions) {
+                if (session.values.session.id == targets.current->session)
+                    return &session;
+            }
+        }
+        if (targets.attached) {
+            for (const auto &session : targets.sessions) {
+                if (session.values.session.id == *targets.attached) {
+                    return &session;
+                }
+            }
+        }
+        if (targets.sessions.size() == 1) {
+            return &targets.sessions.front();
+        }
+        if (targets.sessions.empty()) {
+            return std::unexpected(TmuxError{TmuxErrorCode::not_found, "no current session"});
+        }
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument,
+                      "current session is ambiguous; use an explicit -t target"});
+    }
+    std::optional<SessionId> identity;
+    if (target->starts_with('$')) {
+        auto parsed = target_identity(target->substr(1));
+        if (!parsed) {
+            return std::unexpected(parsed.error());
+        }
+        identity = SessionId{*parsed};
+    }
+    for (const auto &session : targets.sessions) {
+        if ((identity && session.values.session.id == *identity) ||
+            (!identity && session.values.session.name == *target)) {
+            return &session;
+        }
+    }
+    return std::unexpected(TmuxError{TmuxErrorCode::not_found, "session no longer exists"});
+}
+
+Result<void> select_format_pane(const FormatTargets &targets, FormatWindowTarget &window,
+                                PaneId pane) {
+    const auto found = std::ranges::find(window.panes, pane, &PaneSnapshot::id);
+    if (found == window.panes.end()) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::not_found, "pane no longer exists in this window"});
+    }
+    auto status = ReadPaneStatus::execute(targets.server, {pane});
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    window.context.pane = PaneFormatValues{
+        *found, std::move(*status), static_cast<std::uint64_t>(found - window.panes.begin()),
+        window.context.window->window.rows, window.context.window->window.columns};
+    return {};
+}
+
+Result<FormatWindowTarget> capture_format_window(const FormatTargets &targets,
+                                                 const FormatSessionTarget &session,
+                                                 const WindowLinkSnapshot &link) {
+    auto window = ReadWindow::execute(targets.server, {link.window});
+    if (!window)
+        return std::unexpected(window.error());
+    auto layout = ReadWindowLayout::execute(targets.server, {link.window});
+    if (!layout)
+        return std::unexpected(layout.error());
+    auto zoom = ReadWindowZoom::execute(targets.server, {link.window});
+    if (!zoom)
+        return std::unexpected(zoom.error());
+    auto panes = ListPanes::execute(targets.server, {link.window});
+    if (!panes)
+        return std::unexpected(panes.error());
+    std::uint64_t links = 0;
+    for (const auto &candidate : targets.sessions) {
+        links += static_cast<std::uint64_t>(
+            std::ranges::count(candidate.links, link.window, &WindowLinkSnapshot::window));
+    }
+    TmuxFormatContext context;
+    context.session = session.values;
+    context.window_link =
+        WindowLinkFormatValues{link, session.current, session.previous, zoom->pane.has_value()};
+    context.window = WindowFormatValues{std::move(*window), std::move(*layout), panes->size(),
+                                        links, zoom->pane.has_value()};
+    FormatWindowTarget captured{std::move(context), std::move(*panes)};
+    auto selected = select_format_pane(targets, captured, captured.context.window->window.pane);
+    if (!selected)
+        return std::unexpected(selected.error());
+    return captured;
+}
+
+Result<FormatWindowTarget> resolve_format_target(const FormatTargets &targets,
+                                                 std::optional<std::string_view> target) {
+    if (target && target->starts_with('@')) {
+        auto identity = target_identity(target->substr(1));
+        if (!identity)
+            return std::unexpected(identity.error());
+        return resolve_window_identity(targets, WindowId{*identity});
+    }
+    if (target && target->starts_with('%')) {
+        const auto pane = parse_pane_target(*target);
+        if (!pane) {
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "invalid pane target identity"});
+        }
+        std::vector<WindowId> observed;
+        for (const auto &session : targets.sessions) {
+            for (const auto &link : session.links) {
+                if (std::ranges::find(observed, link.window) != observed.end())
+                    continue;
+                observed.push_back(link.window);
+                auto panes = ListPanes::execute(targets.server, {link.window});
+                if (!panes)
+                    return std::unexpected(panes.error());
+                if (std::ranges::find(*panes, *pane, &PaneSnapshot::id) != panes->end()) {
+                    auto captured = resolve_window_identity(targets, link.window);
+                    if (!captured)
+                        return std::unexpected(captured.error());
+                    auto selected = select_format_pane(targets, *captured, *pane);
+                    if (!selected)
+                        return std::unexpected(selected.error());
+                    return captured;
+                }
+            }
+        }
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "pane no longer exists"});
+    }
+    const auto separator = target ? target->find(':') : std::string_view::npos;
+    const auto session_target = target ? std::optional{target->substr(0, separator)} : std::nullopt;
+    auto session = resolve_format_session(targets, session_target);
+    if (!session)
+        return std::unexpected(session.error());
+    const WindowLinkSnapshot *membership = nullptr;
+    std::optional<std::uint32_t> pane_index;
+    std::optional<PaneId> selected_pane;
+    if (!target && targets.current) {
+        const auto current = std::ranges::find((*session)->links, targets.current->window_link,
+                                               &WindowLinkSnapshot::id);
+        if (current != (*session)->links.end())
+            membership = &*current;
+        selected_pane = targets.current->pane;
+    } else if (separator == std::string_view::npos) {
+        const auto current =
+            std::ranges::find((*session)->links, (*session)->current, &WindowLinkSnapshot::id);
+        if (current != (*session)->links.end())
+            membership = &*current;
+    } else {
+        const auto indices = target->substr(separator + 1);
+        const auto pane_separator = indices.find('.');
+        auto index = target_index(indices.substr(0, pane_separator));
+        if (!index)
+            return std::unexpected(index.error());
+        const auto link = std::ranges::find((*session)->links, *index, &WindowLinkSnapshot::index);
+        if (link != (*session)->links.end())
+            membership = &*link;
+        if (pane_separator != indices.npos) {
+            auto pane = target_index(indices.substr(pane_separator + 1));
+            if (!pane)
+                return std::unexpected(pane.error());
+            pane_index = *pane;
+        }
+    }
+    if (membership == nullptr) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::not_found, "window membership no longer exists"});
+    }
+    auto captured = capture_format_window(targets, **session, *membership);
+    if (!captured)
+        return std::unexpected(captured.error());
+    if (pane_index) {
+        if (*pane_index >= captured->panes.size()) {
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::not_found, "pane index no longer exists in this window"});
+        }
+        selected_pane = captured->panes[*pane_index].id;
+    }
+    if (selected_pane) {
+        auto selected = select_format_pane(targets, *captured, *selected_pane);
+        if (!selected)
+            return std::unexpected(selected.error());
+    }
+    return captured;
+}
+} // namespace tmux_cxx::commands
+
+
+FILE cxx/docs/command_execution.md
+SHA256 c8a594ccc288b43b0193ecf654ba790c65044b01d2559498ba8da39d52624f4e
+# Command definitions, contexts, and queue ownership
+
+Reusable definitions, fresh prepared requests, admission-owned contexts, stable
+queue items, and deferred insertion are implemented. Configuration and hooks
+remain pending.
+[The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
+records the measured boundaries and remaining compatibility questions.
+
+Keep one command engine. Stock input, configuration, sourced files, hooks, and
+key bindings create definitions and admit executions to that engine. Native
+entity calls keep using the same C++ operations. Parsing, target resolution,
+ordering, file traffic, and result delivery remain separate responsibilities.
+
+## Names describe the lifetime
+
+| Symbol | Meaning and owner |
+|---|---|
+| `CommandList` | Reusable command definitions and their parse-defined failure groups; retained by configuration, hook, or key owners |
+| `PreparedCommand` | One move-owned typed request and its validated execution entry point; consumed once |
+| `CommandContext` | One admission's optional invoking client and complete default target; future consumers add source, key, format, and hook state |
+| `CommandQueue::Admission` | One execution's context, input source, and completion ownership |
+| `CommandQueue::Item` | One stable owned prepared command with its continuation, or one ordered diagnostic |
+| `CommandGroupId` | The failure group assigned to a definition; retained when that definition is invoked again |
+| `CommandQueue::Turn` | One execution turn's privately prepared child batches |
+| `HookCatalog` | Immutable supported hook names, scopes, and trigger declarations |
+| `HookTable` | One owner's mutable, inherited numeric hook assignments containing command definitions |
+| `HookEvent` | Copied event facts and candidate target identities awaiting ordered delivery |
+
+`CommandList` shares immutable `CommandDefinition` storage. Registration parses
+each value-owned request once; a const-qualified C++23 factory copies that
+request into each move-owned `PreparedCommand`. Copies of a list retain its
+failure group. Separately parsed lists receive distinct groups, even for
+identical text. The current literal grammar produces one group per list;
+configuration grammar and stored hook assignments are not yet implemented.
+
+Definitions retain neither parser arguments nor catalog storage. Queue admission
+prepares the entire list before publishing ownership or accounting. Repeated
+admissions and cancellation preserve the definition. Mutable requests and
+continuations remain exclusively owned by each execution; shared ownership
+applies only to immutable definition lifetime.
+
+`CommandContext` owns optional `ClientId` and `CommandTarget` values. The target
+carries `WindowLinkId` with its session, window, and pane identities. A shared
+window alone cannot identify session membership. Admission copies these fixed
+identities; each command and resumed continuation borrows that admission's
+mutable context. Neither retains an invocation reference or live entity pointer.
+An absent client permits server-owned work; a stale claimed client is an error.
+Attachment requires a client. Wait and lock validate it before consuming a
+remembered signal or acquiring a lock; signal and unlock permit clientless work.
+
+Default reads validate the entire session-to-membership-to-window-to-pane
+relationship at execution. Invalid stored defaults fall back to the live client
+attachment or a sole session. Explicit missing targets retain their errors.
+Defaults do not rewrite observed window or pane selection flags.
+
+Stock adapters update command defaults at their successful selection boundaries.
+Changed pane/window selection, splitting, navigation, selected window creation,
+and attachment carry their resulting targets into suffix commands. Already
+selected panes/windows and detached creation preserve the independent default.
+The native operations retain their entity contracts. For a bare pane identity,
+the invoking client's containing session takes priority; otherwise a sole
+containing session supplies membership. Ambiguous linked membership does not
+reject the pane mutation: it clears the command default after success. Upstream
+activity-based session selection remains open; queue defaults and mutation
+revisions must not impersonate activity evidence.
+
+Planned hook execution copies target and key context, then creates fresh hook formats;
+it does not inherit arbitrary parent formats or change its parent's state.
+Source file/line and bounded include ancestry belong to the context, with no
+fabricated client for server-owned work. Resolve live targets when execution
+requires them; captured event names and identities remain event facts.
+
+## Stable items preserve insertion and failure boundaries
+
+The queue owns stable item and admission lists. Each item borrows its admission's
+context and retains its own definition failure group. A pending continuation
+stays with its consumed command's canonical metadata. Retirement destroys item
+resources before releasing the context owner.
+
+`CommandInvocation::insert` prepares a whole child list with a separately owned
+context. Its private insertion anchor exists only during execution or resumption.
+Accepted batches publish in request order after that call returns, before head
+retirement or failure-group removal. Failed admission leaves the parent, suffix,
+and earlier accepted batches intact. Direct catalog invocations have no queue
+insertion route.
+
+For a sourced list or hook, insertion orders the running parent, inserted
+commands, then its original suffix. A suspended parent remains ahead of its
+inserted children until it resumes. Reentrant queue advancement and a retained
+public iterator are forbidden. A list of owned items is the initial container
+choice; changing it requires evidence that ownership and ordering survive.
+
+Children inherit the parent's input source and completion boundary. Admission
+contexts remain separate; a child's context changes cannot replace the parent's
+default. The original completion owner survives its own last command when
+descendants remain. Only the final descendant's event finishes that boundary;
+unrelated later submissions do not delay it. This keeps control startup open
+without giving inserted work an extra command result.
+
+Failure groups are definition identities. Upstream removes later matching
+items throughout the queue, including later uses of the same stored group.
+Do not replace that behavior with per-invocation failure IDs. Execution IDs
+still distinguish independent ownership and cancellation. Queue callbacks and
+parse diagnostics must remain distinct from commands: a parse-error callback
+is not a `command-error` hook trigger.
+
+The existing 256-item and 256-KiB text limits include waiting heads and accepted
+staged batches. Rejection reserves no space. Contexts retain fixed-size identities;
+admission and completion ownership stays bounded by queued work. A preparation
+exception leaves that batch unpublished. If execution or resumption throws,
+previously accepted batches publish, the consumed failing group retires, and the
+original exception propagates. Earlier server effects remain committed.
+
+Externally retained `CommandQueueItemId` values remain planned until file or job
+ownership needs them; private stable nodes suffice for current insertion.
+Concrete configuration completion and event delivery roles also remain planned.
+Establish their callback, file, stored-definition, and server budgets with those
+products. Keep them distinct from commands and from a general workflow executor.
+
+## Server work uses the same engine
+
+The server owns a command queue for startup configuration and event delivery;
+clients own their current queues. The daemon advances both through shared
+scheduling without command-name branches. Socket readiness, initial-client
+configuration completion, source-file acquisition, and command execution have
+separate completion points.
+
+A `source-file` invocation waits for acquisition, inserts loaded groups, then
+releases its head. Waiting for its descendants while retaining that head would
+deadlock. Its later diagnostics can set the ordinary client's exit status
+without converting every asynchronous read or parse error into failure of the
+caller's group. Runtime errors skip the failing logical line's suffix; a file
+parse error prevents all commands from that file. Later caller work follows
+the measured continuation rules.
+
+File acquisition is an owned readiness service. Stock file-transfer messages
+belong to the protocol adapter; filename selection and command semantics
+belong to configuration. Preserve invoking cwd and client/server route choices.
+Startup file selection belongs to daemon startup because a stock client's
+process option `-f` never appears in its command message. Environment
+assignments have parse-time effects; a failed parse cannot promise rollback.
+
+## Hook delivery follows the mutation boundary
+
+Record committed event facts from shared server operations, covering native,
+stock, and interactive entry paths. Deliver notifications and schedule hook
+commands after mutation regions. A metadata journal supplies observation
+history; it does not replace ordered hook delivery or trigger replay.
+
+Event hooks resolve live targets and definition inheritance at delivery.
+Closed-object names remain captured facts; a dead local table must not be
+forced into later lookup. Event lookup follows session, pane, then window
+chains. Command after-hooks use the target session chain, declared primary
+command name, and command arguments/flags. Waiting commands select their
+initial after-hook once; resumption does not select a replacement body.
+
+Suppress automatic command hooks in hook contexts. Explicit `set-hook -R`
+retains its separate insertion route. Event suppression separately
+depends on whether the server queue is currently executing a no-hooks item;
+client-queue hook mutations may still produce later event notifications.
+Preserve those routes rather than introducing one global recursion switch.
+
+Native queries remain queries. Native entity mutations produce domain events;
+they do not fabricate a stock compound command or its argument formats.
+Explicit command execution can invoke command after-hooks. Before adding
+public APIs, specify whether native completion covers only primary effects
+or also a hook chain, and how users observe hook completion and diagnostics.
+A hook failure after mutation cannot imply rollback or return effect-free
+backpressure into a retryable key path.
+
+User key lists enter the queue once. Consume their key after successful
+admission, and preserve the retained input suffix and target-resolution
+boundary. Do not run a partially effectful list in the existing synchronous
+backpressure retry path. Built-in bindings must preserve command-hook
+semantics when migrated to the same representation.
+
+## Execution flow
+
+```mermaid
+flowchart LR
+    Sources[Configuration sources] --> Definitions[CommandList definitions]
+    Keys[Key table assignments] --> Definitions
+    Hooks[HookTable assignments] --> Definitions
+    Definitions --> Catalog[CommandCatalog preparation]
+    Catalog --> Queues[CommandQueue items and CommandContext]
+    Queues --> Operations[Typed entity operations]
+    Native[Native operation catalog] --> Operations
+    Operations --> Entities[Server-owned entities]
+    Entities --> Events[Committed HookEvent values]
+    Events --> Hooks
+    Queues --> Results[Outcomes and diagnostics]
+    Results --> Delivery[Client, control, configuration and hook delivery]
+```
+
+Keep definitions, preparation, contexts, items, and insertion under
+`commands/`. File acquisition and startup policy live under `configuration/`;
+hook catalogs, tables, contexts, and delivery live under `hook/`. Entity-owned
+hook operations retain one file each. Runtime key assignments stay under
+`key_table/`, separate from the immutable startup binding catalog. Transport
+adapters translate file and command traffic; bindings translate types and
+lifetimes. Neither implements configuration or hook semantics.
+
+Next add server-owned scheduling and file acquisition, followed by source-file
+and startup loading. Add owner hook tables, shared event capture, declared
+command hooks, and key command lists after the source-backed ordering and
+failure contracts are proven. Full grammar, environment, cwd, native hook
+completion, and post-commit diagnostic contracts remain completion gates.
+Extend contexts only when their source, key, format, or hook consumers exist.
+
+
+FILE cxx/_build/command-context/next-items.md
+SHA256 21bc8abe136ef90f77a43211abffc46ce183d6be25defe4b02dd7fcd5d981b4c
+# Next slice: stable command items and deferred insertion
+
+Replace deque groups with a stable ordered list of owned `CommandQueueItem`
+values. Preserve reusable definitions, copied admission contexts, conditional
+stock-current transitions, typed registration, and current protocol results.
+This is a source-backed draft; insertion, configuration, key state, and hooks
+remain unimplemented. No build or runtime experiment was run for this note.
+
+## Minimal ownership skeleton
+
+| Symbol | Responsibility |
+|---|---|
+| `CommandList` / `CommandDefinition` | Existing immutable parsed requests; retain their existing `CommandGroupId` |
+| `CommandAdmission` | Rename the current execution group owner: one copied `CommandContext`, input origin, and remaining-item accounting |
+| `CommandQueueItem` | One stable owned prepared command and its optional continuation, or an ordered diagnostic |
+| `CommandQueueItemId` | Fresh execution/resource identity for every admitted item; never the definition failure identity |
+| `CommandInsertion` | Private, turn-scoped insertion cursor and fully prepared pending batches |
+
+`CommandQueue` owns stable lists of items and admission records. Items borrow
+their queue-owned admission; retire that owner after its final item. This keeps
+one mutable context across an admission's commands even when children interrupt
+their physical adjacency. Independent admissions never share mutable context.
+Use private references to stable owners, not another runtime identity registry
+or shared ownership of mutable contexts. Staging owners and items in temporary
+lists permits address-preserving publication by `splice`.
+Items and their pending resources must retire before their admission owner,
+including during queue destruction.
+
+Keep the consumed prepared command's canonical metadata alongside its pending
+continuation until retirement. Move the current queue-wide `pending_` ownership
+into the waiting item. The head remains the only executing or suspended command;
+other client queues remain runnable. `Server&` and `CommandInvocation&` remain
+short-lived borrows, never fields of retained items or continuations.
+
+Failure removal scans later items with the same nonzero `CommandGroupId`,
+including later admissions of the same definition. Separately parsed children
+retain their own definition groups. Ordered diagnostics and concrete completion
+work have no command failure group and cannot trigger command-error hooks.
+
+## Insertion contract
+
+The executing or resumed head obtains a private insertion cursor. Its first
+accepted batch follows that head; later batches follow the previous batch's
+tail, preserving request order. After the call returns, publish accepted batches
+before retiring the head or applying definition-group failure removal. This
+preserves independently grouped error-hook work rather than discarding every
+child merely because its parent failed.
+
+Prepare every request and acquire every child owner before publishing that
+batch. Include staged work in item/byte admission accounting; publication must
+not allocate or discover a new capacity failure. A rejected insertion changes
+neither queue nor accounting. The parent's eventual result still controls its
+normal failure-group behavior; admission rejection does not promise rollback
+of server effects already performed by that command.
+
+A pending head stays ahead of its children until it resumes. No recursive queue
+advancement is permitted. No iterator or insertion cursor escapes an execution
+turn. Asynchronous acquisition retains an item identity and owned state; when
+ready, the item's resume obtains a fresh private cursor. Queue cancellation
+invalidates that identity and retires the acquisition before late readiness can
+publish anything.
+
+Preserve the existing 256-item and 256-KiB text bounds, including diagnostics and
+pending insertions. Contexts presently contain fixed-size identities. Add source
+ancestry, extra formats, file buffers, and their explicit budgets only with their
+real consumers. Stored reusable definitions need their own owner bounds when
+configuration, key assignments, or hook tables become products.
+
+## Concrete completion roles
+
+`SourceFileCompletion` belongs to configuration: release include-depth ownership
+and deliver collected configuration causes after loaded children. Its owned
+depth lease also releases on cancellation; canceled work emits no diagnostics. Acquisition
+belongs to the source-file command's owned pending state. The source head returns
+WAIT while bytes arrive, prepares/adopts parsed children, then resumes and retires
+before descendants execute. Waiting for descendants while retaining that head
+would deadlock. Multiple source files advance the insertion tail in file order.
+
+`StartupConfigurationComplete` belongs to daemon configuration loading: mark
+configuration ready and release the initial client's startup barrier. It is
+separate from socket readiness and from completion of an arbitrary sourced file.
+
+`HookDelivery` belongs to hooks: own copied committed event facts, resolve live
+hook scope at delivery, fork context, and insert the chosen definitions. Delivery
+retires after scheduling; it does not hold a parent head until the hook body
+finishes. Command after-hooks insert definitions directly at their measured
+selection point. These demonstrated roles justify concrete owned work items;
+they do not justify a public arbitrary-callback or workflow API.
+
+Source children copy the invoking client and the source command's resolved target
+into a separate owner; `source-file -t` can replace the parent's default.
+When source/key/hook fields arrive, follow the pinned copy rules: source loading
+copies current/event/flags but creates fresh extra formats and adds
+`current_file`; command hooks copy resolved target and triggering key. Event hooks
+use their resolved event target with no invented triggering key. Both start fresh
+hook formats and suppress automatic command hooks. Child context updates must
+not overwrite their parent's stored default, although child domain mutations
+remain real server effects.
+
+Preserve command/control delivery exactly once. Callback-role retirement must
+not masquerade as a fired command or prematurely set startup `list_finished`.
+Establish concrete completion/delivery contracts before introducing those roles;
+the stable-item foundation can initially retain commands and ordered diagnostics
+only.
+
+## Critical RED witnesses
+
+1. Insert two batches and a nested batch: observe parent, first child,
+   grandchild, second child, original suffix. Suspend the parent first and prove
+   neither child runs early while another client queue progresses.
+2. Reject a whole insertion at the existing item and byte boundaries. A parent
+   handling that rejection can still run its original suffix; no child executes,
+   accounting is unchanged, and later valid admission succeeds.
+3. Fail a parent after independently grouped child work is accepted. Remove only
+   matching definition groups, including repeated stored definitions; retain
+   child work, ordered diagnostics, and unrelated submissions.
+4. Clear a waiting head with staged child/file ownership. Verify exact resource
+   retirement, no late insertion, and no child effects; retain already committed
+   parent effects. Reuse existing owned-pending probes without polling sleeps.
+5. Fork a child's context, change its default, and observe the parent's suffix
+   retaining its own default. Preserve independent contexts when one definition
+   is admitted repeatedly.
+
+Extend existing queue fixtures and assertions. Concrete source-file and hook
+integration tests arrive with those products; synthetic insertion witnesses are
+not evidence of full configuration or hook compatibility.
+
+## Source boundaries to preserve
+
+At tmux 3.7 pin `81f88f8517c9fc5371b56cf117530c6b477c96ac`:
+
+- `cmd-queue.c`: `cmdq_insert_after` (325), `cmdq_remove_group` (470),
+  `cmdq_get_command` (494), and `cmdq_next` (730) establish stable insertion,
+  stored failure groups, shared state within an invocation, and fire-once WAIT.
+- `cmd-source-file.c`: `cmd_source_file_complete` (81),
+  `cmd_source_file_done` (102), and the WAIT return (245–250) separate acquisition,
+  ordered loaded children, later completion work, and head release.
+- `cfg.c`: `cfg_client_done` (40), `cfg_done` (48), and
+  `load_cfg_from_buffer` state creation (188–197) establish startup barriers and
+  source-context copies. `notify.c`: `notify_callback` (123) and its server-queue
+  admission (230) establish deferred event-hook delivery.
+
+Tmux 3.4 pin `9ae69c3795ab5ef6b4d760f6398cd9281151f632` retains the matching
+group-removal and source acquisition/continue structure; source completion/done
+are at `cmd-source-file.c:67/88`, final continue at 117, WAIT at 202.
+
+Stock-current transitions remain conditional: selection no-ops and detached
+creation preserve the default; successful navigation and changed selection
+follow their command-specific rules. Upstream attachment writes current before
+later terminal/client failures, while the C++ adapter currently writes after
+successful attachment. That gap matters when command-error hooks become visible;
+do not invent rollback or universal success-only hook targeting. Activity-based
+linked-session selection remains explicitly open.
+
+
+FILE cxx/_build/command-insertion/plan.md
+SHA256 305c3129f323cc43b704ef30b23a03be02a8b72583974e55c829ad218951952f
+# Stable command items and deferred insertion
+
+Goal: implement the next queue foundation in docs/command_execution.md, while
+retaining the complete independent C++23 tmux objective. No pushing; all writes
+remain in cxx/. Base commit: 9baddd16a. Starting worktree: clean.
+
+Existing fixture verification is separate: system 3.6 and locked 3.4/3.7 pass
+loader/provenance/owned lifecycle checks; neither fixture needs rebuilding.
+
+## Contract
+
+- CommandInvocation::insert(list, child_context) prepares a complete child batch.
+- Stable queue items own their prepared command or diagnostic and suspension.
+- Queue-owned admissions keep mutable contexts separate from definition groups.
+- Insertions publish after execution/resumption returns, before failure pruning.
+- Children inherit source and the caller's completion boundary; descendants
+  delay list_finished without delaying unrelated later admissions.
+- Waiting parents remain before children; other queues continue independently.
+- All accepted staged batches count toward existing item and text bounds.
+- Rejected or throwing preparation leaves that batch and accounting unchanged.
+- Earlier accepted batches survive handled failures; escaping C++ exceptions
+  publish those batches, retire the consumed failing group, then rethrow.
+- Cancellation destroys item resources before contexts, with no rollback claim.
+- Do not add generic callbacks, configuration semantics, item identity lookup,
+  or stored-source budgets without their actual consuming component.
+
+## Tasks
+
+1. Add critical insertion witnesses through the existing typed probe catalog.
+   Run against an intentional unsupported insertion stub and preserve real RED.
+2. Replace deque groups with stable items/admissions and implement insertion.
+   Run focused queue tests, existing native suite, and meaningful review fixes.
+3. Update current architecture/usage and source attribution. Independently review
+   source and every introduced line for ownership, naming, brevity, and fidelity.
+4. Freeze sources; run configured checks, language integration, sanitizers,
+   fuzzing, documentation/analysis, packages, standalone and compiler matrix.
+   Preserve failures and actual full-command times; do not raise budgets.
+5. Commit named cxx files atomically after staged/unstaged/isolation inspection.
+   Report this foundation separately from unfinished configuration/hook products.
+
+## Review focus
+
+Failure group versus completion lineage; nested order and suspended insertion;
+atomic staging and exceptions; root/context lifetime after parent retirement;
+pending cancellation and destruction ordering; byte/item arithmetic; startup
+control guards; unchanged typed commands and conditional current transitions.
+
+## Progress
+
+- Task 1: five focused behavior cases failed against the placeholder (0.02 s),
+  proving missing insertion through runtime assertions. RED: red.log. A sixth
+  exception witness and resumed-failure assertions were added before implementation.
+- Task 2: delegated production files to layout_presets_study; root owns tests
+  and current docs. No build starts until both writers report ready.
+- Shared interface ruling: future file lines may share one context across several
+  failure groups. Keep failure identity on items, not on their admission owner.
+- Deferred identity ruling: CommandQueueItemId remains planned until a resource
+  consumer needs an externally retained identity. Stable private nodes suffice.
+
+
+--- stderr ---

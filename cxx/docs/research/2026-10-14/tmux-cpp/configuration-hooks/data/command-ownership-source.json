@@ -1,0 +1,16 @@
+{
+  "base_commit": "9baddd16a6759fbbfcf76c37b01c0b21a7841fba",
+  "source_sha256": {
+    "cxx/src/commands/command.hpp": "243b2f327b0e1526625d2762a2f9a0cd18fcfcd814f80fb5550fddee787cb4ee",
+    "cxx/src/commands/command_context.hpp": "0f3caa7017f5ee75bfac463be7427c2886467ba569ff9b10f2a398f796c26eb3",
+    "cxx/src/commands/command_definition.hpp": "c7b5215998412f31c72de02f4040e9f631c4e989c0e66d5451420be1ae96e100",
+    "cxx/src/commands/prepared_command.hpp": "072779c90e2e559173646b2f17ccdfe254bd309bc63425f52fa61c9406bc65dc",
+    "cxx/src/commands/command_list.hpp": "917cf829fd5f41f9ca8be884d167b3ac55fd5fa83fb59abaeb751d8bf1c27459",
+    "cxx/src/commands/command_queue.hpp": "7cb43f5229319bef91bb23d43e17bfb0a30d5cb1fda2dd60333a9a4362a7522c",
+    "cxx/src/commands/command_queue.cpp": "33ae3c31cc9abee4d6c1a294d6113976505fddee28e79d8c8f643a7e371d8dd8",
+    "cxx/src/commands/format_target.cpp": "c8d5ff65b7cd22cf3e88e3de8a2b2145d88d9806ca3e127c6b12a8fe8bb85d4c",
+    "cxx/docs/command_execution.md": "c8a594ccc288b43b0193ecf654ba790c65044b01d2559498ba8da39d52624f4e",
+    "cxx/_build/command-context/next-items.md": "21bc8abe136ef90f77a43211abffc46ce183d6be25defe4b02dd7fcd5d981b4c",
+    "cxx/_build/command-insertion/plan.md": "305c3129f323cc43b704ef30b23a03be02a8b72583974e55c829ad218951952f"
+  }
+}

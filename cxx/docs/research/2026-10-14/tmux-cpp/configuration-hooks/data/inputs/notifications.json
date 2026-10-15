@@ -1,0 +1,11 @@
+{
+  "quote": [
+    "item = cmdq_running(NULL);",
+    "if (cmd_find_empty_state(&ne->fs) || !cmd_find_valid_state(&ne->fs))",
+    "cmd_find_from_nothing(&fs, 0);",
+    "cmdq_add_formats(state, ne->formats);",
+    "control_notify_session_closed(ne->session);",
+    "ne->session = s;",
+    "hook_session_name"
+  ]
+}

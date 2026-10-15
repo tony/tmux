@@ -1,0 +1,17 @@
+{
+  "quote": [
+    "Source inspection only; no compiler or runtime tests were executed.",
+    "std::list<Admission>",
+    "completion_root",
+    "outstanding_items",
+    "std::optional<PendingCommand> pending;",
+    "items_.splice(std::next(turn.head), turn.staged.items);",
+    "previously accepted batches publish, the consumed failing group retires,",
+    "activity-based",
+    "using Preparation = std::move_only_function<PreparedCommand::Execution() const>;",
+    "Registration parses\neach value-owned request once; a const-qualified C++23 factory copies that\nrequest into each move-owned `PreparedCommand`.",
+    "The original completion owner survives its own last command when\ndescendants remain.",
+    "Retirement destroys item\nresources before releasing the context owner.",
+    "Native queries remain queries."
+  ]
+}

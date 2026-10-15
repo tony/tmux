@@ -1,0 +1,7 @@
+{
+  "title": "Tmux 3.7 conditional window selection context",
+  "quote": [
+    "else if (session_select(s, wl->idx) == 0)",
+    "cmd_find_from_session(current, s, 0);"
+  ]
+}

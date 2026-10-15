@@ -1,0 +1,7 @@
+{
+  "title": "Tmux 3.7 conditional pane selection context",
+  "quote": [
+    "else if (window_set_active_pane(w, wp, 1))",
+    "cmd_find_from_winlink_pane(current, wl, wp, 0);"
+  ]
+}

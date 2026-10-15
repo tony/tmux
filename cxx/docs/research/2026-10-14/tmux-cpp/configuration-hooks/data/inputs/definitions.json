@@ -1,0 +1,8 @@
+{
+  "title": "Tmux 3.7 reusable command definitions and failure groups",
+  "quote": [
+    "cmdlist->group = cmd_list_next_group++;",
+    "cmd->group = cmdlist->group;",
+    "if (--cmdlist->references != 0)"
+  ]
+}

@@ -34,4 +34,8 @@ See [the report](report.md#open-questions) for the active compatibility and impl
 - 2026-10-14: use the authorized project-local notes boundary; upstream source
   trees and terminal study repositories remain read-only. Research artifacts
   stay with the independent implementation.
-- 2026-10-14: reviewed 10 cited lines in report.md (4b566261)
+
+- 2026-10-14: continued the same private run with captured ownership contracts,
+  stored failure groups, conditional defaults, completion lineage, and insertion
+  tails across resumptions; no product build or runtime test was executed.
+- 2026-10-14: reviewed 18 cited lines in report.md (38376685)

@@ -1,0 +1,7 @@
+{
+  "quote": [
+    "state = cmdq_copy_state(cmdq_get_state(item), current);",
+    "cmdq_add_format(state, \"current_file\", \"%s\", pi.file);",
+    "new_item0 = cmdq_insert_after(item, new_item0);"
+  ]
+}
