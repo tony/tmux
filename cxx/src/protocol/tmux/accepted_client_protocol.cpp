@@ -163,6 +163,11 @@ AcceptedClientProtocol::advance_server_driven_output(Server &server,
     }
 }
 
+bool AcceptedClientProtocol::pane_output_queued(const PaneOutputCursor &tail) const {
+    const auto *control_mode = std::get_if<ControlModePhase>(&phase_);
+    return !control_mode || control_mode->session_output.queued_through(tail);
+}
+
 Result<AcceptedClientProtocol::TransportAction>
 AcceptedClientProtocol::advance_control_mode(ControlModeReadiness readiness, Server &server,
                                              const commands::CommandCatalog &command_catalog,

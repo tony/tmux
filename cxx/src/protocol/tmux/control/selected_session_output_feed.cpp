@@ -42,12 +42,20 @@ Result<std::vector<PaneId>> selected_session_panes(Server &server, SessionId ses
 }
 } // namespace
 
+bool SelectedSessionOutputFeed::queued_through(const PaneOutputCursor &tail) const {
+    const auto cursor = pane_cursors_.find(tail.pane);
+    return cursor == pane_cursors_.end() ||
+           (cursor->second.server_instance == tail.server_instance &&
+            cursor->second.offset >= tail.offset);
+}
+
 Result<void> SelectedSessionOutputFeed::queue_new_output(Server &server,
                                                          const ClientSnapshot &client,
                                                          Channel &channel) {
     if (!client.session) {
         selected_session_.reset();
         pane_cursors_.clear();
+        next_pane_.reset();
         return {};
     }
     auto selected_panes = selected_session_panes(server, *client.session);
@@ -74,12 +82,20 @@ Result<void> SelectedSessionOutputFeed::queue_new_output(Server &server,
         }
         selected_session_ = client.session;
         pane_cursors_ = std::move(initial_cursors);
+        next_pane_.reset();
         return {};
     }
 
     const std::set<PaneId> live_panes(selected_panes->begin(), selected_panes->end());
+    if (next_pane_)
+        std::ranges::rotate(*selected_panes,
+                            std::ranges::lower_bound(*selected_panes, *next_pane_));
     std::size_t remaining_raw_bytes = pane_output_bytes_per_turn;
-    for (const auto pane : *selected_panes) {
+    for (std::size_t index = 0; index < selected_panes->size(); ++index) {
+        if (remaining_raw_bytes == 0)
+            break;
+        const auto pane = (*selected_panes)[index];
+        next_pane_ = (*selected_panes)[(index + 1) % selected_panes->size()];
         auto pane_cursor = pane_cursors_.find(pane);
         if (pane_cursor == pane_cursors_.end()) {
             auto pane_tail = PaneOutputReader::tail(server, pane);
@@ -88,9 +104,6 @@ Result<void> SelectedSessionOutputFeed::queue_new_output(Server &server,
             }
             pane_cursors_.emplace(pane, std::move(*pane_tail));
             continue;
-        }
-        if (remaining_raw_bytes == 0) {
-            break;
         }
         auto pane_output = PaneOutputReader::read(server, pane_cursor->second);
         if (!pane_output) {

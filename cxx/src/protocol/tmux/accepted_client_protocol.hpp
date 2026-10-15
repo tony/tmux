@@ -76,6 +76,9 @@ class AcceptedClientProtocol {
     /** @brief Advance output from current client attachment and committed session events. */
     Result<TransportAction> advance_server_driven_output(Server &server,
                                                          const ClientSnapshot &client_snapshot);
+    /** @brief Report whether this connection has copied its subscribed pane bytes through the
+     * supplied tail. */
+    bool pane_output_queued(const PaneOutputCursor &tail) const;
     /** @brief Borrow active control descriptors for one event-loop readiness turn. */
     std::optional<ControlModeRoute> control_mode_route() const;
     /** @brief Execute ready control input and flush guarded output without blocking. */

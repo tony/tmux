@@ -1,11 +1,15 @@
+#include "pane/pane_output_reader.hpp"
 #include "platform/posix/owned_fd.hpp"
 #include "protocol/tmux/control/channel.hpp"
 #include "protocol/tmux/control/limits.hpp"
 #include "protocol/tmux/control/pane_output.hpp"
+#include "protocol/tmux/control/selected_session_output_feed.hpp"
 #include "protocol/tmux/control/session_changed.hpp"
 #include "protocol/tmux/control/session_renamed.hpp"
 #include "protocol/tmux/control/sessions_changed.hpp"
 
+#include "support/pane_output.hpp"
+#include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/session/session_event.hpp>
 #include <tmux_cxx/session/session_snapshot.hpp>
 
@@ -16,6 +20,47 @@
 #include <unistd.h>
 
 namespace tmux_cxx::protocol::tmux::control {
+/** @brief Share bounded publication turns so an earlier busy pane cannot strand a later pane's
+ * final tail. */
+TEST(ControlOutputFeed, BusyEarlierPaneDoesNotStarveLaterTail) {
+    Server server;
+    const auto session = server.create_session(
+        "fair-output", "stty -echo; printf 'A-ready'; read _; head -c 131072 /dev/zero | tr "
+                       "'\\000' a; printf 'A-DONE'; exec /bin/cat");
+    ASSERT_TRUE(session);
+    const auto second =
+        server.split_pane(session->pane, PaneSplitOrientation::left_right,
+                          "stty -echo; printf 'B-ready'; read _; printf 'B-DONE'; exec /bin/cat");
+    ASSERT_TRUE(second);
+    ASSERT_TRUE(test::await_pane_output(server, session->pane, "A-ready"));
+    ASSERT_TRUE(test::await_pane_output(server, second->id, "B-ready"));
+    std::array<int, 2> input{};
+    std::array<int, 2> output{};
+    ASSERT_EQ(::pipe(input.data()), 0);
+    posix::OwnedFd input_reader(input[0]);
+    posix::OwnedFd input_writer(input[1]);
+    ASSERT_EQ(::pipe(output.data()), 0);
+    posix::OwnedFd output_reader(output[0]);
+    auto channel = Channel::adopt(std::move(input_reader), posix::OwnedFd(output[1]));
+    ASSERT_TRUE(channel);
+    ClientSnapshot attachment{};
+    attachment.session = session->id;
+    SelectedSessionOutputFeed feed;
+    ASSERT_TRUE(feed.queue_new_output(server, attachment, **channel));
+    ASSERT_TRUE(server.send_pane_input(session->pane, "release\n"));
+    ASSERT_TRUE(server.send_pane_input(second->id, "release\n"));
+    ASSERT_TRUE(test::await_pane_output(server, session->pane, "A-DONE"));
+    ASSERT_TRUE(test::await_pane_output(server, second->id, "B-DONE"));
+    const auto final_tail = PaneOutputReader::tail(server, second->id);
+    ASSERT_TRUE(final_tail);
+    ASSERT_TRUE(feed.queue_new_output(server, attachment, **channel));
+    EXPECT_FALSE(feed.queued_through(*final_tail));
+
+    ASSERT_TRUE(feed.queue_new_output(server, attachment, **channel));
+
+    EXPECT_TRUE(feed.queued_through(*final_tail));
+}
+
 /** @brief Control records preserve printable bytes and octal-escape controls and backslashes. */
 TEST(ControlRecords, FormatSessionChangeAndPaneOutput) {
     const SessionSnapshot session{SessionId{3}, WindowId{4},     WindowLinkId{5},
