@@ -40,8 +40,9 @@ Result<void> await_stock_socket(int descriptor, short events,
     }
 }
 
-Result<posix::OwnedFd> connect_stock_server(std::string_view socket_path,
-                                            std::chrono::steady_clock::time_point deadline) {
+Result<StockServerConnectAttempt>
+try_connect_stock_server(std::string_view socket_path,
+                         std::chrono::steady_clock::time_point deadline) {
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
     if (socket_path.empty() || socket_path.size() >= sizeof(address.sun_path) ||
@@ -57,9 +58,13 @@ Result<posix::OwnedFd> connect_stock_server(std::string_view socket_path,
     }
     if (::connect(socket_fd.get(), reinterpret_cast<const sockaddr *>(&address), sizeof(address)) ==
         0) {
-        return socket_fd;
+        return StockServerConnectAttempt{std::move(socket_fd)};
     }
     if (errno != EINPROGRESS) {
+        if (errno == ENOENT)
+            return StockServerConnectAttempt{AbsentServerSocket::missing};
+        if (errno == ECONNREFUSED)
+            return StockServerConnectAttempt{AbsentServerSocket::refused};
         return std::unexpected(TmuxError{TmuxErrorCode::io, std::string("stock server connect: ") +
                                                                 std::strerror(errno)});
     }
@@ -71,10 +76,28 @@ Result<posix::OwnedFd> connect_stock_server(std::string_view socket_path,
     if (::getsockopt(socket_fd.get(), SOL_SOCKET, SO_ERROR, &socket_error, &error_size) < 0 ||
         socket_error != 0) {
         const auto error_code = socket_error == 0 ? errno : socket_error;
+        if (error_code == ENOENT)
+            return StockServerConnectAttempt{AbsentServerSocket::missing};
+        if (error_code == ECONNREFUSED)
+            return StockServerConnectAttempt{AbsentServerSocket::refused};
         return std::unexpected(TmuxError{TmuxErrorCode::io, std::string("stock server connect: ") +
                                                                 std::strerror(error_code)});
     }
-    return socket_fd;
+    return StockServerConnectAttempt{std::move(socket_fd)};
+}
+
+Result<posix::OwnedFd> connect_stock_server(std::string_view socket_path,
+                                            std::chrono::steady_clock::time_point deadline) {
+    auto attempted = try_connect_stock_server(socket_path, deadline);
+    if (!attempted)
+        return std::unexpected(attempted.error());
+    if (auto *connected = std::get_if<posix::OwnedFd>(&*attempted))
+        return std::move(*connected);
+    const auto error_number =
+        std::get<AbsentServerSocket>(*attempted) == AbsentServerSocket::missing ? ENOENT
+                                                                                : ECONNREFUSED;
+    return std::unexpected(TmuxError{TmuxErrorCode::io, std::string("stock server connect: ") +
+                                                            std::strerror(error_number)});
 }
 
 Result<bool> advance_stock_client_frame(int socket_fd,

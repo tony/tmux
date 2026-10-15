@@ -17,7 +17,7 @@ CreateSessionCliAction::read(std::span<const std::string_view> arguments) {
 }
 
 Result<int> CreateSessionCliAction::execute(cli::ActionInvocation &invocation, Request request) {
-    ServerConnection connection(invocation.socket_path);
+    ServerConnection connection(invocation.endpoint.socket_path);
     auto session = connection.create_session(std::move(request.name), std::move(request.command));
     if (!session) {
         return std::unexpected(session.error());

@@ -5,6 +5,8 @@
 #include "client/stock_client_lifecycle.hpp"
 #include "configuration/server_source_files.hpp"
 #include "configuration/server_startup_configuration.hpp"
+#include "connection/server_socket_lock.hpp"
+#include "platform/posix/errno_error.hpp"
 #include "platform/posix/owned_fd.hpp"
 #include "protocol/native/framing.hpp"
 #include "protocol/native/reply_envelope.hpp"
@@ -20,10 +22,14 @@
 #include <chrono>
 #include <csignal>
 #include <cstring>
+#include <fcntl.h>
 #include <iostream>
 #include <optional>
 #include <poll.h>
 #include <stdexcept>
+#include <string_view>
+#include <sys/file.h>
+#include <sys/prctl.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -282,35 +288,43 @@ void flush_connection_output(AcceptedConnection &connection) {
     }
 }
 
-/** @brief Admit a same-user descriptor under the requested protocol role and connection bound. */
-void accept_connection(int listening_socket, AcceptedProtocol accepted_protocol, Server &server,
-                       std::vector<AcceptedConnection> &connections) {
-    const int accepted_socket =
-        ::accept4(listening_socket, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
-    if (accepted_socket < 0) {
-        return;
-    }
-    OwnedFd accepted_socket_owner(accepted_socket);
+/** @brief Adopt a same-user socket with nonblocking IO under the connection bound. */
+bool adopt_connection(OwnedFd accepted_socket_owner, AcceptedProtocol accepted_protocol,
+                      Server &server, std::vector<AcceptedConnection> &connections) {
+    const auto accepted_socket = accepted_socket_owner.get();
     ucred peer_credential{};
     socklen_t credential_size = sizeof(peer_credential);
     if (connections.size() >= 128 ||
         ::getsockopt(accepted_socket, SOL_SOCKET, SO_PEERCRED, &peer_credential, &credential_size) <
             0 ||
-        peer_credential.uid != ::getuid()) {
-        return;
-    }
+        peer_credential.uid != ::getuid())
+        return false;
+    const auto flags = ::fcntl(accepted_socket, F_GETFL);
+    if (flags < 0 || ::fcntl(accepted_socket, F_SETFL, flags | O_NONBLOCK) < 0 ||
+        ::fcntl(accepted_socket, F_SETFD, FD_CLOEXEC) < 0)
+        return false;
     AcceptedConnection connection{};
     connection.socket = std::move(accepted_socket_owner);
     if (accepted_protocol == AcceptedProtocol::stock_tmux) {
         auto client_id = StockClientLifecycle::accept(server);
         if (!client_id) {
-            return;
+            return false;
         }
         connection.protocol_state.emplace<tmux_wire::AcceptedClientProtocol>(*client_id);
     } else {
         connection.protocol_state.emplace<NativeRequestState>();
     }
     connections.push_back(std::move(connection));
+    return true;
+}
+
+/** @brief Accept one peer through the same admission path used by inherited first clients. */
+void accept_connection(int listening_socket, AcceptedProtocol accepted_protocol, Server &server,
+                       std::vector<AcceptedConnection> &connections) {
+    OwnedFd accepted_socket(
+        ::accept4(listening_socket, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
+    if (accepted_socket.get() >= 0)
+        adopt_connection(std::move(accepted_socket), accepted_protocol, server, connections);
 }
 
 /** @brief Dispose closed or expired connections and end their connection-lifetime clients. */
@@ -376,7 +390,26 @@ void advance_stock_client_protocols(Server &server, std::vector<AcceptedConnecti
 } // namespace
 
 int run_server(const std::string &stock_socket_path, int readiness_descriptor,
-               std::optional<std::string> startup_configuration_file) {
+               std::optional<std::string> startup_configuration_file,
+               int initial_stock_descriptor) {
+    OwnedFd initial_stock_socket(initial_stock_descriptor);
+    OwnedFd readiness_signal(readiness_descriptor);
+    if (stock_socket_path.empty() || stock_socket_path.find('\0') != std::string::npos ||
+        stock_socket_path.size() + std::string_view(".native").size() >=
+            sizeof(sockaddr_un::sun_path))
+        throw std::runtime_error("server socket path cannot accommodate native endpoint");
+    OwnedFd startup_lock;
+    const auto lock_path = stock_socket_path + ".lock";
+    if (initial_stock_descriptor < 0) {
+        auto opened = connection::open_server_socket_lock(lock_path);
+        if (!opened)
+            throw std::runtime_error(opened.error().message);
+        startup_lock = std::move(*opened);
+        if (::flock(startup_lock.get(), LOCK_EX | LOCK_NB) < 0)
+            throw std::runtime_error(posix::errno_error("acquire server startup lock").message);
+        if (!connection::server_socket_lock_matches(startup_lock.get(), lock_path))
+            throw std::runtime_error("server startup lock identity changed");
+    }
     sigset_t daemon_signal_mask;
     ::sigemptyset(&daemon_signal_mask);
     for (int signal : {SIGTERM, SIGINT, SIGCHLD}) {
@@ -406,13 +439,24 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
     auto &server_commands = ServerCommandQueue::borrow(server);
     UnixSocketListener stock_listener(stock_socket_path);
     UnixSocketListener native_listener(stock_socket_path + ".native");
+    std::vector<AcceptedConnection> connections;
+    if (initial_stock_socket.get() >= 0) {
+        if (!adopt_connection(std::move(initial_stock_socket), AcceptedProtocol::stock_tmux, server,
+                              connections))
+            throw std::runtime_error("cannot adopt initial stock client");
+        if (::prctl(PR_SET_PDEATHSIG, 0) < 0)
+            throw std::runtime_error("cannot commit persistent daemon ownership");
+    }
+    if (startup_lock.get() >= 0 &&
+        !connection::server_socket_lock_matches(startup_lock.get(), lock_path))
+        throw std::runtime_error("server startup lock identity changed");
+    startup_lock.reset();
     if (readiness_descriptor >= 0) {
-        OwnedFd readiness_signal(readiness_descriptor);
         if (::write(readiness_signal.get(), "R", 1) != 1) {
             throw std::runtime_error("cannot signal daemon readiness");
         }
+        readiness_signal.reset();
     }
-    std::vector<AcceptedConnection> connections;
     bool running = true;
     while (running) {
         source_files.advance();
@@ -434,6 +478,9 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
         advance_stock_client_protocols(server, connections, api_catalogs->stock_commands,
                                        control_command_sequence);
         dispose_closed_connections(server, connections, now);
+        if (initial_stock_descriptor >= 0 && connections.empty() && server.sessions().empty() &&
+            (!startup_configuration.started() || startup_configuration.finished()))
+            break;
         std::vector<pollfd> poll_descriptors{{stock_listener.descriptor(), POLLIN, 0},
                                              {native_listener.descriptor(), POLLIN, 0},
                                              {signal_descriptor.get(), POLLIN, 0}};

@@ -262,8 +262,11 @@ class Server {
         state_; ///< Exclusive owner of sessions, shared windows, memberships, and pane resources.
 };
 
-/** @brief Run the daemon; R signals bound listeners, while configuration starts with the first
- * identified peer. */
+/** @brief Run the daemon; R commits listeners and any inherited first client before configuration.
+ *
+ * The daemon takes ownership of both supplied descriptors.
+ */
 int run_server(const std::string &stock_socket_path, int readiness_descriptor = -1,
-               std::optional<std::string> startup_configuration_file = std::nullopt);
+               std::optional<std::string> startup_configuration_file = std::nullopt,
+               int initial_stock_descriptor = -1);
 } // namespace tmux_cxx

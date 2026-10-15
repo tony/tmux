@@ -168,6 +168,7 @@ add_library(tmux_cxx_connection STATIC
   src/protocol/native/session_event_codec.cpp
   src/connection/server_connection.cpp src/connection/stock_server_connection.cpp
   src/connection/stock_client_transport.cpp
+  src/connection/server_socket_lock.cpp
   src/connection/stock_command_transport.cpp
   src/connection/native_request_scope.cpp
   src/connection/stock_server_operation_catalog.cpp
@@ -419,9 +420,12 @@ find_library(TMUX_CXX_TERMINFO_LIBRARY NAMES tinfo REQUIRED)
 add_library(tmux_cxx_cli STATIC src/cli/action_registry.cpp src/cli/action_catalog.cpp
   src/cli/client_options.cpp
   src/client/client_process.cpp src/client/terminfo.cpp
+  src/client/command_process.cpp
+  src/client/server_endpoint.cpp src/client/server_startup.cpp
   src/client/register_cli_actions.cpp
   src/client/operations/attach_session_cli_action.cpp
   src/session/register_cli_actions.cpp
+  src/session/operations/new_session_cli_action.cpp
   src/session/operations/create_session_cli_action.cpp
   src/session/operations/list_sessions_cli_action.cpp)
 target_link_libraries(tmux_cxx_cli PRIVATE tmux_cxx_connection "${TMUX_CXX_TERMINFO_LIBRARY}")
@@ -621,7 +625,7 @@ if(BUILD_TESTING)
     tests/cpp/pane_program_test.cpp tests/cpp/pane_pty_io_test.cpp tests/cpp/client_test.cpp
     tests/cpp/paste_buffer_test.cpp)
   target_sources(server_test PRIVATE tests/cpp/interactive_client_protocol_test.cpp
-    tests/cpp/stock_client_transport_test.cpp)
+    tests/cpp/stock_client_transport_test.cpp tests/cpp/server_startup_test.cpp)
   target_link_libraries(server_test PRIVATE tmux_cxx_server tmux_cxx_cli GTest::gtest_main)
   set_property(SOURCE tests/cpp/source_file_reader_test.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS TMUX_CXX_TEST_DAEMON="$<TARGET_FILE:tmux-cxx>")
@@ -688,6 +692,9 @@ if(BUILD_TESTING)
     add_test(NAME python-cpp-terminal-client COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-cclient"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_cpp_terminal_client.py")
+    add_test(NAME python-cpp-server-startup COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-cstart"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_cpp_server_startup.py")
     add_test(NAME python-stock-commands COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-command"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_commands.py")
@@ -771,6 +778,7 @@ if(BUILD_TESTING)
       --root "${CMAKE_SOURCE_DIR}/bindings/node")
     set_tests_properties(python-server python-shared-server python-session-events
       python-native-protocol python-stock-compatibility python-cpp-terminal-client
+      python-cpp-server-startup
       python-async-server python-async-native-requests
       python-stock-commands python-stock-reads python-stock-command-queues python-stock-source-files
       python-startup-configuration

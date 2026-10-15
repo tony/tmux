@@ -258,20 +258,15 @@ struct PendingClientOutput {
 /** @brief Coordinate socket, signal, and output readiness without reading terminal input. */
 class ClientProcess {
   public:
-    /** @brief Borrow process options, the connected socket, terminal guard, and signal owner. */
+    /** @brief Adopt prepared protocol state while borrowing the connected process resources. */
     ClientProcess(const ClientProcessOptions &options, int socket,
-                  ClientTerminalRestoration &terminal, const ClientSignals &signals)
+                  ClientTerminalRestoration &terminal, const ClientSignals &signals,
+                  InteractiveClientProtocol protocol)
         : options_(options), socket_(socket), terminal_(terminal), signals_(signals),
-          protocol_(options.profile) {}
-    /** @brief Prepare bounded identification and run until explicit completion or transport
-     * failure. */
-    Result<int> run(const protocol::tmux::StockClientIdentification &identification,
-                    std::span<const std::string> command) {
-        auto initial = protocol_.begin(identification, command);
-        if (!initial) {
-            return std::unexpected(initial.error());
-        }
-        if (auto queued = enqueue(std::move(*initial)); !queued) {
+          protocol_(std::move(protocol)) {}
+    /** @brief Send validated identification and run until completion or transport failure. */
+    Result<int> run(std::vector<StockClientFrame> initial) {
+        if (auto queued = enqueue(std::move(initial)); !queued) {
             return std::unexpected(queued.error());
         }
         deadline_ = Clock::now() + handshake_timeout;
@@ -569,9 +564,6 @@ Result<int> run_client_process(const ClientProcessOptions &options,
                                std::span<const std::string> command) {
     // Destroy the terminal guard before restoring the signal mask, including exceptional exits.
     ClientSignals signals;
-    if (auto prepared = signals.prepare(); !prepared) {
-        return std::unexpected(prepared.error());
-    }
     ClientTerminalRestoration terminal(options);
     if (auto captured = terminal.capture(); !captured) {
         return std::unexpected(captured.error());
@@ -586,15 +578,20 @@ Result<int> run_client_process(const ClientProcessOptions &options,
     if (!identification) {
         return std::unexpected(identification.error());
     }
-    if (auto prepared = terminal.prepare_output(std::move(terminfo->restoration)); !prepared) {
-        return std::unexpected(prepared.error());
-    }
-    auto socket =
-        connection::connect_stock_server(options.socket_path, Clock::now() + handshake_timeout);
+    InteractiveClientProtocol protocol(options.profile);
+    auto initial = protocol.begin(*identification, command);
+    if (!initial)
+        return std::unexpected(initial.error());
+    auto socket = connect_or_start_server(options.endpoint, options.start_policy,
+                                          Clock::now() + handshake_timeout);
     if (!socket) {
         return std::unexpected(socket.error());
     }
-    ClientProcess process(options, socket->get(), terminal, signals);
-    return process.run(*identification, command);
+    if (auto prepared = signals.prepare(); !prepared)
+        return std::unexpected(prepared.error());
+    if (auto prepared = terminal.prepare_output(std::move(terminfo->restoration)); !prepared)
+        return std::unexpected(prepared.error());
+    ClientProcess process(options, socket->get(), terminal, signals, std::move(protocol));
+    return process.run(std::move(*initial));
 }
 } // namespace tmux_cxx

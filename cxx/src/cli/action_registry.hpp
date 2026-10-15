@@ -30,7 +30,13 @@ class ActionRegistry {
             if (!request) {
                 return std::unexpected(request.error());
             }
-            return Action::execute(invocation, std::move(*request));
+            auto effective = invocation;
+            effective.start_policy =
+                invocation.start_policy == ServerStartPolicy::if_absent &&
+                        Action::description.start_policy == ServerStartPolicy::if_absent
+                    ? ServerStartPolicy::if_absent
+                    : ServerStartPolicy::never;
+            return Action::execute(effective, std::move(*request));
         };
         return add_registration(Action::description, action_adapter);
     }
@@ -43,5 +49,6 @@ class ActionRegistry {
                                   ActionCatalog::ActionAdapter adapter);
     std::vector<ActionCatalog::Entry> registrations_; ///< Mutable startup registrations.
     bool registration_closed_ = false;                ///< Prevent reuse after catalog construction.
+    std::string_view default_action_; ///< Registered canonical default, or empty when absent.
 };
 } // namespace tmux_cxx::cli

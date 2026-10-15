@@ -15,7 +15,7 @@ ListSessionsCliAction::read(std::span<const std::string_view> arguments) {
 }
 
 Result<int> ListSessionsCliAction::execute(cli::ActionInvocation &invocation, Request) {
-    ServerConnection connection(invocation.socket_path);
+    ServerConnection connection(invocation.endpoint.socket_path);
     auto sessions = connection.sessions();
     if (!sessions) {
         return std::unexpected(sessions.error());
