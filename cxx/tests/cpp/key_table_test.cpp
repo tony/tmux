@@ -19,6 +19,7 @@
 #include <tmux_cxx/client/operations/detach_client.hpp>
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
+#include <tmux_cxx/window/operations/create_window.hpp>
 
 #include <algorithm>
 #include <array>
@@ -78,6 +79,7 @@ struct RootFallbackBinding {
 
 int retryable_binding_calls = 0; ///< Count synthetic binding attempts within the owning test.
 int failed_binding_calls = 0;    ///< Count permanent failures without hiding a repeated failed key.
+std::uint32_t post_creation_binding_calls = 0; ///< Count real creations across unsafe retries.
 
 /** @brief Return a permanent operation error while leaving the pane's frozen mode unchanged. */
 struct FailingCopyBinding {
@@ -112,6 +114,26 @@ struct RetryablePrefixBinding {
     }
 };
 
+/** @brief Create a real window before reporting an error that must consume its command key. */
+struct PostCreationBackpressureBinding {
+    static constexpr std::array operations{CreateWindow::description.id};
+    ///< Real creation dependency exercised before synthetic backpressure.
+    static constexpr KeyBindingDescription description{"prefix", KeyCode{'c'}, "new-window",
+                                                       operations};
+    ///< Prefix binding whose completed mutation forbids retrying the same key.
+    /** @brief Preserve completed creation while reporting the original backpressure failure. */
+    static Result<KeyBindingEffect> execute(KeyBindingInvocation &invocation) {
+        const auto index = ++post_creation_binding_calls;
+        const auto created = CreateWindow::execute(
+            invocation.server,
+            {invocation.selection.session, index, "created-" + std::to_string(index), "/bin/cat"});
+        if (!created)
+            return std::unexpected(created.error());
+        invocation.retry_key_on_backpressure = false;
+        return std::unexpected(TmuxError{
+            TmuxErrorCode::backpressure, "post-creation backpressure", {}, "original-server"});
+    }
+};
 } // namespace
 
 /** @brief Duplicate, late, and undeclared-operation bindings fail before runtime lookup. */
@@ -237,6 +259,63 @@ TEST(ClientKeyInput, BindingBackpressurePreservesPrefixTable) {
     ASSERT_TRUE(retried);
     EXPECT_EQ(*retried, KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(retryable_binding_calls, 2);
+}
+
+/** @brief Backpressure after creation consumes only the failed key and never repeats the effect. */
+TEST(ClientKeyInput, PostCreationBackpressureConsumesKeyAndPreservesSuffix) {
+    Server server;
+    const auto session = server.create_session("partial-window-key", "/bin/cat");
+    ASSERT_TRUE(session);
+    protocol::native::OperationRegistry operations;
+    ASSERT_TRUE(operations.add<CreateWindow>());
+    const auto operation_catalog = std::move(operations).freeze();
+    ASSERT_TRUE(operation_catalog);
+    KeyBindingRegistry registry;
+    ASSERT_TRUE(registry.add<PostCreationBackpressureBinding>());
+    const auto key_tables = std::move(registry).freeze(*operation_catalog);
+    ASSERT_TRUE(key_tables);
+    ClientKeyInput input;
+    const auto empty_capacity = input.read_capacity();
+    constexpr std::string_view suffix = "retained\n";
+    std::string burst{"\x02"
+                      "c"};
+    burst.append(suffix);
+    ASSERT_TRUE(input.append(burst));
+    post_creation_binding_calls = 0;
+    const ClientSelection selection{session->id, session->link, session->window, session->pane};
+
+    const auto failed =
+        input.route_pending(server, ClientId{1}, selection, default_prefixes, 262144, *key_tables);
+
+    EXPECT_FALSE(failed);
+    if (!failed) {
+        EXPECT_EQ(failed.error().code, TmuxErrorCode::backpressure);
+        EXPECT_EQ(failed.error().message, "post-creation backpressure");
+        EXPECT_EQ(failed.error().operation, "new-window");
+        EXPECT_EQ(failed.error().server_instance, "original-server");
+    }
+    EXPECT_TRUE(input.failed_action_consumed());
+    EXPECT_EQ(input.read_capacity(), empty_capacity - suffix.size());
+    EXPECT_EQ(post_creation_binding_calls, 1U);
+    const auto created = server.window_links(session->id);
+    ASSERT_TRUE(created);
+    ASSERT_EQ(created->size(), 2U);
+    const auto sessions = server.sessions();
+    ASSERT_EQ(sessions.size(), 1U);
+    EXPECT_EQ(sessions.front().link, session->link);
+    EXPECT_EQ(sessions.front().pane, session->pane);
+
+    const auto admitted =
+        input.route_pending(server, ClientId{1}, selection, default_prefixes, 262144, *key_tables);
+
+    ASSERT_TRUE(admitted);
+    EXPECT_EQ(*admitted, KeyBindingEffect::pane_program_input_changed);
+    EXPECT_EQ(input.read_capacity(), empty_capacity);
+    EXPECT_TRUE(server.pane_pty_write_pending(session->pane));
+    EXPECT_EQ(post_creation_binding_calls, 1U);
+    const auto after = server.window_links(session->id);
+    ASSERT_TRUE(after);
+    EXPECT_EQ(after->size(), 2U);
 }
 
 /** @brief A permanent matched failure consumes only its key and preserves mode plus retained

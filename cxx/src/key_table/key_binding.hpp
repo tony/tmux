@@ -30,7 +30,8 @@ struct KeyBindingInvocation {
     Server &server;            ///< Authoritative server whose operation the binding invokes.
     ClientId client;           ///< Attached client whose active table matched the key.
     ClientSelection selection; ///< Session-owned membership and pane resolved before invocation.
-    std::optional<KeyCode> prefix; ///< Effective primary prefix used by send-prefix.
+    std::optional<KeyCode> prefix;         ///< Effective primary prefix used by send-prefix.
+    bool retry_key_on_backpressure = true; ///< Clear after effects make retrying the key unsafe.
 };
 
 /** @brief Report how one successful binding affects subsequent client terminal input. */

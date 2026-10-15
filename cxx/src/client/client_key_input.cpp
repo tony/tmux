@@ -37,7 +37,6 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
     const key_table::KeyTableCatalog &key_tables, std::string_view pane_table,
     TerminalKeyDecoder::Clock::time_point now) {
     failed_action_consumed_ = false;
-    key_table::KeyBindingInvocation invocation{server, client, selection, prefix_keys.prefix};
     /** @brief Consume accepted keys once while updating their original session's activity. */
     const auto consume = [&](std::size_t count) {
         SessionActivity::record(server, selection.session);
@@ -61,6 +60,7 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
         const bool was_prefix = prefix_pending_;
         const auto selected_table = was_prefix ? prefix_table : pane_table;
         prefix_pending_ = false;
+        key_table::KeyBindingInvocation invocation{server, client, selection, prefix_keys.prefix};
         Result<std::optional<key_table::KeyBindingEffect>> binding =
             std::optional<key_table::KeyBindingEffect>{};
         if (decoded.key) {
@@ -70,7 +70,8 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
             }
         }
         if (!binding) {
-            if (binding.error().code == TmuxErrorCode::backpressure) {
+            if (binding.error().code == TmuxErrorCode::backpressure &&
+                invocation.retry_key_on_backpressure) {
                 prefix_pending_ = was_prefix;
                 return key_table::KeyBindingEffect::client_selection_unchanged;
             }

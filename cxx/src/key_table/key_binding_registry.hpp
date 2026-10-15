@@ -8,7 +8,8 @@
 namespace tmux_cxx::key_table {
 /**
  * @brief Require immutable binding metadata and typed operation execution.
- * A backpressure result must precede effects because client input preserves and retries its key.
+ *
+ * Clear invocation.retry_key_on_backpressure after an effect that must not repeat on failure.
  */
 template <class Binding>
 concept RegisteredKeyBinding = requires(KeyBindingInvocation &invocation) {
