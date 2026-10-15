@@ -1,5 +1,6 @@
 #include <tmux_cxx/connection/stock_server_connection.hpp>
 
+#include "connection/stock_client_transport.hpp"
 #include "connection/stock_server_operation_catalog.hpp"
 #include "platform/posix/owned_fd.hpp"
 #include "protocol/tmux/stock_command_exchange.hpp"
@@ -43,116 +44,6 @@ const TmuxProtocolProfile *declared_profile(const TmuxProtocolProfile &profile) 
     return nullptr;
 }
 
-/** @brief Wait for one socket condition until the command-wide monotonic deadline. */
-Result<void> await_socket(int descriptor, short events, Clock::time_point deadline) {
-    for (;;) {
-        const auto remaining_ms =
-            std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()).count();
-        if (remaining_ms <= 0) {
-            return std::unexpected(
-                TmuxError{TmuxErrorCode::timeout, "stock server command timed out"});
-        }
-        pollfd poll_request{descriptor, events, 0};
-        const auto poll_result = ::poll(&poll_request, 1, static_cast<int>(remaining_ms));
-        if (poll_result > 0 && (poll_request.revents & events) != 0) {
-            return {};
-        }
-        if (poll_result > 0) {
-            return std::unexpected(
-                TmuxError{TmuxErrorCode::closed, "stock server connection closed"});
-        }
-        if (poll_result == 0) {
-            return std::unexpected(
-                TmuxError{TmuxErrorCode::timeout, "stock server command timed out"});
-        }
-        if (errno != EINTR) {
-            return std::unexpected(TmuxError{TmuxErrorCode::io, std::string("stock server poll: ") +
-                                                                    std::strerror(errno)});
-        }
-    }
-}
-
-/** @brief Connect one nonblocking Unix socket without starting or replacing a stock server. */
-Result<posix::OwnedFd> connect_stock_server(std::string_view socket_path,
-                                            Clock::time_point deadline) {
-    sockaddr_un address{};
-    address.sun_family = AF_UNIX;
-    if (socket_path.empty() || socket_path.size() >= sizeof(address.sun_path)) {
-        return std::unexpected(
-            TmuxError{TmuxErrorCode::invalid_argument, "invalid stock server socket path"});
-    }
-    std::memcpy(address.sun_path, socket_path.data(), socket_path.size());
-    posix::OwnedFd socket_fd(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
-    if (socket_fd.get() < 0) {
-        return std::unexpected(TmuxError{TmuxErrorCode::io, std::string("stock server socket: ") +
-                                                                std::strerror(errno)});
-    }
-    if (::connect(socket_fd.get(), reinterpret_cast<const sockaddr *>(&address), sizeof(address)) ==
-        0) {
-        return socket_fd;
-    }
-    if (errno != EINPROGRESS) {
-        return std::unexpected(TmuxError{TmuxErrorCode::io, std::string("stock server connect: ") +
-                                                                std::strerror(errno)});
-    }
-    if (auto ready = await_socket(socket_fd.get(), POLLOUT, deadline); !ready) {
-        return std::unexpected(ready.error());
-    }
-    int socket_error = 0;
-    socklen_t error_size = sizeof(socket_error);
-    if (::getsockopt(socket_fd.get(), SOL_SOCKET, SO_ERROR, &socket_error, &error_size) < 0 ||
-        socket_error != 0) {
-        const auto error_code = socket_error == 0 ? errno : socket_error;
-        return std::unexpected(TmuxError{TmuxErrorCode::io, std::string("stock server connect: ") +
-                                                                std::strerror(error_code)});
-    }
-    return socket_fd;
-}
-
-/** @brief Deliver one complete frame and transfer its descriptor exactly once. */
-Result<void> send_client_frame(int socket_fd, const StockClientFrame &frame, int passed_descriptor,
-                               Clock::time_point deadline) {
-    std::size_t sent_bytes = 0;
-    bool descriptor_sent = frame.descriptor == StockClientDescriptor::none;
-    while (sent_bytes < frame.bytes.size()) {
-        if (auto ready = await_socket(socket_fd, POLLOUT, deadline); !ready) {
-            return ready;
-        }
-        ssize_t written_bytes;
-        if (!descriptor_sent) {
-            iovec payload_vector{const_cast<std::uint8_t *>(frame.bytes.data() + sent_bytes),
-                                 frame.bytes.size() - sent_bytes};
-            alignas(cmsghdr) std::array<unsigned char, CMSG_SPACE(sizeof(int))> control{};
-            msghdr message{};
-            message.msg_iov = &payload_vector;
-            message.msg_iovlen = 1;
-            message.msg_control = control.data();
-            message.msg_controllen = control.size();
-            auto *header = CMSG_FIRSTHDR(&message);
-            header->cmsg_level = SOL_SOCKET;
-            header->cmsg_type = SCM_RIGHTS;
-            header->cmsg_len = CMSG_LEN(sizeof(int));
-            std::memcpy(CMSG_DATA(header), &passed_descriptor, sizeof(passed_descriptor));
-            written_bytes = ::sendmsg(socket_fd, &message, MSG_NOSIGNAL);
-        } else {
-            written_bytes = ::send(socket_fd, frame.bytes.data() + sent_bytes,
-                                   frame.bytes.size() - sent_bytes, MSG_NOSIGNAL);
-        }
-        if (written_bytes > 0) {
-            sent_bytes += static_cast<std::size_t>(written_bytes);
-            descriptor_sent = true;
-            continue;
-        }
-        if (written_bytes < 0 && (errno == EINTR || errno == EAGAIN)) {
-            continue;
-        }
-        return std::unexpected(
-            TmuxError{TmuxErrorCode::io, std::string("stock server write: ") +
-                                             std::strerror(written_bytes == 0 ? EPIPE : errno)});
-    }
-    return {};
-}
-
 /** @brief Open one local null descriptor for command-mode stock identification. */
 Result<posix::OwnedFd> open_null_descriptor(int flags) {
     posix::OwnedFd descriptor(::open("/dev/null", flags | O_CLOEXEC));
@@ -169,7 +60,7 @@ Result<StockCommandResult> exchange_stock_command(std::string_view socket_path,
                                                   std::string_view working_directory,
                                                   std::span<const std::string> arguments) {
     const auto deadline = Clock::now() + stock_command_timeout;
-    auto socket_fd = connect_stock_server(socket_path, deadline);
+    auto socket_fd = connection::connect_stock_server(socket_path, deadline);
     if (!socket_fd) {
         return std::unexpected(socket_fd.error());
     }
@@ -199,14 +90,17 @@ Result<StockCommandResult> exchange_stock_command(std::string_view socket_path,
         } else if (frame.descriptor == StockClientDescriptor::standard_output) {
             descriptor = standard_output->get();
         }
-        if (auto sent = send_client_frame(socket_fd->get(), frame, descriptor, deadline); !sent) {
+        if (auto sent =
+                connection::send_stock_client_frame(socket_fd->get(), frame, descriptor, deadline);
+            !sent) {
             return std::unexpected(sent.error());
         }
     }
 
     std::array<std::uint8_t, 8192> receive_chunk{};
     for (;;) {
-        if (auto ready = await_socket(socket_fd->get(), POLLIN, deadline); !ready) {
+        if (auto ready = connection::await_stock_socket(socket_fd->get(), POLLIN, deadline);
+            !ready) {
             return std::unexpected(ready.error());
         }
         const auto received_bytes =
@@ -228,7 +122,9 @@ Result<StockCommandResult> exchange_stock_command(std::string_view socket_path,
             return std::unexpected(traffic_outcome.error());
         }
         for (const auto &frame : traffic_outcome->client_replies) {
-            if (auto sent = send_client_frame(socket_fd->get(), frame, -1, deadline); !sent) {
+            if (auto sent =
+                    connection::send_stock_client_frame(socket_fd->get(), frame, -1, deadline);
+                !sent) {
                 return std::unexpected(sent.error());
             }
         }

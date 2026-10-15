@@ -167,6 +167,7 @@ add_library(tmux_cxx_connection STATIC
   src/protocol/native/reply_envelope.cpp
   src/protocol/native/session_event_codec.cpp
   src/connection/server_connection.cpp src/connection/stock_server_connection.cpp
+  src/connection/stock_client_transport.cpp
   src/connection/native_request_scope.cpp
   src/connection/stock_server_operation_catalog.cpp
   src/connection/stock_server_operation_registry.cpp
@@ -610,7 +611,8 @@ if(BUILD_TESTING)
     tests/cpp/tmux_protocol_test.cpp tests/cpp/terminal_state_test.cpp tests/cpp/pane_program_input_test.cpp
     tests/cpp/pane_program_test.cpp tests/cpp/pane_pty_io_test.cpp tests/cpp/client_test.cpp
     tests/cpp/paste_buffer_test.cpp)
-  target_sources(server_test PRIVATE tests/cpp/interactive_client_protocol_test.cpp)
+  target_sources(server_test PRIVATE tests/cpp/interactive_client_protocol_test.cpp
+    tests/cpp/stock_client_transport_test.cpp)
   target_link_libraries(server_test PRIVATE tmux_cxx_server tmux_cxx_cli GTest::gtest_main)
   set_property(SOURCE tests/cpp/source_file_reader_test.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS TMUX_CXX_TEST_DAEMON="$<TARGET_FILE:tmux-cxx>")
