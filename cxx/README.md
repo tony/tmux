@@ -98,7 +98,7 @@ and CRLF line endings outside quotes. Unsupported environment/home expansion,
 assignments, directives, brace command values, escape decoding, globs, and
 `-F`/`-v` reject explicitly. Ordinary sourced files reject attachment before
 file-command effects because attachment may invalidate later caller output.
-Startup configuration selection, session cwd policy, and full grammar remain open.
+Session cwd policy and full grammar remain open.
 Read errors currently follow accepted file commands; upstream can report them
 while acquisition remains pending. Diagnostic wording is not release-specific.
 
@@ -115,6 +115,56 @@ closing streams and unreaped helpers against their capacity. Successful server
 shutdown proves retirement; the existing 700 ms shutdown bound reports failure
 when an owned child remains. Reader destruction alone attempts nonblocking
 collection and does not establish that proof.
+
+## Startup configuration
+
+Select one startup file explicitly when launching the daemon. Using the file
+created above:
+
+```console
+$ _build/dev/tmux-cxx serve \
+    --socket "$PWD/_build/startup.sock" \
+    --config "$PWD/_build/source-example.conf"
+```
+
+`--config` requires an absolute path of at most 4096 bytes without NUL or
+unsupported glob characters (`*`, `?`, `[`); validation does not open the file.
+Omitting it disables startup loading. Default configuration discovery remains
+open. A stock client's process option `-f` does not select the daemon's file.
+
+Loading starts once, when the first stock client finishes identification or
+the first native request succeeds, including native negotiation. The listener's
+`R` readiness byte only establishes socket readiness. File acquisition and
+configuration completion follow independently.
+
+The server queue runs startup without an invoking client. Only the initial
+stock client's commands wait for the complete startup admission, including
+nested files and deferred diagnostics. Later stock clients and native requests
+can observe partial state. Native-first startup holds no stock client.
+Disconnecting the initial client neither cancels startup nor transfers its
+barrier. When an older accepted socket remains unidentified, the named
+`first_identified_client_starts_configuration` quirk reports that a later fully
+identified client can start loading ahead of it.
+
+`ServerConnection::startup_configuration()` in C++,
+`connection.startup_configuration()` in Python, and
+`await connection.startupConfiguration()` in Node return a copied
+`StartupConfigurationSnapshot`. Native operation 62,
+`server.startup_configuration`, requires the `startup_configuration` capability.
+The snapshot contains `server_instance` (`serverInstance` in Node), `phase`,
+`causes`, and `causes_truncated` (`causesTruncated` in Node). Phases are
+`disabled`, `configured`, `running`, and `complete`; Python exposes them through
+`StartupConfigurationPhase`. Reads preserve retained causes and do not wait
+for completion.
+
+The server retains at most 256 startup causes and 128 KiB of text, including
+terminators. Valid UTF-8 stays intact; malformed bytes and ASCII control or
+DEL bytes become literal `\xHH` text. Limits apply after escaping, and
+`causes_truncated` records discarded causes. Diagnostic escaping leaves the
+filename used for IO unchanged. An initial control client receives retained
+`%config-error` records before its first command guards; these records do not
+change that command's exit status. Ordinary pane error presentation, full
+configuration grammar, and broader upstream fidelity remain open.
 
 ## Stock reads
 
@@ -673,7 +723,7 @@ Each operation declares its request, result, native identity, effects, and requi
 
 `subscribe_sessions`/`subscribeSessions` creates a `SessionEventStream` that owns that baseline, its cursor, buffered records, cancellation, and gap recovery. A discarded prefix produces one `SessionEventGap` with a replacement atomic observation, then later reads continue from its cursor. C++ and Python expose bounded synchronous `next` calls; Python also provides `subscribe_sessions_async`, asynchronous iteration, and task-cancellation cleanup while releasing the GIL during native waits. Node exposes promise-based `next`, a pull-driven `AsyncIterable`, `AbortSignal` cancellation, and asynchronous disposal without blocking the JavaScript thread. One stream admits one read at a time. Callback delivery, reconnection, and resumable cursors remain open.
 
-`AcceptedClientProtocol` retains tmux wire state for one accepted client; the server event loop owns its socket and the server model owns the corresponding `Client`. A closed variant gives identification, running command groups and output, terminal attachment/detachment, control mode, control-output draining, and transport closing exclusive state and ownership. `commands/` owns text grammar, prepared `CommandList` values, and each client's `CommandQueue`. `wait_channel/` owns server-global signals, locks, registrations, and their typed operations. `protocol/tmux/control/` owns the bounded control channel, guarded result blocks, shared server command numbering, `SelectedSessionOutputFeed`, and `SessionNotificationFeed`. Raw pane offsets and committed metadata cursors remain separate observer-owned baselines. `StockCommandExchange` retains the shorter one-command reverse wire state used by `StockServerConnection`. Shared tmux codecs and profile declarations contain no role lifecycle. Reverse operations remain entity-local and typed; raw stock argv exchange is private to their adapters.
+`AcceptedClientProtocol` retains tmux wire state for one accepted client; the server event loop owns its socket and the server model owns the corresponding `Client`. A closed variant gives identification, running command groups and output, terminal attachment/detachment, control mode, control-output draining, and transport closing exclusive state and ownership. `commands/` owns text grammar, prepared `CommandList` values, and client and server `CommandQueue` instances. `wait_channel/` owns server-global signals, locks, registrations, and their typed operations. `protocol/tmux/control/` owns the bounded control channel, guarded result blocks, shared server command numbering, `SelectedSessionOutputFeed`, and `SessionNotificationFeed`. Raw pane offsets and committed metadata cursors remain separate observer-owned baselines. `StockCommandExchange` retains the shorter one-command reverse wire state used by `StockServerConnection`. Shared tmux codecs and profile declarations contain no role lifecycle. Reverse operations remain entity-local and typed; raw stock argv exchange is private to their adapters.
 
 `terminal/` owns retained libvterm state independently of PTYs and client rendering. `ClientViewRefresh` selects and queues current-state window redraws; `ClientTerminalRouting` applies descriptor readiness; `ClientKeyInput` retains each client's active key table and bounded undecided input; `ClientTerminal` owns delivery and restoration. Input reaches the selected pane only after key-table lookup. `set-option -g prefix|prefix2 value` changes inherited defaults; `set-option -t target prefix|prefix2 value` changes one resolved session through the same typed operation. Supported values are `None`, one ASCII byte, and `C-a` through `C-z`. The prefix table binds `C-b` to send the configured primary prefix, `"`/`%` to split, `z` to toggle zoom, `d` to detach, and `o` to select the next pane. It consumes unmatched prefix-table input as tmux does and retries a binding that reports effect-free backpressure. `read_pane_text`/`readPaneText` returns copied UTF-8 rows, server/pane ownership, parser freshness, and input status. `send_pane_input`/`sendPaneInput` admits at most 64 KiB per request into a bounded ordered queue; completion can precede delivery. Terminal replies retain stream order through partial PTY writes. See [ownership and observation limits](docs/design.md).
 

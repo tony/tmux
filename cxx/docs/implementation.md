@@ -533,15 +533,15 @@ parity.
 Stock window/pane reads and printed display messages now use entity-owned
 immutable format catalogs, compiled grammar, and captured typed queries.
 Session reads share that context. See [stock reads](../README.md#stock-reads)
-for supported syntax, observations, bounds, and adaptations. Configuration
-and hooks remain open. Keep parsing, live target resolution, ordering,
+for supported syntax, observations, bounds, and adaptations. Full configuration
+grammar and hooks remain open. Keep parsing, live target resolution, ordering,
 waiting continuations, and frozen lookup separate. Reconnection, broader
 entity observations, discovery, platform evidence, and benchmarks remain
 required; these slices do not replace the complete objective.
 
 `CommandList` retains reusable typed definitions validated before group effects.
-Admission creates fresh `PreparedCommand` requests. Each `Client`
-owns its bounded `CommandQueue`; waiting heads retain move-only
+Admission creates fresh `PreparedCommand` requests. Each `Client` and the server
+own separate bounded `CommandQueue` instances; waiting heads retain move-only
 continuations while other clients progress. Runtime errors remove remaining
 executions of the failed definition group, including later uses in that queue.
 Independently parsed groups retain their order. Targets resolve when commands fire.
@@ -579,8 +579,20 @@ they are not C++ configuration or hook integration evidence.
    Stored failure-group identity remains independent of admission ownership.
 3. Implemented: bounded owned acquisition, the stock file-read adapter, and
    literal `source-file` execution with per-line failure groups and deferred
-   diagnostics. Add server-owned scheduling and startup completion, then extend
-   configuration grammar, session cwd policy, and read-error delivery timing.
+   diagnostics. Server-owned scheduling now runs explicitly selected startup
+   configuration without a client, holding only its initial stock client
+   through descendant retirement. First successful native requests can also
+   start loading; listener readiness does not establish completion. A
+   disconnected starter neither cancels loading nor transfers its barrier.
+   Later clients can observe partial state; first-identified admission ahead
+   of an older unidentified socket has the named
+   `first_identified_client_starts_configuration` adaptation.
+   Operation 62 and the `startup_configuration` capability expose copied
+   progress and bounded escaped causes through both bindings. Initial control
+   errors precede command guards without changing command exit status.
+   [Startup configuration](../README.md#startup-configuration) retains the
+   API and limits. Default discovery, ordinary pane error presentation,
+   full grammar, session cwd policy, and read-error delivery timing remain open.
 4. Add owner hook tables and committed mutation events, then command hooks and
    queued key lists. Define native completion and post-mutation diagnostics
    before exposing their APIs.

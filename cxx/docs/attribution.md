@@ -153,5 +153,12 @@ Stable command-item insertion and stored failure-group removal follow
 `cmdq_insert_after`, `cmdq_get_command`, `cmdq_remove_group`, and `cmdq_next`
 in `cmd-queue.c` at the same pinned revisions. The C++ queue uses owned lists,
 atomic child preparation, and separate admission contexts. Completion ownership
-also preserves the C++ control adapter's existing startup boundary across child
-lists; configuration completion callbacks remain unimplemented.
+extends startup retirement across inserted child lists and deferred diagnostics.
+
+Startup's clientless server queue, initial-client barrier, retained causes, and
+control error delivery reference `cfg.c`, `cmd-queue.c`, and `server-client.c`
+at the pinned tmux 3.4 and 3.7 revisions above. C++ startup owns one explicit
+file selection and bounded diagnostic state. Native-first admission and the
+`first_identified_client_starts_configuration` quirk are declared adaptations;
+default discovery and ordinary pane error presentation remain unimplemented.
+Upstream sources remain read-only references and never enter production targets.

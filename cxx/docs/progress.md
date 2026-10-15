@@ -2321,3 +2321,56 @@ MCP, benchmarks, and the full application sweep also remain unfinished.
 The rebuilt system tmux and pinned fixtures need no rebuild for this checkpoint;
 this adds no C++ compatibility claim for the system release. Study files stay
 local and outside the commits. No push or publication is authorized.
+
+
+## 2026-10-15: Server-owned startup configuration
+
+Explicit `serve --config ABS_PATH` selection now runs once through the shared
+server command queue. Only its initial stock client waits through nested source
+commands and diagnostics. Later stock and native work remains live; disconnecting
+the starter preserves server work without transferring the barrier.
+
+Native operation 62 exposes copied startup phases and retained causes through
+C++, Python, and Node. Causes preserve valid UTF-8, escape malformed/control
+bytes, and obey 256-record/128-KiB bounds. Initial control errors precede command
+guards without changing the command exit status. The named
+`first_identified_client_starts_configuration` adaptation prevents an older
+unidentified socket from stranding startup. Terminal identification adjustments
+also survive ordinary attachment and compatibility mode changes.
+
+Real tmux 3.4 and 3.7 regressions reproduced the ordering defect before its fix.
+Controlled removal of the initial-client barrier and premature completion of
+nested work both failed, then passed after exact source restoration. Native
+bounds and malformed-reply tests, genuine binding tests, and independent review
+cover this checkpoint. Sanitized Python startup tests use short owned socket
+paths to stay within Unix socket limits.
+
+| Configured gate | Result | Whole command |
+|---|---|---|
+| Native, bindings, types, lint, generation | PASS | 13.23 s |
+| Documentation and controlled failures | PASS | 9.98 s |
+| Configured analysis and fatal probe | PASS | 1.90 s |
+| Instrumented native and binding suites | PASS | 42.76 s |
+| Protocol, terminal, and format fuzzing | PASS | 3.42 s |
+| Installed native, Python, and Node products | PASS | 81.56 s |
+| Independent build and install | PASS | 98.12 s |
+| Development, GCC, and C++26 matrix | PASS | 178.71 s |
+
+All eight gates ran against unchanged source. Evidence is retained in
+`_build/startup-configuration-checkpoint/`; focused negatives remain in
+`_build/startup-configuration/`.
+
+A separate empty-tree analysis completed all 395 build steps in 280.08 seconds
+with ten workers. Native/build inputs are identical to the final gates; only
+Python fixture socket paths changed afterward. The final 1.90-second analysis
+reused those completed steps. Earlier cold timeouts remain recorded separately.
+The build now requires the daemon at test linking, allowing test compilation
+before daemon completion; a controlled CMake/Ninja ordering probe verifies that
+contract. No warnings, coverage, debug settings, or deadlines were relaxed.
+
+Default configuration discovery, ordinary pane error presentation, full grammar,
+hooks, cwd policy, and upstream read-error timing remain open. Basic standalone
+startup still needs the C++ interactive client, automatic daemon startup, and
+normal new/attach defaults. Broader compatibility, observation/recovery,
+platform coverage, benchmarks, and the final full-objective audit remain required.
+Local study files stay untracked and outside commits. Nothing has been pushed.

@@ -2,7 +2,8 @@
 
 Reusable definitions, fresh prepared requests, admission-owned contexts, stable
 queue items, deferred insertion, and bounded literal source-file execution are
-implemented. Startup configuration, full grammar, and hooks remain pending.
+implemented, including server-owned startup configuration. Full grammar and
+hooks remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -121,17 +122,37 @@ ownership needs them; private stable nodes suffice for current insertion.
 cause per item, without a command invocation or guard. Its origin distinguishes
 plain read errors from configuration causes receiving `%config-error` records.
 A whole cause batch is bounded and prepared before publication. Startup
-completion and event delivery roles remain planned.
+completion uses admission retirement; hook event delivery remains planned.
 Establish their callback, file, stored-definition, and server budgets with those
 products. Keep them distinct from commands and from a general workflow executor.
 
 ## Server work uses the same engine
 
-The planned server command queue will own startup configuration and event
-delivery; currently clients own the execution queues. Shared scheduling must
-advance both without command-name branches. Socket readiness, initial-client
-configuration completion, source-file acquisition, and command execution have
-separate completion points.
+`Server::State` owns a server `CommandQueue` separately from
+`StartupConfiguration`. The daemon advances server and client queues through
+the same engine. Explicit `serve --config ABS_PATH` selection validates without
+IO; omission disables loading. The first fully identified stock client or first
+successful native request admits one clientless `source-file` execution.
+Native negotiation can trigger this admission. Socket readiness, acquisition,
+and configuration completion remain separate boundaries.
+
+`StartupConfiguration` holds only the initial stock client until
+`CommandQueueEvent::list_finished` retires the admission and every inserted
+descendant or diagnostic. Later stock and native work can observe partial
+state. Native-first admission holds no client. Disconnect drops the initial
+hold without cancelling server work or selecting a replacement. The
+`first_identified_client_starts_configuration` adaptation is reported when a
+later identified client starts ahead of an older unidentified socket.
+
+Clientless failures retain source locations and bounded single-line UTF-8
+causes; successful printed output is discarded. Malformed bytes and ASCII
+controls or DEL are escaped as `\xHH` before applying the 256-cause/128-KiB
+retention limits. Native operation 62 exposes a non-consuming, server-owned
+phase and cause snapshot through both bindings. Initial control delivery
+queues `%config-error` records before command guards without changing the
+client command's exit status. Ordinary pane error presentation remains open.
+See [startup configuration](../README.md#startup-configuration) for selection,
+API fields, and compatibility limits.
 
 A `source-file` invocation waits for acquisition, inserts loaded groups, then
 releases its head. Waiting for its descendants while retaining that head would
@@ -163,8 +184,8 @@ The invocation borrows the immutable command catalog again on every turn.
 Acquisition suspends the source head, inserts completely prepared child files,
 then releases the head before its children execute. Deferred file causes follow
 accepted children and precede the caller suffix. Ordinary sourced attachment
-rejects before file-command effects. Attached relative paths, globbing, full
-grammar, and startup loading remain explicit gaps; see the supported limits in
+rejects before file-command effects. Attached relative paths, globbing, and full
+grammar remain explicit gaps; see the supported limits in
 [the README](../README.md#source-files).
 Source execution captures its resolved default target before acquisition;
 external pane selection does not replace that file's initial context. An absent
@@ -235,9 +256,8 @@ hook operations retain one file each. Runtime key assignments stay under
 adapters translate file and command traffic; bindings translate types and
 lifetimes. Neither implements configuration or hook semantics.
 
-Next add server-owned scheduling and startup configuration, then complete file
-grammar and cwd policy. Add owner hook tables, shared event capture, declared
-command hooks, and key command lists after the source-backed ordering and
-failure contracts are proven. Full grammar, environment, cwd, native hook
-completion, and post-commit diagnostic contracts remain completion gates.
+Complete file grammar and cwd policy. Add owner hook tables, shared event
+capture, declared command hooks, and key command lists after the source-backed
+ordering and failure contracts are proven. Full grammar, environment, cwd,
+native hook completion, and post-commit diagnostic contracts remain completion gates.
 Extend contexts only when their source, key, format, or hook consumers exist.
