@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client/client.hpp"
+#include "client/prompt_history.hpp"
 #include "configuration/source_file_reader.hpp"
 #include "configuration/startup_configuration.hpp"
 #include "pane/pane.hpp"
@@ -50,6 +51,7 @@ struct Server::State {
         pane_programs; ///< Owned direct children retained through termination and reaping.
     std::map<ClientId, std::unique_ptr<Client>>
         clients; ///< Connection-lifetime clients independent of persistent session ownership.
+    PromptHistory prompt_history; ///< Shared accepted commands; each client owns its recall cursor.
     PasteBufferStore
         paste_buffer_store; ///< Bounded automatic and named buffers in newest-first storage order.
     SessionEventJournal

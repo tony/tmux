@@ -203,3 +203,13 @@ The 3.7 pending-byte check informs this implementation's empty-read boundary;
 descendants holding the slave cannot retain a completed direct child's pane.
 Earlier-version drain differences,
 remain-on-exit variants, respawning, and exit hooks remain outside this subset.
+
+Client prompt editing and shared recall follow `status_prompt_key`,
+`status_prompt_up_history`, `status_prompt_down_history`, and
+`status_prompt_add_history` in tmux 3.7's `status.c` at
+`81f88f8517c9fc5371b56cf117530c6b477c96ac`. The C++ editor and history sources
+retain that file's Nicholas Marriott (2007) copyright and permission notice.
+UTF-8 byte ownership, byte/count bounds, and safe recall after shared eviction
+are explicit C++ contracts. Literal status rendering is independent; its width
+adapter calls the pinned libvterm static archive's `vterm_unicode_width` without
+copying a Unicode table or importing upstream tmux implementation files.

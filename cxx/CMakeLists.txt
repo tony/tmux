@@ -267,6 +267,8 @@ add_library(tmux_cxx_server STATIC
   src/session/session_activity.cpp src/session/session_selection.cpp
   src/client/client.cpp src/client/client_terminal.cpp src/client/client_terminal_routing.cpp
   src/client/client_key_input.cpp
+  src/client/client_prompt.cpp src/client/prompt_history.cpp
+  src/client/client_status_line.cpp
   src/client/client_command_queue.cpp
   src/client/client_view.cpp src/client/client_view_refresh.cpp src/client/stock_client_lifecycle.cpp
   src/client/register_operations.cpp
@@ -633,6 +635,7 @@ if(BUILD_TESTING)
     tests/cpp/native_protocol_test.cpp
     tests/cpp/tmux_protocol_test.cpp tests/cpp/terminal_state_test.cpp tests/cpp/pane_program_input_test.cpp
     tests/cpp/pane_program_test.cpp tests/cpp/pane_pty_io_test.cpp tests/cpp/client_test.cpp
+    tests/cpp/client_prompt_test.cpp
     tests/cpp/paste_buffer_test.cpp)
   target_sources(server_test PRIVATE tests/cpp/interactive_client_protocol_test.cpp
     tests/cpp/stock_client_transport_test.cpp tests/cpp/server_startup_test.cpp)

@@ -1,5 +1,6 @@
 #include "client/client_view.hpp"
 
+#include "client/client_status_line.hpp"
 #include "text/utf8_encode.hpp"
 
 #include <algorithm>
@@ -277,17 +278,26 @@ void append_active_pane_cursor(std::string &redraw, const ClientWindowViewSnapsh
 } // namespace
 
 bool ClientView::needs_redraw(const ClientWindowViewSnapshot &window_view,
-                              terminal::CellSize viewport) const {
+                              terminal::CellSize viewport,
+                              const ClientStatusSnapshot &status) const {
+    return needs_window_redraw(window_view, viewport, status) ||
+           queued_status_revision_ != status.revision || queued_status_active_ != status.active();
+}
+
+bool ClientView::needs_window_redraw(const ClientWindowViewSnapshot &window_view,
+                                     terminal::CellSize viewport,
+                                     const ClientStatusSnapshot &status) const {
     if (!screen_entry_queued_ || queued_window_ != window_view.window ||
         queued_window_revision_ != window_view.window_revision || queued_viewport_ != viewport ||
-        queued_pane_revisions_.size() != window_view.panes.size()) {
+        queued_pane_revisions_.size() != window_view.panes.size() ||
+        (queued_status_active_ && !status.active())) {
         return true;
     }
     for (std::size_t index = 0; index < window_view.panes.size(); ++index) {
         if (!window_view.panes[index].screen.complete ||
             queued_pane_revisions_[index].pane != window_view.panes[index].geometry.pane ||
-            queued_pane_revisions_[index].screen_revision !=
-                window_view.panes[index].screen.revision) {
+            (!status.active() && queued_pane_revisions_[index].screen_revision !=
+                                     window_view.panes[index].screen.revision)) {
             return true;
         }
     }
@@ -295,32 +305,54 @@ bool ClientView::needs_redraw(const ClientWindowViewSnapshot &window_view,
 }
 
 Result<std::string> ClientView::compose_redraw(const ClientWindowViewSnapshot &window_view,
-                                               terminal::CellSize viewport) const {
+                                               terminal::CellSize viewport,
+                                               const ClientStatusSnapshot &status) const {
     if (viewport.rows == 0 || viewport.columns == 0) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::protocol, "cannot compose an incomplete client view"});
     }
-    auto occupied = validate_window_view(window_view);
-    if (!occupied) {
-        return std::unexpected(occupied.error());
-    }
+    const bool full_redraw = !status.active() || needs_window_redraw(window_view, viewport, status);
     std::string redraw;
     redraw.reserve(std::min<std::size_t>(
-        max_redraw_bytes, static_cast<std::size_t>(viewport.rows) * viewport.columns * 8U + 64U));
-    if (!screen_entry_queued_) {
-        redraw.append("\x1b[?1049h");
-    }
-    redraw.append("\x1b[?25l\x1b[H\x1b[2J");
-    for (const auto &pane : window_view.panes) {
-        if (auto appended = append_pane_view(redraw, pane, viewport); !appended) {
+        max_redraw_bytes,
+        (full_redraw ? static_cast<std::size_t>(viewport.rows) : 1U) * viewport.columns * 8U +
+            64U));
+    if (full_redraw) {
+        auto occupied = validate_window_view(window_view);
+        if (!occupied) {
+            return std::unexpected(occupied.error());
+        }
+        if (!screen_entry_queued_) {
+            redraw.append("\x1b[?1049h");
+        }
+        redraw.append("\x1b[?25l\x1b[H\x1b[2J");
+        for (const auto &pane : window_view.panes) {
+            if (auto appended = append_pane_view(redraw, pane, viewport); !appended) {
+                return std::unexpected(appended.error());
+            }
+        }
+        if (auto appended = append_layout_borders(redraw, *occupied, window_view.size, viewport);
+            !appended) {
             return std::unexpected(appended.error());
         }
     }
-    if (auto appended = append_layout_borders(redraw, *occupied, window_view.size, viewport);
-        !appended) {
-        return std::unexpected(appended.error());
+    if (status.active()) {
+        auto line = compose_client_status_line(status, viewport.columns);
+        if (!line) {
+            return std::unexpected(line.error());
+        }
+        redraw.append("\x1b[?25l");
+        append_cursor_position(redraw, viewport.rows - 1U, 0);
+        redraw.append("\x1b[0;7m\x1b[2K");
+        redraw.append(line->text);
+        redraw.append("\x1b[0m");
+        append_cursor_position(redraw, viewport.rows - 1U, line->cursor.value_or(0));
+        if (line->cursor) {
+            redraw.append("\x1b[?25h");
+        }
+    } else {
+        append_active_pane_cursor(redraw, window_view, viewport);
     }
-    append_active_pane_cursor(redraw, window_view, viewport);
     if (redraw.size() > max_redraw_bytes) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::backpressure, "composed client view exceeds its bound"});
@@ -329,16 +361,21 @@ Result<std::string> ClientView::compose_redraw(const ClientWindowViewSnapshot &w
 }
 
 void ClientView::record_queued_redraw(const ClientWindowViewSnapshot &window_view,
-                                      terminal::CellSize viewport) {
-    queued_window_ = window_view.window;
-    queued_window_revision_ = window_view.window_revision;
-    queued_pane_revisions_.clear();
-    queued_pane_revisions_.reserve(window_view.panes.size());
-    for (const auto &pane : window_view.panes) {
-        queued_pane_revisions_.push_back({pane.geometry.pane, pane.screen.revision});
+                                      terminal::CellSize viewport,
+                                      const ClientStatusSnapshot &status) {
+    if (!status.active() || needs_window_redraw(window_view, viewport, status)) {
+        queued_window_ = window_view.window;
+        queued_window_revision_ = window_view.window_revision;
+        queued_pane_revisions_.clear();
+        queued_pane_revisions_.reserve(window_view.panes.size());
+        for (const auto &pane : window_view.panes) {
+            queued_pane_revisions_.push_back({pane.geometry.pane, pane.screen.revision});
+        }
+        queued_viewport_ = viewport;
+        screen_entry_queued_ = true;
     }
-    queued_viewport_ = viewport;
-    screen_entry_queued_ = true;
+    queued_status_revision_ = status.revision;
+    queued_status_active_ = status.active();
 }
 
 void ClientView::invalidate() {
@@ -347,5 +384,7 @@ void ClientView::invalidate() {
     queued_pane_revisions_.clear();
     queued_viewport_ = {};
     screen_entry_queued_ = false;
+    queued_status_revision_ = 0;
+    queued_status_active_ = false;
 }
 } // namespace tmux_cxx

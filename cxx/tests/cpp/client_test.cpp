@@ -2,6 +2,7 @@
 #include "client/client_terminal.hpp"
 #include "client/client_terminal_routing.hpp"
 #include "client/client_view.hpp"
+#include "client/prompt_history.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "pane/pane.hpp"
 #include "platform/posix/owned_fd.hpp"
@@ -123,6 +124,141 @@ TEST(ClientView, RedrawUsesCurrentPaneScreen) {
     auto changed_view = window_view;
     changed_view.panes.front().screen = pane.screen_snapshot();
     EXPECT_TRUE(view.needs_redraw(changed_view, {2, 4}));
+}
+
+/** @brief Prompt clipping preserves whole display glyphs and an in-bounds cursor, including 1x1. */
+TEST(ClientView, LiteralPromptClippingPreservesCells) {
+    struct LiteralCase {
+        std::uint16_t columns; ///< Physical viewport width.
+        std::string text;      ///< Owned UTF-8 prompt input.
+        std::size_t cursor;    ///< Byte cursor within the input.
+        std::u32string row;    ///< Hand-derived visible cells without wide continuations.
+        std::uint16_t column;  ///< Expected physical cursor column.
+    };
+    const std::array cases{
+        LiteralCase{8, "你e\u0301", 6, U":你e\u0301    ", 4},
+        LiteralCase{4, "你e\u0301", 6, U":e\u0301  ", 2},
+        LiteralCase{1, "你", 3, U" ", 0},
+        LiteralCase{1, "你", 0, U" ", 0},
+        LiteralCase{3, "\u0301a", 2, U": \u0301a", 2},
+        LiteralCase{3, "A你\u0301z", 7, U":z ", 2},
+    };
+    Pane pane(PaneId{1}, WindowId{1}, {1, 8});
+    const ClientWindowViewSnapshot window{
+        WindowId{1}, 1, {1, 8}, {{{PaneId{1}, 0, 0, {1, 8}}, pane.screen_snapshot(), true}}};
+    for (const auto &example : cases) {
+        SCOPED_TRACE(example.text);
+        const terminal::CellSize viewport{1, example.columns};
+        ClientView view;
+        const ClientStatusSnapshot status{1,
+                                          ClientPromptSnapshot{":", example.text, example.cursor}};
+        const auto bytes = view.compose_redraw(window, viewport, status);
+        ASSERT_TRUE(bytes);
+        terminal::TerminalState rendered(viewport);
+        ASSERT_TRUE(rendered.ingest_program_output(*bytes));
+        const auto screen = rendered.snapshot();
+        std::u32string row;
+        for (const auto &cell : screen.cells) {
+            row += cell.text;
+        }
+        EXPECT_EQ(row, example.row);
+        EXPECT_EQ(screen.cursor.column, example.column);
+        EXPECT_EQ(screen.cursor.row, 0U);
+        EXPECT_TRUE(screen.cursor_visible);
+        EXPECT_EQ(rendered.history_usage().lines, 0U);
+        EXPECT_EQ(rendered.history_usage().discarded_lines, 0U);
+    }
+}
+
+/** @brief Messages display control bytes literally without clearing the pane or executing formats.
+ */
+TEST(ClientView, MessageControlsRemainLiteral) {
+    Pane pane(PaneId{1}, WindowId{1}, {2, 26});
+    ASSERT_TRUE(pane.terminal.ingest_program_output("BASE"));
+    const ClientWindowViewSnapshot window{
+        WindowId{1}, 1, {2, 26}, {{{PaneId{1}, 0, 0, {2, 26}}, pane.screen_snapshot(), true}}};
+    ClientView view;
+    const ClientStatusSnapshot status{1, ClientMessage{"ab\x1b[2J\x7f\xc2\x85\n#{pane_id}"}};
+    const auto bytes = view.compose_redraw(window, {2, 26}, status);
+    ASSERT_TRUE(bytes);
+    terminal::TerminalState rendered({2, 26});
+    ASSERT_TRUE(rendered.ingest_program_output(*bytes));
+    const auto screen = rendered.snapshot();
+    EXPECT_EQ(screen.cells.front().text, U"B");
+    std::u32string row;
+    for (std::size_t column = 0; column < 26; ++column) {
+        row += screen.cells[26 + column].text;
+    }
+    EXPECT_EQ(row, U"ab^[[2J^?<85>^J#{pane_id} ");
+    EXPECT_FALSE(screen.cursor_visible);
+    EXPECT_EQ(rendered.history_usage().discarded_lines, 0U);
+}
+
+/** @brief Status-only admission cannot erase dirty pane intent or advance an unqueued revision. */
+TEST(ClientView, PromptAdmissionPreservesFrozenPaneChanges) {
+    Pane pane(PaneId{1}, WindowId{1}, {2, 8});
+    ASSERT_TRUE(pane.terminal.ingest_program_output("OLD"));
+    ClientWindowViewSnapshot window{
+        WindowId{1}, 1, {2, 8}, {{{PaneId{1}, 0, 0, {2, 8}}, pane.screen_snapshot(), true}}};
+    Client client(ClientId{1}, 1);
+    PromptHistory history;
+    terminal::TerminalState rendered({2, 8});
+    const auto initial = client.view.compose_redraw(window, {2, 8});
+    ASSERT_TRUE(initial);
+    ASSERT_TRUE(rendered.ingest_program_output(*initial));
+    client.view.record_queued_redraw(window, {2, 8});
+    ASSERT_TRUE(client.begin_prompt({}));
+    auto status = client.status_snapshot();
+    const auto opened = client.view.compose_redraw(window, {2, 8}, status);
+    ASSERT_TRUE(opened);
+    EXPECT_EQ(opened->find("\x1b[2J"), std::string::npos);
+    int master = -1;
+    int slave = -1;
+    ASSERT_EQ(::openpty(&master, &slave, nullptr, nullptr, nullptr), 0);
+    posix::OwnedFd master_owner(master);
+    posix::OwnedFd slave_owner(slave);
+    auto blocked_terminal = ClientTerminal::adopt(posix::OwnedFd(::dup(slave_owner.get())),
+                                                  posix::OwnedFd(::dup(slave_owner.get())));
+    ASSERT_TRUE(blocked_terminal);
+    ASSERT_TRUE((*blocked_terminal)->queue_output(std::string(1048576, 'x')));
+    const auto rejected = (*blocked_terminal)->queue_output(*opened);
+    ASSERT_FALSE(rejected);
+    EXPECT_EQ(rejected.error().code, TmuxErrorCode::backpressure);
+    EXPECT_TRUE(client.view.needs_redraw(window, {2, 8}, status));
+    ASSERT_TRUE(rendered.ingest_program_output(*opened));
+    client.view.record_queued_redraw(window, {2, 8}, status);
+    EXPECT_FALSE(client.view.needs_redraw(window, {2, 8}, status));
+
+    ASSERT_TRUE(pane.terminal.ingest_program_output("\rNEW"));
+    window.panes.front().screen = pane.screen_snapshot();
+    EXPECT_FALSE(client.view.needs_redraw(window, {2, 8}, status));
+    ASSERT_EQ(client.handle_prompt_key({'x'}, history).value(), PromptKeyResult::changed);
+    status = client.status_snapshot();
+    const auto edited = client.view.compose_redraw(window, {2, 8}, status);
+    ASSERT_TRUE(edited);
+    EXPECT_EQ(edited->find("\x1b[?1049h"), std::string::npos);
+    EXPECT_EQ(edited->find("\x1b[2J"), std::string::npos);
+    ASSERT_TRUE(rendered.ingest_program_output(*edited));
+    client.view.record_queued_redraw(window, {2, 8}, status);
+    EXPECT_EQ(rendered.snapshot().cells.front().text, U"O");
+    EXPECT_FALSE(client.view.needs_redraw(window, {2, 8}, status));
+    EXPECT_TRUE(client.view.needs_redraw(window, {2, 7}, status));
+    auto resized = window;
+    ++resized.window_revision;
+    EXPECT_TRUE(client.view.needs_redraw(resized, {2, 8}, status));
+
+    ASSERT_TRUE(client.clear_prompt());
+    ASSERT_TRUE(client.begin_prompt({}));
+    EXPECT_TRUE(client.view.needs_redraw(window, {2, 8}, client.status_snapshot()));
+    ASSERT_TRUE(client.clear_prompt());
+    status = client.status_snapshot();
+    ASSERT_TRUE(client.view.needs_redraw(window, {2, 8}, status));
+    const auto restored = client.view.compose_redraw(window, {2, 8}, status);
+    ASSERT_TRUE(restored);
+    ASSERT_TRUE(rendered.ingest_program_output(*restored));
+    EXPECT_EQ(rendered.snapshot().cells.front().text, U"N");
+    client.view.record_queued_redraw(window, {2, 8}, status);
+    EXPECT_FALSE(client.view.needs_redraw(window, {2, 8}, status));
 }
 
 /** @brief Window redraw composes every pane, layout border, and translated active cursor. */

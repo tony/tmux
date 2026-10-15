@@ -1,5 +1,6 @@
 #pragma once
 
+#include "client/client_status_snapshot.hpp"
 #include "window/layout.hpp"
 
 #include <tmux_cxx/pane/pane_screen_snapshot.hpp>
@@ -32,19 +33,25 @@ struct ClientWindowViewSnapshot {
  */
 class ClientView {
   public:
-    /** @brief Report whether source state or outer-terminal dimensions require another redraw. */
-    bool needs_redraw(const ClientWindowViewSnapshot &window_view,
-                      terminal::CellSize viewport) const;
-    /** @brief Compose all pane interiors and basic borders without replaying raw output. */
+    /** @brief Report dirty pane, viewport, or status state while preserving a prompt's frozen view.
+     */
+    bool needs_redraw(const ClientWindowViewSnapshot &window_view, terminal::CellSize viewport,
+                      const ClientStatusSnapshot &status = {}) const;
+    /** @brief Compose panes when needed and overlay literal status without replaying raw output. */
     Result<std::string> compose_redraw(const ClientWindowViewSnapshot &window_view,
-                                       terminal::CellSize viewport) const;
+                                       terminal::CellSize viewport,
+                                       const ClientStatusSnapshot &status = {}) const;
     /** @brief Record a redraw only after its bytes enter the client's bounded output queue. */
     void record_queued_redraw(const ClientWindowViewSnapshot &window_view,
-                              terminal::CellSize viewport);
+                              terminal::CellSize viewport, const ClientStatusSnapshot &status = {});
     /** @brief Require a fresh screen-establishing redraw after attachment changes. */
     void invalidate();
 
   private:
+    /** @brief Require pane composition for geometry changes, dismissal, or unfrozen pane updates.
+     */
+    bool needs_window_redraw(const ClientWindowViewSnapshot &window_view,
+                             terminal::CellSize viewport, const ClientStatusSnapshot &status) const;
     /** @brief Retain only pane identity and display freshness after queue admission. */
     struct QueuedPaneRevision {
         PaneId pane;                   ///< Pane represented by queued redraw bytes.
@@ -58,5 +65,7 @@ class ClientView {
     terminal::CellSize queued_viewport_{}; ///< Outer dimensions represented by queued redraw bytes.
     bool screen_entry_queued_ =
         false; ///< The output route has accepted alternate-screen entry bytes.
+    std::uint64_t queued_status_revision_ = 0; ///< Status freshness admitted to the terminal queue.
+    bool queued_status_active_ = false;        ///< Admitted status still overlays the bottom row.
 };
 } // namespace tmux_cxx

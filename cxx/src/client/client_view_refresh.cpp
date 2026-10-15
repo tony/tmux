@@ -45,15 +45,16 @@ std::vector<ClientId> ClientViewRefresh::queue_invalidated(Server &server) {
             continue;
         }
         const auto viewport = client->terminal->size();
-        if (!client->view.needs_redraw(window_view, viewport)) {
+        const auto status = client->status_snapshot();
+        if (!client->view.needs_redraw(window_view, viewport, status)) {
             continue;
         }
-        auto redraw_bytes = client->view.compose_redraw(window_view, viewport);
+        auto redraw_bytes = client->view.compose_redraw(window_view, viewport, status);
         if (!redraw_bytes || !client->terminal->queue_output(std::move(*redraw_bytes))) {
             failed_clients.push_back(client_id);
             continue;
         }
-        client->view.record_queued_redraw(window_view, viewport);
+        client->view.record_queued_redraw(window_view, viewport, status);
     }
     return failed_clients;
 }

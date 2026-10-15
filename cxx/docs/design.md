@@ -61,7 +61,32 @@ retirement error currently stops the daemon with a failure status.
 
 A `PasteBuffer` owns its name, arbitrary bytes, automatic classification, and storage revision. The server's `PasteBufferStore` outlives panes and clients. Names require valid UTF-8 without control bytes and at most 128 bytes. Each buffer holds at most 256 KiB. Automatic creation allocates collision-free `bufferN` names and evicts only the oldest automatic entry beyond 50; explicitly named buffers have a separate 50-entry limit. Creation and named replacement become newest. Default paste skips named entries and succeeds without input when no automatic entry exists, after checking the live pane and its input admission. Pasting retains stored bytes, maps line feeds to carriage returns, and atomically admits the result through the pane's existing queue.
 
-`TerminalState` retains the libvterm parser, primary/alternate screens, cursor, rendition, and bounded history across output chunks. One UTF-8 decoder owns continuation; designated GL character sets map decoded ASCII, including after malformed bytes, independently of chunk boundaries. It owns copied snapshots and 64-KiB-bounded terminal replies. All access is serialized; C callbacks contain exceptions. A callback failure marks observations incomplete and stops later parser mutation. The default program terminal has 24 rows and 80 columns. Storage permits at most 16384 cells, 512 rows/columns, and 1000 history lines; reflow is disabled. `ClientView` composes every pane interior, basic ASCII layout borders, and the active-pane cursor from copied window state and outer-terminal dimensions. `ClientViewRefresh` decides when to compose and accepts redraw bytes into `ClientTerminal`; `ClientTerminalRouting` separately applies descriptor readiness and routes input to the selected pane. Overlays, modes, additional size policies, and capability-sensitive borders and output remain open.
+`TerminalState` retains the libvterm parser, primary/alternate screens, cursor, rendition, and bounded history across output chunks. One UTF-8 decoder owns continuation; designated GL character sets map decoded ASCII, including after malformed bytes, independently of chunk boundaries. It owns copied snapshots and 64-KiB-bounded terminal replies. All access is serialized; C callbacks contain exceptions. A callback failure marks observations incomplete and stops later parser mutation. The default program terminal has 24 rows and 80 columns. Storage permits at most 16384 cells, 512 rows/columns, and 1000 history lines; reflow is disabled. `ClientView` composes every pane interior, basic ASCII layout borders, and the active-pane cursor from copied window state and outer-terminal dimensions. `ClientViewRefresh` decides when to compose and accepts redraw bytes into `ClientTerminal`; `ClientTerminalRouting` separately applies descriptor readiness and routes input to the selected pane. Additional modes, size policies, and capability-sensitive borders and output remain open.
+
+`ClientPrompt` owns a 64 KiB UTF-8 command, a scalar-boundary byte cursor,
+client-local history position, and copied `CommandContext`. It edits without
+resolving entities or executing commands. Acceptance records history once before
+later command parsing; cancellation preserves history. `Server::State` owns
+`PromptHistory`, bounded to 100 accepted lines and 1 MiB of text. Recall returns
+owned copies; recording skips consecutive duplicates. Navigation uses the live
+newest-first entries. Down at the newest position clears the edit. Navigation clamps a stale
+recall depth after another client causes eviction.
+
+`Client` owns its prompt, a 4 KiB literal message, and one lifetime-wide status
+revision. Messages overlay prompts; opening a prompt clears the message.
+`ClientStatusLine` clips whole glyphs using the locked parser's cell-width table.
+It displays C0/DEL controls with caret notation and C1 controls as `<XX>`, gives
+leading combining marks a blank base, and keeps the cursor visible even at 1×1.
+Prompt text is never interpreted as terminal commands or tmux formats. Editing
+preserves scalar boundaries; it does not promise grapheme-cluster editing.
+
+`ClientView` overlays status on the last physical row without resizing panes.
+Ordinary pane presentation freezes while status is active; window or viewport
+changes force a complete redraw. Row-only admission records status freshness
+without consuming hidden pane revisions. Dismissal redraws current pane state.
+Composition does not advance admission state; `ClientViewRefresh` records it
+only after `ClientTerminal` accepts the bytes. Command opening, attached queue
+execution, and message producers/dismissal remain separate integration work.
 
 `ClientKeyInput` owns one attached client's pending prefix state and at most 64 KiB of terminal bytes awaiting a routing decision. A prefix can therefore cross descriptor-read boundaries without leaking to the pane. The immutable `KeyTableCatalog` resolves normalized keys to operation-backed bindings; the mutable `KeyBindingRegistry` exists only during startup validation. `OptionCatalog` separately owns immutable option definitions; runtime `OptionTable` values remain with their server, session, or shared-window owner. The initial key parser accepts `None`, one ASCII byte, and `C-a` through `C-z` for `prefix` and `prefix2`. Either effective prefix takes precedence in the currently selected pane table. An unmatched prefix-table key retries `root`, then is consumed when lookup began outside `root`, matching tmux's table transition. In the prefix table, `C-b` admits the configured primary prefix through `SendPaneInput`; `"` and `%` split the selected pane; `d` detaches the client; `o` resolves the next pane in logical pane order; `c` creates and selects a window; and `]` pastes the newest automatic buffer. Each binding declares every required native operation before the key catalog freezes. Effect-free backpressure preserves the command key and prefix state for a later event-loop turn. After a completed mutation, the adapter clears `retry_key_on_backpressure`; a later error preserves its classification while consuming the key exactly once. `KeyBindingEffect::client_selection_changed` makes `ClientTerminalRouting` resolve the current session, window membership, window, and pane again before later bytes from the same read. `pane_program_input_changed` resolves input capacity again after send-prefix or paste before admitting the retained suffix; a one-pane `o` reports `client_selection_unchanged`. Complete tmux key decoding, configurable key tables and bindings, repeat timers, `Any` bindings, additional modes, and user-defined command lists remain open.
 
