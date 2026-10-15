@@ -9,10 +9,13 @@ import os
 import selectors
 import shutil
 import signal
+import socket
+import struct
 import subprocess
 import tarfile
 import tomllib
 import zipfile
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -341,6 +344,76 @@ def require_installed_addon(consumer: Path, environment: dict[str, str]) -> None
         retained.rename(addon)
 
 
+def check_installed_cli_startup(workspace: Path, executable: Path) -> None:
+    """Require the installed CLI to reexecute its own daemon and preserve a detached session."""
+    endpoint = workspace / "auto"
+    environment = consumer_environment(offline_environment())
+    completed = None
+    startup_failure: BaseException | None = None
+    try:
+        completed = subprocess.run(
+            [str(executable), "--socket", str(endpoint), "new", "-d", "-s", "installed-startup"],
+            cwd=workspace,
+            env=environment,
+            capture_output=True,
+            timeout=0.9,
+            check=True,
+        )
+    except BaseException as error:
+        startup_failure = error
+        if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+            if isinstance(error.stderr, bytes):
+                print(error.stderr.decode(errors="replace"), end="")
+            elif error.stderr:
+                print(error.stderr, end="")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+            peer.settimeout(0.75)
+            peer.connect(str(endpoint))
+            pid, uid, _ = struct.unpack(
+                "3i", peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+            )
+    except (FileNotFoundError, ConnectionRefusedError):
+        if startup_failure is not None:
+            raise startup_failure from None
+        raise RuntimeError("packaged startup left no accepting endpoint") from None
+    if uid != os.getuid() or pid == os.getpid():
+        raise RuntimeError("packaged startup did not establish an owned daemon")
+    descriptor = os.pidfd_open(pid)
+    try:
+        if completed is not None:
+            if completed.stdout or completed.stderr:
+                raise RuntimeError("packaged detached startup emitted unexpected output")
+            if not os.path.samefile(f"/proc/{pid}/exe", executable):
+                raise RuntimeError("packaged startup reexecuted a different daemon")
+            listed = subprocess.run(
+                [str(executable), "--socket", str(endpoint), "list"],
+                cwd=workspace,
+                env=environment,
+                capture_output=True,
+                timeout=0.9,
+                check=True,
+            )
+            if listed.stdout != b"1 installed-startup\n" or listed.stderr:
+                raise RuntimeError("packaged startup did not preserve its session")
+    finally:
+        try:
+            with suppress(ProcessLookupError):
+                signal.pidfd_send_signal(descriptor, signal.SIGTERM)
+            with selectors.DefaultSelector() as exited:
+                exited.register(descriptor, selectors.EVENT_READ)
+                if not exited.select(timeout=0.85):
+                    signal.pidfd_send_signal(descriptor, signal.SIGKILL)
+                    raise RuntimeError("packaged launched daemon exceeded its shutdown bound")
+        finally:
+            os.close(descriptor)
+    if startup_failure is not None:
+        raise startup_failure
+    if endpoint.exists() or Path(str(endpoint) + ".native").exists():
+        raise RuntimeError("packaged launched daemon retained its socket paths")
+    print("PASS installed CLI reexecution, detached persistence, and owned shutdown")
+
+
 def check_installed_runtime(workspace: Path, python: InstalledPython, node: Path) -> None:
     """Mutate one packaged daemon through both installed bindings and verify owned cleanup."""
     environment = consumer_environment(offline_environment())
@@ -433,6 +506,7 @@ def main() -> None:
     with TemporaryDirectory(prefix="packages-", dir=probes) as temporary:
         workspace = Path(temporary)
         python = check_python_package(workspace)
+        check_installed_cli_startup(workspace, python.daemon)
         node = check_node_package(workspace)
         check_installed_runtime(workspace, python, node)
 
