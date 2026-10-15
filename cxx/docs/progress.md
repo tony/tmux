@@ -2128,3 +2128,69 @@ file acquisition, configuration, and hooks remain next steps. Full parity,
 remaining terminal and observation contracts, platform evidence, MCP,
 benchmarks, and the full architectural sweep remain open. Changes and commits
 stay inside `cxx/`; nothing was pushed, tagged, or published.
+
+## 2026-10-14: Owned command contexts
+
+Each queue admission owns optional invoking-client and complete default-target
+identities. Commands and resumed continuations borrow that state for one turn.
+Repeated definitions retain independent contexts, and caller changes cannot alter
+admitted work. Default reads validate the session, exact window membership,
+shared window, and pane together. Invalid defaults fall back without changing
+observed selection flags; stale claimed clients retain their errors.
+
+Stock selection, splitting, navigation, selected creation, and attachment carry
+targets into suffix commands. Selection no-ops and detached creation preserve
+defaults. Stock navigation rejects a sole membership; native calls retain their
+existing no-op contract. Changed pane selection with ambiguous linked membership
+succeeds and clears the default. Activity-based session choice remains open.
+Wait and lock reject absent or closed clients before consuming remembered signals
+or acquiring locks; signal and unlock permit clientless work. Startup validates
+the additional live-query dependencies. Independent reviews found no remaining
+blocker in this declared subset.
+
+Focused tests first reproduced lost contexts, stale suffix targets, invalid
+client effects, and lone-membership navigation. All 44 focused cases now pass.
+The documentation safeguard rejected a duplicated navigation brief, which now
+uses a resolved shared contract.
+
+The first sanitizer run failed four existing process deadlines. Instrumented
+measurements retained those deadlines and separated imports, assertions,
+disposal, and exit. The shared Node TypeScript fixture completed its assertions
+and both drains before timing out after JavaScript exit. A checked JavaScript
+copy completed in 0.255 seconds under the same 0.9-second bound, with leak
+detection enabled. The fixture now uses that JavaScript form. Three instrumented
+pytest cases passed once under their unchanged five-second bounds; their
+headroom remains a performance concern. Original failures and measurements remain
+in `_build/command-context-final/`, `_build/command-context-verified/`, and
+`_build/command-context-diagnosis/`.
+
+| Final gate | Result | Whole command |
+|---|---|---:|
+| Mid: native, both bindings, types, formatting, generation, integration | PASS | 27.83 s |
+| Documentation and controlled negatives | PASS | 22.09 s |
+| Analysis, coverage, consumers, and controlled diagnostic failure | PASS | 3.53 s |
+| Sanitizers, all 251 CTest entries, and three fatal negatives | PASS | 52.32 s |
+| Four fuzz targets, 8000 runs | PASS | 5.10 s |
+| Offline installed packages and consumers | PASS | 133.57 s |
+| Fresh standalone build, bindings, install, C++ consumer | PASS | 154.83 s |
+| Clang C++23, GCC C++23, Clang C++26 complete matrix | PASS | 134.94 s |
+
+Each compiler variant passes 251 CTest entries. Final source fingerprints match
+in `_build/command-context-complete/`. The native subset is identical to the
+earlier cold documentation proof: 1881 callables, 246.22 seconds. The final
+documentation run reused that valid inventory and checked all languages afresh.
+The analyzer rebuild took 268.05 seconds; the final cached run is shown
+above. The separate development prebuild took 28.69 seconds. Budgets were
+unchanged; development and cold analysis/documentation have limited headroom.
+
+The rebuilt system tmux 3.6 and pinned 3.4/3.7 fixtures load and pass owned
+lifecycles; hashes and fixture provenance match. No rebuild was needed. This
+does not add a C++ compatibility claim for tmux 3.6.
+
+Stable queue items and deferred insertion remain next. Configuration, hooks,
+source/key/format context, server-owned scheduling, broader terminal and protocol
+behavior, platform evidence, MCP, benchmarks, and the full architectural sweep
+remain open. Before command-error hooks become visible, reconcile attachment's
+failure-current timing: upstream changes current before later terminal failures,
+while this adapter updates it after success. This checkpoint does not establish
+full tmux parity. Changes stay inside `cxx/`; nothing was pushed or published.

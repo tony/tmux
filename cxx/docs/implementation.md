@@ -571,7 +571,10 @@ they are not C++ configuration or hook integration evidence.
 
 1. Implemented: reusable `CommandList` definitions and fresh `PreparedCommand`
    requests, preserving validation, live target resolution, and current bounds.
-2. Add stable queue items, explicit contexts, and deferred atomic insertion.
+2. Implemented: admission-owned optional clients and complete default targets,
+   live relationship validation, continuation borrowing, client validity guards,
+   and stock selection transitions. Activity-based linked-window targeting remains
+   open. Add stable queue items and deferred atomic insertion.
    Preserve stored failure-group identity across repeated executions.
 3. Add server-owned scheduling, owned file acquisition, and startup completion
    before implementing `source-file` and configuration loading.

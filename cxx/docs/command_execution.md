@@ -1,7 +1,8 @@
 # Command definitions, contexts, and queue ownership
 
-Reusable definitions and fresh prepared requests are implemented. Stable queue
-items, explicit contexts, insertion, configuration, and hooks remain pending.
+Reusable definitions, fresh prepared requests, and admission-owned client and
+target contexts are implemented. Stable queue items, insertion, configuration,
+and hooks remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -16,7 +17,7 @@ ordering, file traffic, and result delivery remain separate responsibilities.
 |---|---|
 | `CommandList` | Reusable command definitions and their parse-defined failure groups; retained by configuration, hook, or key owners |
 | `PreparedCommand` | One move-owned typed request and its validated execution entry point; consumed once |
-| `CommandContext` | One invocation's optional client, current targets, source location, formats, and hook policy |
+| `CommandContext` | One admission's optional invoking client and complete default target; future consumers add source, key, format, and hook state |
 | `CommandQueueItem` | One owned prepared command, pending continuation, or queue callback with stable execution identity |
 | `CommandGroupId` | The failure group assigned to a definition; retained when that definition is invoked again |
 | `CommandQueueItemId` | One execution's resource and insertion identity; distinct from failure grouping |
@@ -37,9 +38,32 @@ admissions and cancellation preserve the definition. Mutable requests and
 continuations remain exclusively owned by each execution; shared ownership
 applies only to immutable definition lifetime.
 
-`CommandContext` carries `WindowLinkId` with its session, window, and pane
-identities. A shared window alone cannot identify session membership. Hook
-execution copies target and key context, then creates fresh hook formats;
+`CommandContext` owns optional `ClientId` and `CommandTarget` values. The target
+carries `WindowLinkId` with its session, window, and pane identities. A shared
+window alone cannot identify session membership. Admission copies these fixed
+identities; each command and resumed continuation borrows that admission's
+mutable context. Neither retains an invocation reference or live entity pointer.
+An absent client permits server-owned work; a stale claimed client is an error.
+Attachment requires a client. Wait and lock validate it before consuming a
+remembered signal or acquiring a lock; signal and unlock permit clientless work.
+
+Default reads validate the entire session-to-membership-to-window-to-pane
+relationship at execution. Invalid stored defaults fall back to the live client
+attachment or a sole session. Explicit missing targets retain their errors.
+Defaults do not rewrite observed window or pane selection flags.
+
+Stock adapters update command defaults at their successful selection boundaries.
+Changed pane/window selection, splitting, navigation, selected window creation,
+and attachment carry their resulting targets into suffix commands. Already
+selected panes/windows and detached creation preserve the independent default.
+The native operations retain their entity contracts. For a bare pane identity,
+the invoking client's containing session takes priority; otherwise a sole
+containing session supplies membership. Ambiguous linked membership does not
+reject the pane mutation: it clears the command default after success. Upstream
+activity-based session selection remains open; queue defaults and mutation
+revisions must not impersonate activity evidence.
+
+Planned hook execution copies target and key context, then creates fresh hook formats;
 it does not inherit arbitrary parent formats or change its parent's state.
 Source file/line and bounded include ancestry belong to the context, with no
 fabricated client for server-owned work. Resolve live targets when execution
@@ -155,7 +179,8 @@ hook operations retain one file each. Runtime key assignments stay under
 adapters translate file and command traffic; bindings translate types and
 lifetimes. Neither implements configuration or hook semantics.
 
-Next implement explicit contexts, stable items, and deferred insertion.
+Next implement stable items and deferred insertion, extending contexts only
+when their source, key, format, or hook consumers exist.
 Preserve existing command and binding behavior throughout. Then add
 server-owned scheduling and file acquisition, followed by source-file
 and startup loading. Add owner hook tables, shared event capture, declared

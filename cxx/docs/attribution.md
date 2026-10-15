@@ -139,3 +139,12 @@ stream identities from `file.c` at those revisions. Neither baseline sends
 a file-drain acknowledgement, so groups mixing ordinary printing and
 attachment reject before effects; socket-frame ordering alone cannot order
 client-buffered output against server terminal rendering.
+
+Command default relationships and selection transitions reference `cmd-find.c`,
+`cmd-select-pane.c`, `cmd-select-window.c`, `cmd-split-window.c`,
+`cmd-new-window.c`, `cmd-new-session.c`, `cmd-attach-session.c`, and `session.c`
+at those pinned revisions. The C++ context retains copied identities and checks
+live membership. It preserves selection no-ops and detached creation, and
+rejects stock next/previous navigation of a sole membership. Activity-based
+selection among linked sessions remains a declared compatibility gap; neither
+queue defaults nor mutation revisions substitute for activity.

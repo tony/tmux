@@ -64,6 +64,14 @@ shared window's distinct indices. `list-panes` (`lsp`) preserves logical
 pane order through layout changes and zoom. Reads preserve server metadata
 and selection.
 
+Commands in one group retain an independent default target. Changed selection,
+splitting, navigation, selected window creation, and attachment pass their
+resulting target to later reads. Already selected panes/windows and detached
+creation preserve that default. Bare pane targets choose membership through a
+containing attached session or sole containing session. With ambiguous linked
+membership, pane mutations succeed and clear the default; upstream activity-based
+target selection remains open.
+
 | Command | Supported flags |
 |---|---|
 | `list-windows` / `lsw` | `-a`, `-t`, `-F`, `-f` |
@@ -255,6 +263,8 @@ paste checks cover plain text and shell commands.
 registered operations as the keys. Python exposes `next_window(session)`
 and `previous_window(session)`; Node exposes `nextWindow(session)` and
 `previousWindow(session)`. Each returns the session's resulting selection.
+The stock commands report an error when the session has only one membership;
+native calls and default keys retain their existing no-op behavior.
 Alert filters and implicit command targets remain unsupported.
 
 `resize_pane(pane, PaneResizeDirection.RIGHT, cells=1)` in Python and
