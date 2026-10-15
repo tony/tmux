@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import tmux_cxx
 
-from tests.conftest import stock_fixture_environment
+from tests.conftest import run_stock_command, stock_fixture_environment
 
 
 def identify_command_peer(
@@ -348,6 +348,30 @@ def test_stock_attach_routes_terminal_and_preserves_session(server: str, fixture
             os.write(master, b"\x020")
             assert b"left-pane-ready" in read_terminal_until(master, b"left-pane-ready")
             assert observer.sessions()[0].link == session.link
+            before_creation = observer.window_links(session.id)
+            discard_terminal_output(master)
+            os.write(master, b"\x02cprintf '%s-%s-%s\\n' KEY WINDOW CREATED\n")
+            read_terminal_until(master, b"KEY-WINDOW-CREATED")
+            created_links = observer.window_links(session.id)
+            assert [link.index for link in created_links] == [0, 1, 7]
+            assert [link.id for link in created_links if link.index != 1] == [
+                link.id for link in before_creation
+            ]
+            created_window = observer.window(created_links[1].window)
+            assert created_window.name
+            assert (created_window.rows, created_window.columns) == (12, 42)
+            assert observer.sessions()[0].link == created_links[1].id
+            assert observer.sessions()[0].pane == created_window.pane
+            assert created_window.pane not in (session.pane, right_pane.id, next_pane)
+            assert b"KEY-WINDOW-CREATED" in observer.wait_pane_output(
+                created_window.pane, b"KEY-WINDOW-CREATED", 500
+            )
+            for previous_pane in (session.pane, right_pane.id, next_pane):
+                assert b"KEY-WINDOW-CREATED" not in observer.read_pane_output(previous_pane)
+            assert [(current.id, current.session) for current in observer.clients()] == [
+                (attached[0].id, session.id)
+            ]
+            assert client.poll() is None
             detached = observer.detach_client(attached[0].id)
             assert detached.session is None
             assert detached.detached_from == "interactive"
@@ -363,6 +387,53 @@ def test_stock_attach_routes_terminal_and_preserves_session(server: str, fixture
         os.close(inspection)
         assert restored[:4] == original[:4]
         assert observer.sessions()[0].id == session.id
+
+
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_stock_new_window_defaults_select_and_preserve_detached_context(
+    server: str, fixture: str
+) -> None:
+    """Create default windows in the current server context while preserving selection with -d."""
+    binary = os.environ[fixture]
+    endpoint = [binary, "-N", "-f", "/dev/null", "-S", server]
+    environment = stock_fixture_environment(binary)
+    with tmux_cxx.ServerConnection(server) as observer:
+        session = observer.create_session("window-defaults", "/bin/cat")
+        assert run_stock_command(endpoint, "new-window", environment=environment) == b""
+        links = observer.window_links(session.id)
+        assert [link.index for link in links] == [0, 1]
+        selected = observer.sessions()[0]
+        assert selected.id == session.id
+        assert selected.link == links[1].id
+        assert selected.window == links[1].window
+        assert selected.pane != session.pane
+        assert observer.window(selected.window).name
+        observer.send_pane_input(selected.pane, b"printf '%s-%s-%s\\n' DEFAULT WINDOW READY\n")
+        assert b"DEFAULT-WINDOW-READY" in observer.wait_pane_output(
+            selected.pane, b"DEFAULT-WINDOW-READY", 500
+        )
+        assert (
+            run_stock_command(
+                endpoint,
+                "neww",
+                "-d",
+                "printf '%s-%s\\n' DETACHED READY; exec /bin/cat",
+                environment=environment,
+            )
+            == b""
+        )
+        links = observer.window_links(session.id)
+        assert [link.index for link in links] == [0, 1, 2]
+        assert links[0].id == session.link
+        assert links[1].id == selected.link
+        assert observer.sessions()[0].link == selected.link
+        detached_window = observer.window(links[2].window)
+        assert detached_window.name
+        assert detached_window.pane not in (session.pane, selected.pane)
+        assert b"DETACHED-READY" in observer.wait_pane_output(
+            detached_window.pane, b"DETACHED-READY", 500
+        )
+        assert [current.id for current in observer.sessions()] == [session.id]
 
 
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

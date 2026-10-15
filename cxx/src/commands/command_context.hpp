@@ -1,10 +1,13 @@
 #pragma once
 
 #include <tmux_cxx/identity.hpp>
+#include <tmux_cxx/tmux_error.hpp>
 
 #include <optional>
 
-namespace tmux_cxx::commands {
+namespace tmux_cxx {
+class Server;
+namespace commands {
 /** @brief Retain a session-qualified window membership and pane without borrowing live entities. */
 struct CommandTarget {
     SessionId session;        ///< Session owning this exact window membership.
@@ -21,4 +24,9 @@ struct CommandContext {
         std::nullopt;          ///< Candidate default target revalidated when used.
     unsigned source_depth = 0; ///< Sourced-file ancestry; bounded independently of queue ownership.
 };
-} // namespace tmux_cxx::commands
+/** @brief Revalidate the exact session, membership, window, and pane relationship of a queued
+ * target.
+ */
+Result<bool> command_target_is_live(const Server &server, const CommandTarget &target);
+} // namespace commands
+} // namespace tmux_cxx

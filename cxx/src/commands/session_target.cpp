@@ -1,5 +1,7 @@
 #include "session_target.hpp"
+#include "session/session_selection.hpp"
 
+#include <algorithm>
 #include <charconv>
 
 namespace tmux_cxx::commands {
@@ -25,5 +27,24 @@ Result<SessionId> resolve_session_target(const Server &server, std::string_view 
         }
     }
     return std::unexpected(TmuxError{TmuxErrorCode::not_found, "session no longer exists"});
+}
+
+Result<SessionId> resolve_session_target(const Server &server, const CommandContext &context) {
+    if (context.current) {
+        auto valid = command_target_is_live(server, *context.current);
+        if (!valid)
+            return std::unexpected(valid.error());
+        if (*valid)
+            return context.current->session;
+    }
+    if (context.client) {
+        const auto clients = server.clients();
+        const auto client = std::ranges::find(clients, *context.client, &ClientSnapshot::id);
+        if (client == clients.end())
+            return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
+        if (client->session)
+            return *client->session;
+    }
+    return SessionSelection::most_recent(server);
 }
 } // namespace tmux_cxx::commands

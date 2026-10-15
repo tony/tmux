@@ -10,6 +10,7 @@
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
 #include "support/pane_output.hpp"
+#include "window/register_key_bindings.hpp"
 #include "window_link/operations/select_window_key_binding.hpp"
 #include "window_link/register_key_bindings.hpp"
 #include <tmux_cxx/window_link/operations/next_window.hpp>
@@ -20,6 +21,7 @@
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/window/operations/create_window.hpp>
+#include <tmux_cxx/window/operations/next_layout.hpp>
 
 #include <algorithm>
 #include <array>
@@ -191,6 +193,23 @@ TEST(KeyBindingRegistry, MalformedPrerequisitesDoNotReserveBindingKey) {
     if (!duplicate)
         EXPECT_EQ(duplicate.error().code, TmuxErrorCode::invalid_argument);
     EXPECT_TRUE(registry.add<DetachClientKeyBinding>());
+}
+
+/** @brief Window creation bindings require selection as well as the creation operation. */
+TEST(KeyBindingRegistry, NewWindowRequiresSelectionOperation) {
+    protocol::native::OperationRegistry operations;
+    ASSERT_TRUE(operations.add<CreateWindow>());
+    ASSERT_TRUE(operations.add<NextLayout>());
+    const auto operation_catalog = std::move(operations).freeze();
+    ASSERT_TRUE(operation_catalog);
+    KeyBindingRegistry registry;
+    ASSERT_TRUE(register_window_key_bindings(registry));
+
+    const auto rejected = std::move(registry).freeze(*operation_catalog);
+
+    ASSERT_FALSE(rejected);
+    EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_EQ(rejected.error().operation, "new-window");
 }
 
 /** @brief An unbound prefix key retries a matching root binding before consuming the key. */
@@ -778,6 +797,105 @@ TEST(ClientKeyInput, DefaultSplitBindingsUseTypedPaneOperation) {
     ASSERT_TRUE(panes);
     EXPECT_EQ(panes->size(), 3U);
     EXPECT_EQ(std::ranges::count(*panes, true, &PaneSnapshot::active), 1);
+}
+
+/** @brief Window creation retains coalesced shell input until routing resolves the new selected
+ * pane. */
+TEST(ClientKeyInput, NewWindowRetainsSuffixUntilSelectionIsResolved) {
+    Server server;
+    const auto original = server.create_session("window-key", "/bin/cat");
+    ASSERT_TRUE(original);
+    const auto reserved = server.create_window(original->id, 2, "reserved", "/bin/cat");
+    ASSERT_TRUE(reserved);
+    const auto reserved_panes = server.panes(reserved->window);
+    ASSERT_TRUE(reserved_panes);
+    ASSERT_EQ(reserved_panes->size(), 1U);
+    const auto reserved_pane = reserved_panes->front().id;
+    const auto other = server.create_session("other-window-key", "/bin/cat");
+    ASSERT_TRUE(other);
+    const auto client = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(client);
+    auto compatibility = protocol::tmux::TmuxCompatibilityPolicy{}.assess(
+        protocol::tmux::legacy_profile,
+        protocol::tmux::ProtocolDirection::stock_client_to_cxx_server,
+        protocol::tmux::ConnectionMode::control);
+    ASSERT_TRUE(StockClientLifecycle::identify_command(server, *client, std::move(compatibility)));
+    ASSERT_TRUE(server.attach_client(*client, original->id));
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    ASSERT_TRUE(catalogs->key_tables.contains("prefix", KeyCode{'c'}));
+    ClientKeyInput input;
+    const auto empty_capacity = input.read_capacity();
+    const std::string suffix = "printf '%s-%s\\n' WINDOW CREATED\n";
+    std::string burst;
+    burst.push_back('\x02');
+    burst.push_back('c');
+    burst.append(suffix);
+    ASSERT_TRUE(input.append(burst));
+    const ClientSelection original_selection{original->id, original->link, original->window,
+                                             original->pane};
+
+    const auto created = input.route_pending(server, *client, original_selection, default_prefixes,
+                                             262144, catalogs->key_tables);
+
+    ASSERT_TRUE(created);
+    ASSERT_EQ(*created, KeyBindingEffect::client_selection_changed);
+    EXPECT_EQ(input.read_capacity(), empty_capacity - suffix.size());
+    const auto links = server.window_links(original->id);
+    ASSERT_TRUE(links);
+    ASSERT_EQ(links->size(), 3U);
+    const auto old_link = std::ranges::find(*links, original->link, &WindowLinkSnapshot::id);
+    ASSERT_NE(old_link, links->end());
+    EXPECT_EQ(old_link->index, 0U);
+    EXPECT_EQ(old_link->window, original->window);
+    const auto reserved_link = std::ranges::find(*links, reserved->id, &WindowLinkSnapshot::id);
+    ASSERT_NE(reserved_link, links->end());
+    EXPECT_EQ(reserved_link->index, 2U);
+    EXPECT_EQ(reserved_link->window, reserved->window);
+    const auto fresh_link = std::ranges::find(*links, 1U, &WindowLinkSnapshot::index);
+    ASSERT_NE(fresh_link, links->end());
+    const auto sessions = server.sessions();
+    const auto selected = std::ranges::find(sessions, original->id, &SessionSnapshot::id);
+    ASSERT_NE(selected, sessions.end());
+    EXPECT_EQ(selected->link, fresh_link->id);
+    EXPECT_EQ(selected->window, fresh_link->window);
+    EXPECT_NE(selected->window, original->window);
+    EXPECT_NE(selected->window, reserved->window);
+    EXPECT_NE(selected->pane, original->pane);
+    EXPECT_NE(selected->pane, reserved_pane);
+    EXPECT_FALSE(server.pane_pty_write_pending(selected->pane));
+    EXPECT_FALSE(server.pane_pty_write_pending(original->pane));
+    EXPECT_FALSE(server.pane_pty_write_pending(reserved_pane));
+    EXPECT_FALSE(server.pane_pty_write_pending(other->pane));
+    const ClientSelection new_selection{selected->id, selected->link, selected->window,
+                                        selected->pane};
+
+    const auto admitted = input.route_pending(server, *client, new_selection, default_prefixes,
+                                              262144, catalogs->key_tables);
+
+    ASSERT_TRUE(admitted);
+    EXPECT_EQ(*admitted, KeyBindingEffect::pane_program_input_changed);
+    EXPECT_EQ(input.read_capacity(), empty_capacity);
+    EXPECT_TRUE(server.pane_pty_write_pending(selected->pane));
+    EXPECT_FALSE(server.pane_pty_write_pending(original->pane));
+    EXPECT_FALSE(server.pane_pty_write_pending(reserved_pane));
+    EXPECT_FALSE(server.pane_pty_write_pending(other->pane));
+    const auto after = server.sessions();
+    const auto unchanged = std::ranges::find(after, other->id, &SessionSnapshot::id);
+    ASSERT_NE(unchanged, after.end());
+    EXPECT_EQ(unchanged->link, other->link);
+    EXPECT_EQ(unchanged->window, other->window);
+    EXPECT_EQ(unchanged->pane, other->pane);
+    EXPECT_EQ(server.window_links(original->id)->size(), 3U);
+    const auto other_links = server.window_links(other->id);
+    ASSERT_TRUE(other_links);
+    ASSERT_EQ(other_links->size(), 1U);
+    EXPECT_EQ(other_links->front().id, other->link);
+    ASSERT_TRUE(await_pane_output(server, selected->pane, "WINDOW-CREATED"));
+    const auto old_output = server.read_pane_output(original->pane);
+    ASSERT_TRUE(old_output);
+    EXPECT_EQ(old_output->find("WINDOW-CREATED"), std::string::npos);
+    EXPECT_FALSE(server.pane_pty_write_pending(original->pane));
 }
 
 /** @brief A large batch of harmless window keys leaves ordered input for another routing turn. */

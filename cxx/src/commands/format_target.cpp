@@ -40,27 +40,6 @@ const WindowLinkSnapshot *window_membership(const FormatSessionTarget &session, 
     const auto found = std::ranges::find(session.links, window, &WindowLinkSnapshot::window);
     return found == session.links.end() ? nullptr : &*found;
 }
-/** @brief Validate a stored default's live session, exact membership, shared window, and pane
- * relationship. */
-Result<bool> valid_current_target(const FormatTargets &targets, const CommandTarget &current) {
-    for (const auto &session : targets.sessions) {
-        if (session.values.session.id != current.session)
-            continue;
-        const auto link =
-            std::ranges::find(session.links, current.window_link, &WindowLinkSnapshot::id);
-        if (link == session.links.end() || link->session != current.session ||
-            link->window != current.window)
-            return false;
-        auto panes = ListPanes::execute(targets.server, {current.window});
-        if (!panes) {
-            if (panes.error().code == TmuxErrorCode::not_found)
-                return false;
-            return std::unexpected(panes.error());
-        }
-        return std::ranges::find(*panes, current.pane, &PaneSnapshot::id) != panes->end();
-    }
-    return false;
-}
 /** @brief Resolve an identity through the attached session or its sole owning session context. */
 Result<FormatWindowTarget> resolve_window_identity(const FormatTargets &targets, WindowId window) {
     if (targets.attached) {
@@ -134,7 +113,7 @@ Result<FormatTargets> capture_format_targets(CommandInvocation &invocation) {
                                      selection->previous_link});
     }
     if (invocation.context.current) {
-        const auto valid = valid_current_target(captured, *invocation.context.current);
+        const auto valid = command_target_is_live(invocation.server, *invocation.context.current);
         if (!valid)
             return std::unexpected(valid.error());
         if (*valid)

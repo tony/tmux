@@ -11,6 +11,8 @@
 
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
+#include <tmux_cxx/window/operations/create_window.hpp>
+#include <tmux_cxx/window_link/operations/select_window.hpp>
 
 #include <array>
 #include <gtest/gtest.h>
@@ -34,6 +36,8 @@ TEST(WindowLayoutCommands, DependenciesRejectIncompleteCatalogs) {
                                SelectLayout::description.id, NextLayout::description.id,
                                PreviousLayout::description.id}) {
         protocol::native::OperationRegistry operations;
+        ASSERT_TRUE(operations.add<CreateWindow>());
+        ASSERT_TRUE(operations.add<SelectWindow>());
         if (omitted != ListSessions::description.id) {
             ASSERT_TRUE(operations.add<ListSessions>());
         }

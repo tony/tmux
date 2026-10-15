@@ -26,7 +26,7 @@ AttachSessionCommand::execute(commands::CommandInvocation &invocation, Request r
     auto session =
         request.target
             ? commands::resolve_session_target(invocation.server, *request.target)
-            : SessionSelection::default_target(invocation.server, invocation.context.client);
+            : SessionSelection::attachment_target(invocation.server, invocation.context.client);
     if (!session) {
         return std::unexpected(session.error());
     }

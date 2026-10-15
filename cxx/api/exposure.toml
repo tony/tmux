@@ -181,7 +181,7 @@ node = "createWindow"
 id = 29
 identity = "window.create"
 result = "window_link"
-parameters = [{ name = "session", kind = "session_id" }, { name = "index", kind = "index" }, { name = "name", kind = "text" }, { name = "command", kind = "text", default = "/bin/sh" }]
+parameters = [{ name = "session", kind = "session_id" }, { name = "index", kind = "index", request_kind = "optional_index" }, { name = "name", kind = "text", request_kind = "optional_text" }, { name = "command", kind = "text", default = "/bin/sh" }]
 
 [[operations]]
 type = "SelectWindow"

@@ -144,14 +144,17 @@ class Server {
     Result<WindowSnapshot> next_layout(WindowId window);
     /** @copybrief tmux_cxx::ServerConnection::previous_layout */
     Result<WindowSnapshot> previous_layout(WindowId window);
-    /** @copybrief tmux_cxx::ServerConnection::create_window
+    /** @brief Create an unselected window, its first membership, and its PTY-backed pane.
      *
      * Names require UTF-8, at most 128 bytes, and no ASCII controls or DEL. */
-    Result<WindowLinkSnapshot> create_window(SessionId session, std::uint32_t index,
-                                             std::string name, std::string command = "/bin/sh");
+    Result<WindowLinkSnapshot>
+    create_window(SessionId session, std::optional<std::uint32_t> index,
+                  std::optional<std::string> name, std::string command = "/bin/sh",
+                  std::optional<terminal::CellSize> initial_size = std::nullopt);
     /** @brief Select a live membership in its owning session without changing other sessions'
      * selections. */
-    Result<SessionSnapshot> select_window(WindowLinkId window_link);
+    Result<SessionSnapshot> select_window(WindowLinkId window_link,
+                                          std::optional<terminal::CellSize> size = std::nullopt);
     /** @copybrief tmux_cxx::ServerConnection::next_window */
     Result<SessionSnapshot> next_window(SessionId session);
     /** @copybrief tmux_cxx::ServerConnection::previous_window */

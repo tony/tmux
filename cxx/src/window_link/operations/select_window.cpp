@@ -7,28 +7,30 @@
 #include <algorithm>
 
 namespace tmux_cxx {
-Result<SessionSnapshot> Server::select_window(WindowLinkId window_link) {
+Result<SessionSnapshot> Server::select_window(WindowLinkId window_link,
+                                              std::optional<terminal::CellSize> size) {
     const auto link = state_->window_links.find(window_link);
     if (link == state_->window_links.end()) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::not_found, "window membership no longer exists"});
     }
+    if (size && !valid_window_size(*size))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "invalid window selection dimensions"});
     auto &session = state_->sessions.at(link->second.session);
     if (session.current != window_link) {
         auto previous_windows = session.previous_windows;
         std::erase(previous_windows, window_link);
         previous_windows.insert(previous_windows.begin(), session.current);
-        const Client *latest_client = nullptr;
-        for (const auto &[client_id, client] : state_->clients) {
-            (void)client_id;
-            if (client->session == session.id && client->terminal && client->terminal->active() &&
-                (!latest_client || client->revision > latest_client->revision)) {
-                latest_client = client.get();
-            }
+        if (!size) {
+            auto offered = LatestClientWindowSize::client_offer(*this, session.id);
+            if (!offered)
+                return std::unexpected(offered.error());
+            size = *offered;
         }
-        if (latest_client) {
-            if (auto resized = LatestClientWindowSize::apply_to_window(
-                    *this, link->second.window, latest_client->terminal->size());
+        if (size) {
+            if (auto resized =
+                    LatestClientWindowSize::apply_to_window(*this, link->second.window, *size);
                 !resized) {
                 return std::unexpected(resized.error());
             }
@@ -43,7 +45,7 @@ SelectWindow::Request SelectWindow::read(protocol::native::NativePayloadReader &
     return {WindowLinkId{reader.u64()}};
 }
 Result<SelectWindow::Response> SelectWindow::execute(Server &server, Request request) {
-    return server.select_window(request.window_link);
+    return server.select_window(request.window_link, request.size);
 }
 protocol::native::OperationReply SelectWindow::write(Response response) {
     protocol::native::NativePayloadWriter reply;

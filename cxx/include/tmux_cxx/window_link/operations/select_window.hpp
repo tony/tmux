@@ -2,6 +2,9 @@
 
 #include <tmux_cxx/protocol/native/operation.hpp>
 #include <tmux_cxx/session/session_snapshot.hpp>
+#include <tmux_cxx/terminal/terminal_snapshot.hpp>
+
+#include <optional>
 
 namespace tmux_cxx {
 /** @brief Declare selection of a shared window through one session-owned membership. */
@@ -9,6 +12,8 @@ struct SelectWindow {
     /** @brief Resolve this membership against the server's current graph at execution. */
     struct Request {
         WindowLinkId window_link; ///< Membership whose owning session selects its shared window.
+        std::optional<terminal::CellSize> size =
+            std::nullopt; ///< Engine-only captured offer; absent native requests resolve clients.
     };
     using Response =
         SessionSnapshot; ///< Owning session with its resulting window and pane selection.

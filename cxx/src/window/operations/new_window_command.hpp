@@ -14,10 +14,10 @@ namespace tmux_cxx {
 struct NewWindowCommand {
     /** @brief Retain creation arguments while resolving the session and index only at execution. */
     struct Request {
-        SessionWindowTarget target; ///< Destination session and optional explicit index.
-        std::string name;           ///< Explicit literal window name.
-        std::string command;        ///< First pane's shell command.
-        bool detached;              ///< Preserve current selection when the -d flag was supplied.
+        std::optional<SessionWindowTarget> target; ///< Explicit destination, or queued defaults.
+        std::optional<std::string> name;           ///< Explicit name, or an initial program name.
+        std::string command = "/bin/sh";           ///< First pane's shell command.
+        bool detached = false; ///< Preserve current selection when the -d flag was supplied.
     };
     static constexpr std::array<std::string_view, 1> aliases{"neww"}; ///< Alternate tmux spelling.
     static constexpr std::array operations{
@@ -26,7 +26,7 @@ struct NewWindowCommand {
     ///< Creation, selection, and target queries.
     /** @brief Borrow command spellings and every operation used by its execution. */
     static constexpr commands::CommandDescription description{"new-window", aliases, operations};
-    /** @brief Require an explicit session and name, optional -d, and at most one shell command. */
+    /** @brief Parse optional target/name/detachment and at most one literal shell command. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Create through typed operations, then select and retain the new command target unless
      * detached.

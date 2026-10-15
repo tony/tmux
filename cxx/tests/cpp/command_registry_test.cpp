@@ -18,6 +18,7 @@
 #include "window/operations/select_layout_command.hpp"
 #include "window/register_operations.hpp"
 #include "window_link/register_operations.hpp"
+#include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/session/operations/list_sessions.hpp>
 
@@ -305,6 +306,12 @@ TEST(CommandRegistry, WindowCommandsSelectSessionMemberships) {
     ASSERT_TRUE(second);
     const auto client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(client);
+    ASSERT_TRUE(StockClientLifecycle::identify_command(
+        server, *client,
+        protocol::tmux::TmuxCompatibilityPolicy{}.assess(
+            protocol::tmux::modern_profile,
+            protocol::tmux::ProtocolDirection::stock_client_to_cxx_server,
+            protocol::tmux::ConnectionMode::command)));
     commands::CommandContext command_context{*client};
     commands::CommandInvocation invocation{server, command_context};
 

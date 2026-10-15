@@ -3,8 +3,8 @@
 #include "server/state.hpp"
 
 namespace tmux_cxx {
-Result<SessionId> SessionSelection::default_target(const Server &server,
-                                                   std::optional<ClientId> client) {
+Result<SessionId> SessionSelection::attachment_target(const Server &server,
+                                                      std::optional<ClientId> client) {
     if (client) {
         const auto invoking = server.state_->clients.find(*client);
         if (invoking == server.state_->clients.end())
@@ -33,6 +33,21 @@ Result<SessionId> SessionSelection::default_target(const Server &server,
             preferred = candidate;
             preferred_attached = attached;
         }
+    }
+    if (preferred == server.state_->sessions.end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "no sessions"});
+    return preferred->first;
+}
+
+Result<SessionId> SessionSelection::most_recent(const Server &server) {
+    auto preferred = server.state_->sessions.end();
+    for (auto candidate = server.state_->sessions.begin();
+         candidate != server.state_->sessions.end(); ++candidate) {
+        if (preferred == server.state_->sessions.end() ||
+            candidate->second.activity > preferred->second.activity ||
+            (candidate->second.activity == preferred->second.activity &&
+             candidate->second.name < preferred->second.name))
+            preferred = candidate;
     }
     if (preferred == server.state_->sessions.end())
         return std::unexpected(TmuxError{TmuxErrorCode::not_found, "no sessions"});

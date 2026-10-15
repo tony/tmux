@@ -287,7 +287,7 @@ add_library(tmux_cxx_server STATIC
   src/protocol/tmux/control/session_renamed.cpp
   src/protocol/tmux/control/sessions_changed.cpp
   src/protocol/native/server_request.cpp
-  src/commands/command_catalog.cpp src/commands/command_registry.cpp
+  src/commands/command_context.cpp src/commands/command_catalog.cpp src/commands/command_registry.cpp
   src/commands/command_list.cpp src/commands/command_queue.cpp src/commands/command_text.cpp
   src/configuration/source_file_reader.cpp src/configuration/server_source_files.cpp
   src/configuration/source_file_command.cpp
@@ -394,7 +394,8 @@ add_library(tmux_cxx_server STATIC
   src/window/operations/select_layout.cpp src/window/operations/select_layout_command.cpp
   src/window/operations/next_layout.cpp src/window/operations/next_layout_command.cpp
   src/window/operations/previous_layout.cpp src/window/operations/previous_layout_command.cpp
-  src/window/register_key_bindings.cpp src/window/operations/next_layout_key_binding.cpp
+  src/window/register_key_bindings.cpp src/window/operations/create_window_key_binding.cpp
+  src/window/operations/next_layout_key_binding.cpp
   src/window/register_commands.cpp src/window/operations/new_window_command.cpp
   src/window_link/register_operations.cpp
   src/window_link/register_commands.cpp src/window_link/window_target.cpp
@@ -604,6 +605,7 @@ if(BUILD_TESTING)
     tests/cpp/window_layout_commands_test.cpp
     tests/cpp/command_registry_test.cpp tests/cpp/control_command_line_test.cpp
     tests/cpp/session_target_test.cpp tests/cpp/session_defaults_test.cpp
+    tests/cpp/window_defaults_test.cpp tests/cpp/window_name_test.cpp
     tests/cpp/session_window_selection_test.cpp
     tests/cpp/read_layout_status_test.cpp
     tests/cpp/tmux_format_test.cpp
@@ -797,6 +799,8 @@ install(TARGETS tmux_cxx_connection tmux_cxx_server tmux_cxx_terminal tmux_cxx_t
 install(FILES "${vterm_archive}" DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES "${vterm_source}/LICENSE" DESTINATION ${CMAKE_INSTALL_DATADIR}/tmux-cxx/licenses
   RENAME libvterm.txt)
+install(FILES third_party/licenses/tmux_window_name.txt
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/tmux-cxx/licenses RENAME tmux_window_name.txt)
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(EXPORT tmux_cxxTargets NAMESPACE tmux_cxx:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/tmux_cxx)
 configure_package_config_file(cmake/tmux_cxxConfig.cmake.in

@@ -6,6 +6,7 @@
 #include "session/operations/create_session_command.hpp"
 #include "session/session_selection.hpp"
 #include "support/descriptor_limit_guard.hpp"
+#include "support/pane_output.hpp"
 
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
@@ -51,27 +52,7 @@ Result<commands::CommandOutcome> attach_default(Server &server, commands::Comman
     return AttachSessionCommand::execute(invocation, std::move(*request));
 }
 
-/** @brief Drain owned pane readiness until its program reports the expected initial dimensions. */
-bool await_initial_size(Server &server, PaneId pane, std::string_view expected) {
-    using Clock = std::chrono::steady_clock;
-    const auto deadline = Clock::now() + std::chrono::milliseconds(750);
-    const auto descriptors = server.pane_pty_descriptors();
-    const auto descriptor = std::ranges::find(descriptors, pane, &std::pair<PaneId, int>::first);
-    if (descriptor == descriptors.end())
-        return false;
-    while (Clock::now() < deadline) {
-        server.advance_pane_pty_io(pane);
-        const auto output = server.read_pane_output(pane);
-        if (output && output->find(expected) != output->npos)
-            return true;
-        const auto remaining =
-            std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()).count();
-        pollfd ready{descriptor->second, POLLIN, 0};
-        if (::poll(&ready, 1, static_cast<int>(std::max<std::int64_t>(0, remaining))) <= 0)
-            return false;
-    }
-    return false;
-}
+using test::await_pane_output;
 } // namespace
 
 /** @brief Programs receive validated initial dimensions before their first instruction executes. */
@@ -84,7 +65,7 @@ TEST(SessionDefaults, InitialProgramGeometryPrecedesSpawn) {
     EXPECT_TRUE(server.pane_pty_descriptors().empty());
     const auto created = server.create_session("initial-size", "stty size; exec /bin/cat", {8, 60});
     ASSERT_TRUE(created);
-    EXPECT_TRUE(await_initial_size(server, created->pane, "8 60\r\n"));
+    EXPECT_TRUE(await_pane_output(server, created->pane, "8 60\r\n"));
     const auto text = server.read_pane_text(created->pane);
     ASSERT_TRUE(text);
     EXPECT_EQ(text->rows, 8);
@@ -115,7 +96,7 @@ TEST(SessionDefaults, AttachedCreationStartsAtInvokingTerminalGeometry) {
     const std::array<std::string, 3> arguments{"-s", "terminal-size", "stty size; exec /bin/cat"};
     ASSERT_TRUE(run_new(server, context, arguments));
     ASSERT_TRUE(context.current);
-    EXPECT_TRUE(await_initial_size(server, context.current->pane, "9 61\r\n"));
+    EXPECT_TRUE(await_pane_output(server, context.current->pane, "9 61\r\n"));
     const auto text = server.read_pane_text(context.current->pane);
     ASSERT_TRUE(text);
     EXPECT_EQ(text->rows, 9);
@@ -280,7 +261,7 @@ TEST(SessionDefaults, InputAndResumeChangeDefaultActivity) {
     ASSERT_TRUE(identify_control(server, *control));
     ASSERT_TRUE(server.attach_client(*terminal, first->id));
     ASSERT_TRUE(server.attach_client(*control, second->id));
-    EXPECT_EQ(SessionSelection::default_target(server), second->id);
+    EXPECT_EQ(SessionSelection::attachment_target(server), second->id);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
     const auto prefix = server.session_prefix_keys(first->id);
@@ -291,12 +272,12 @@ TEST(SessionDefaults, InputAndResumeChangeDefaultActivity) {
     ASSERT_TRUE(input.route_pending(server, *terminal,
                                     {first->id, first->link, first->window, first->pane}, *prefix,
                                     16, catalogs->key_tables));
-    EXPECT_EQ(SessionSelection::default_target(server), first->id);
+    EXPECT_EQ(SessionSelection::attachment_target(server), first->id);
     ASSERT_TRUE(server.attach_client(*control, second->id));
-    EXPECT_EQ(SessionSelection::default_target(server), second->id);
+    EXPECT_EQ(SessionSelection::attachment_target(server), second->id);
     ASSERT_TRUE(StockClientLifecycle::resume(server, *terminal));
-    EXPECT_EQ(SessionSelection::default_target(server), first->id);
+    EXPECT_EQ(SessionSelection::attachment_target(server), first->id);
     ASSERT_TRUE(server.rename_session(second->id, "renamed"));
-    EXPECT_EQ(SessionSelection::default_target(server), first->id);
+    EXPECT_EQ(SessionSelection::attachment_target(server), first->id);
 }
 } // namespace tmux_cxx

@@ -1,13 +1,14 @@
 #include "new_window_command.hpp"
 
 #include "commands/session_target.hpp"
+#include "window/window_size.hpp"
 
 namespace tmux_cxx {
 namespace {
 /** @brief Report the exact implemented new-window grammar. */
 TmuxError new_window_syntax_error() {
     return {TmuxErrorCode::invalid_argument,
-            "supported syntax: new-window [-d] -t session[:index] -n name [command]"};
+            "supported syntax: new-window [-d] [-t session[:index]] [-n name] [--] [command]"};
 }
 } // namespace
 Result<NewWindowCommand::Request> NewWindowCommand::read(std::span<const std::string> arguments) {
@@ -39,6 +40,11 @@ Result<NewWindowCommand::Request> NewWindowCommand::read(std::span<const std::st
             if (name->find("#{") != name->npos) {
                 return std::unexpected(new_window_syntax_error());
             }
+        } else if (argument == "--") {
+            if (command || index + 2 < arguments.size())
+                return std::unexpected(new_window_syntax_error());
+            if (index + 1 < arguments.size())
+                command = arguments[++index];
         } else {
             if (argument.starts_with('-') || command || index + 1 != arguments.size()) {
                 return std::unexpected(new_window_syntax_error());
@@ -46,39 +52,29 @@ Result<NewWindowCommand::Request> NewWindowCommand::read(std::span<const std::st
             command = argument;
         }
     }
-    if (!target || !name) {
-        return std::unexpected(new_window_syntax_error());
-    }
-    return Request{std::move(*target), std::move(*name), command.value_or("/bin/sh"), detached};
+    return Request{std::move(target), std::move(name), command.value_or("/bin/sh"), detached};
 }
 Result<commands::CommandOutcome> NewWindowCommand::execute(commands::CommandInvocation &invocation,
                                                            Request request) {
     const auto session =
-        commands::resolve_session_target(invocation.server, request.target.session);
+        request.target
+            ? commands::resolve_session_target(invocation.server, request.target->session)
+            : commands::resolve_session_target(invocation.server, invocation.context);
     if (!session) {
         return std::unexpected(session.error());
     }
-    auto index = request.target.index;
-    if (!index) {
-        const auto links = invocation.server.window_links(*session);
-        if (!links) {
-            return std::unexpected(links.error());
-        }
-        index = 0;
-        for (const auto &link : *links) {
-            if (link.index != *index) {
-                break;
-            }
-            ++*index;
-        }
-    }
+    const auto size = LatestClientWindowSize::initial_size(invocation.server, *session,
+                                                           invocation.context.client);
+    if (!size)
+        return std::unexpected(size.error());
     const auto created = CreateWindow::execute(
-        invocation.server, {*session, *index, std::move(request.name), std::move(request.command)});
+        invocation.server, {*session, request.target ? request.target->index : std::nullopt,
+                            std::move(request.name), std::move(request.command), *size});
     if (!created) {
         return std::unexpected(created.error());
     }
     if (!request.detached) {
-        const auto selected = SelectWindow::execute(invocation.server, {created->id});
+        const auto selected = SelectWindow::execute(invocation.server, {created->id, *size});
         if (!selected) {
             return std::unexpected(selected.error());
         }
