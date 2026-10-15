@@ -10,7 +10,6 @@ namespace tmux_cxx::protocol::native {
 namespace {
 constexpr std::size_t compatibility_list_limit = 128; ///< Bound each report list on native input.
 constexpr std::size_t compatibility_name_limit = 128; ///< Bound commands and quirk identities.
-constexpr std::size_t compatibility_note_limit = 512; ///< Bound evidence and limitation entries.
 
 /** @brief Encode one bounded UTF-8 report list without admitting embedded NUL bytes. */
 void write_compatibility_text(NativePayloadWriter &writer, const std::vector<std::string> &texts,
@@ -135,8 +134,8 @@ void NativePayloadWriter::stock_compatibility(
     u16(std::to_underlying(compatibility.verification));
     write_compatibility_text(*this, compatibility.commands, compatibility_name_limit);
     write_compatibility_text(*this, compatibility.quirks, compatibility_name_limit);
-    write_compatibility_text(*this, compatibility.evidence, compatibility_note_limit);
-    write_compatibility_text(*this, compatibility.limitations, compatibility_note_limit);
+    write_compatibility_text(*this, compatibility.evidence, compatibility_note_byte_limit);
+    write_compatibility_text(*this, compatibility.limitations, compatibility_note_byte_limit);
 }
 std::uint64_t NativePayloadReader::integer(std::size_t width) {
     if (width > bytes_.size() - offset_) {
@@ -248,8 +247,8 @@ protocol::tmux::StockConnectionCompatibility NativePayloadReader::stock_compatib
         read_compatibility_enum(*this, CompatibilityVerification::passed_baseline);
     compatibility.commands = read_compatibility_text(*this, compatibility_name_limit);
     compatibility.quirks = read_compatibility_text(*this, compatibility_name_limit);
-    compatibility.evidence = read_compatibility_text(*this, compatibility_note_limit);
-    compatibility.limitations = read_compatibility_text(*this, compatibility_note_limit);
+    compatibility.evidence = read_compatibility_text(*this, compatibility_note_byte_limit);
+    compatibility.limitations = read_compatibility_text(*this, compatibility_note_byte_limit);
     if (compatibility.profile.empty() || compatibility.profile.size() > compatibility_name_limit ||
         !text::valid_utf8(compatibility.profile) ||
         compatibility.profile.find('\0') != std::string::npos ||

@@ -57,7 +57,8 @@ constexpr ProtocolQuirkDescription protocol_quirk(ProtocolQuirk quirk) {
                 ProtocolDirection::stock_client_to_cxx_server,
                 static_cast<std::uint8_t>(1U << static_cast<unsigned>(ConnectionMode::interactive)),
                 "basic copy keys use the shared C++ paste-buffer operation",
-                "default copy-pipe keys store an automatic server buffer and cancel copy mode; "
+                "registered copy-pipe key actions store an automatic server buffer and cancel copy "
+                "mode; "
                 "clipboard, copy-command, and external pipelines are not invoked",
                 true};
     case ProtocolQuirk::layout_requests_validate_before_effects:

@@ -291,7 +291,8 @@ void flush_connection_output(AcceptedConnection &connection) {
 
 /** @brief Adopt a same-user socket with nonblocking IO under the connection bound. */
 bool adopt_connection(OwnedFd accepted_socket_owner, AcceptedProtocol accepted_protocol,
-                      Server &server, std::vector<AcceptedConnection> &connections) {
+                      Server &server, const key_table::KeyTableCatalog &key_tables,
+                      std::vector<AcceptedConnection> &connections) {
     const auto accepted_socket = accepted_socket_owner.get();
     ucred peer_credential{};
     socklen_t credential_size = sizeof(peer_credential);
@@ -311,7 +312,8 @@ bool adopt_connection(OwnedFd accepted_socket_owner, AcceptedProtocol accepted_p
         if (!client_id) {
             return false;
         }
-        connection.protocol_state.emplace<tmux_wire::AcceptedClientProtocol>(*client_id);
+        connection.protocol_state.emplace<tmux_wire::AcceptedClientProtocol>(*client_id,
+                                                                             key_tables);
     } else {
         connection.protocol_state.emplace<NativeRequestState>();
     }
@@ -321,11 +323,13 @@ bool adopt_connection(OwnedFd accepted_socket_owner, AcceptedProtocol accepted_p
 
 /** @brief Accept one peer through the same admission path used by inherited first clients. */
 void accept_connection(int listening_socket, AcceptedProtocol accepted_protocol, Server &server,
+                       const key_table::KeyTableCatalog &key_tables,
                        std::vector<AcceptedConnection> &connections) {
     OwnedFd accepted_socket(
         ::accept4(listening_socket, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
     if (accepted_socket.get() >= 0)
-        adopt_connection(std::move(accepted_socket), accepted_protocol, server, connections);
+        adopt_connection(std::move(accepted_socket), accepted_protocol, server, key_tables,
+                         connections);
 }
 
 /** @brief Dispose closed or expired connections and end their connection-lifetime clients. */
@@ -463,7 +467,7 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
     std::vector<AcceptedConnection> connections;
     if (initial_stock_socket.get() >= 0) {
         if (!adopt_connection(std::move(initial_stock_socket), AcceptedProtocol::stock_tmux, server,
-                              connections))
+                              api_catalogs->key_tables, connections))
             throw std::runtime_error("cannot adopt initial stock client");
         if (::prctl(PR_SET_PDEATHSIG, 0) < 0)
             throw std::runtime_error("cannot commit persistent daemon ownership");
@@ -737,11 +741,11 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
             resume_native_replies(server, connections);
         if ((poll_descriptors[0].revents & POLLIN) != 0) {
             accept_connection(stock_listener.descriptor(), AcceptedProtocol::stock_tmux, server,
-                              connections);
+                              api_catalogs->key_tables, connections);
         }
         if ((poll_descriptors[1].revents & POLLIN) != 0) {
             accept_connection(native_listener.descriptor(), AcceptedProtocol::native_api, server,
-                              connections);
+                              api_catalogs->key_tables, connections);
         }
     }
     const auto stopped = server.shutdown();

@@ -14,6 +14,7 @@
 #include <array>
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <variant>
 
 namespace tmux_cxx {
@@ -22,6 +23,9 @@ namespace commands {
 class CommandCatalog;
 struct CommandQueueEvent;
 } // namespace commands
+namespace key_table {
+class KeyTableCatalog;
+}
 namespace protocol::tmux {
 /** @brief Retain tmux wire state for one accepted client without owning its transport. */
 class AcceptedClientProtocol {
@@ -48,9 +52,10 @@ class AcceptedClientProtocol {
         bool descriptor_failed; ///< A descriptor reported an invalid or error state.
     };
 
-    /** @brief Bind accepted-client wire state to its server-owned client entity. */
-    explicit AcceptedClientProtocol(ClientId client_id)
-        : client_id_(client_id), file_reads_(client_id) {}
+    /** @brief Bind accepted-client wire state to its entity and frozen keys, which outlive this
+     * protocol. */
+    AcceptedClientProtocol(ClientId client_id, const key_table::KeyTableCatalog &keys)
+        : client_id_(client_id), key_tables_(keys), file_reads_(client_id) {}
     /** @brief Consume bounded traffic and transferred descriptors; protocol failures close
      * admission before subsequent command effects. */
     Result<TransportAction>
@@ -233,6 +238,8 @@ class AcceptedClientProtocol {
     Bytes inbound_bytes_;  ///< Partial stock frames retained across transport reads.
     Bytes outbound_bytes_; ///< Encoded replies produced by the current receive turn.
     ClientId client_id_;   ///< Server-owned client whose lifetime follows this stock connection.
+    std::reference_wrapper<const key_table::KeyTableCatalog>
+        key_tables_; ///< Stationary daemon catalog borrowed through connection teardown.
     ClientFileReads file_reads_; ///< Per-connection file identities and cancellation traffic.
     ProtocolPhase phase_{};      ///< Exclusive wire phase and its phase-specific ownership.
 };

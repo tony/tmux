@@ -7,10 +7,9 @@
 #include "commands/command_list.hpp"
 #include "configuration/server_source_files.hpp"
 #include "configuration/server_startup_configuration.hpp"
+#include "protocol/tmux/accepted_client_compatibility.hpp"
 #include "protocol/tmux/control/limits.hpp"
 #include "protocol/tmux/payload_codec.hpp"
-#include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
-#include <tmux_cxx/protocol/tmux/protocol_quirk.hpp>
 #include <tmux_cxx/server/server.hpp>
 
 #include <stdexcept>
@@ -192,11 +191,12 @@ void AcceptedClientProtocol::deliver_command_event(Server &server,
         running->exit_status = 1;
     } else if (event.outcome->continuation == commands::ClientContinuation::attached &&
                !running->attached) {
-        auto compatibility = TmuxCompatibilityPolicy{}.assess(
-            running->admission.profile, ProtocolDirection::stock_client_to_cxx_server,
-            ConnectionMode::interactive);
-        compatibility.commands = catalog.spellings();
-        retain_protocol_quirks(running->admission.compatibility, compatibility);
+        const auto previous = server.stock_client_compatibility(client_id_);
+        if (!previous)
+            throw std::runtime_error(previous.error().message);
+        auto compatibility = assess_accepted_client_compatibility(
+            running->admission.profile, ConnectionMode::interactive, catalog, key_tables_.get(),
+            &*previous);
         if (auto updated =
                 StockClientLifecycle::update_stock_compatibility(server, client_id_, compatibility);
             !updated) {

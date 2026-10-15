@@ -7,11 +7,11 @@
 #include "configuration/server_source_files.hpp"
 #include "configuration/server_startup_configuration.hpp"
 #include "protocol/native/framing.hpp"
+#include "protocol/tmux/accepted_client_compatibility.hpp"
 #include "protocol/tmux/control/limits.hpp"
 #include "protocol/tmux/payload_codec.hpp"
 #include "session/session_event_reader.hpp"
 #include <tmux_cxx/client/operations/resize_client.hpp>
-#include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/protocol/tmux/protocol_quirk.hpp>
 #include <tmux_cxx/server/server.hpp>
 
@@ -338,13 +338,11 @@ void AcceptedClientProtocol::complete_identification(
         throw std::invalid_argument("stock identification has no selected profile");
     }
     const auto connection_mode = admitted_connection_mode(identifying->client_flags);
-    auto compatibility = TmuxCompatibilityPolicy{}.assess(
-        *identifying->selected_profile, ProtocolDirection::stock_client_to_cxx_server,
-        connection_mode);
+    auto compatibility = assess_accepted_client_compatibility(
+        *identifying->selected_profile, connection_mode, command_catalog, key_tables_.get());
     if (compatibility.support == CapabilitySupport::unsupported) {
         throw std::invalid_argument("requested stock connection mode is unsupported");
     }
-    compatibility.commands = command_catalog.spellings();
     auto selected_profile = *identifying->selected_profile;
     if (connection_mode == ConnectionMode::control) {
         auto control_channel = control::Channel::adopt(std::move(identifying->stdin_descriptor),

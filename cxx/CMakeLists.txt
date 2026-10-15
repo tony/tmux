@@ -277,6 +277,7 @@ add_library(tmux_cxx_server STATIC
   src/client/operations/read_stock_client_compatibility.cpp
   src/protocol/native/operation_catalog.cpp src/protocol/native/operation_registry.cpp
   src/protocol/tmux/accepted_client_protocol.cpp src/protocol/tmux/accepted_client_commands.cpp
+  src/protocol/tmux/accepted_client_compatibility.cpp
   src/protocol/tmux/accepted_client_output.cpp
   src/protocol/tmux/client_file_reads.cpp
   src/protocol/tmux/control/channel.cpp

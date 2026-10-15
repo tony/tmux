@@ -1,11 +1,16 @@
 #include "client/client_command_queue.hpp"
+#include "client/operations/attach_session_command.hpp"
 #include "client/stock_client_lifecycle.hpp"
+#include "key_table/key_binding_registry.hpp"
+#include "protocol/native/framing.hpp"
+#include "protocol/tmux/accepted_client_compatibility.hpp"
 #include "protocol/tmux/accepted_client_protocol.hpp"
 #include "protocol/tmux/imsg_codec.hpp"
 #include "protocol/tmux/payload_codec.hpp"
 #include "protocol/tmux/stock_command_exchange.hpp"
 #include "server/api_catalogs.hpp"
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
+#include <tmux_cxx/protocol/tmux/protocol_quirk.hpp>
 #include <tmux_cxx/protocol/tmux/stock_profile_detector.hpp>
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/wait_channel/operations/signal_wait_channel.hpp>
@@ -15,10 +20,215 @@
 #include <fcntl.h>
 #include <gtest/gtest.h>
 #include <pty.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
 namespace tmux_cxx::protocol::tmux {
+namespace {
+/** @brief Exercise support discovery without adding a production command or name branch. */
+struct SupportProbeCommand {
+    struct Request {}; ///< Argument-free session observation.
+    static constexpr std::array<std::string_view, 1> aliases{"support-alias"};
+    ///< Alternate spelling sharing the fixture's canonical identity.
+    static constexpr std::array operations{ListSessions::description.id};
+    ///< Actual query dependency admitted by the production operation catalog.
+    static constexpr std::array<std::string_view, 1> notes{"support-probe observes sessions"};
+    ///< Distinctive support fact shared with the fixture's key binding.
+    static constexpr commands::CommandDescription description{
+        "support-probe",
+        "support-probe",
+        aliases,
+        operations,
+        commands::ClientContinuation::unchanged,
+        commands::CommandOutput::none,
+        false,
+        notes};
+    ///< Static descriptor borrowed through the isolated catalog's lifetime.
+    /** @brief Accept only the fixture's declared argument-free syntax. */
+    static Result<Request> read(std::span<const std::string> arguments) {
+        if (!arguments.empty())
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "unexpected argument"});
+        return Request{};
+    }
+    /** @brief Invoke the declared session observation without printing command output. */
+    static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
+                                                    Request) {
+        auto sessions = ListSessions::execute(invocation.server, {});
+        if (!sessions)
+            return std::unexpected(sessions.error());
+        return commands::CommandOutcome{{}, commands::ClientContinuation::unchanged};
+    }
+};
+
+/** @brief Supply operation-backed keys whose support declarations central policy cannot know. */
+template <key_table::KeyCode Key> struct SupportProbeBinding {
+    static constexpr std::array<std::string_view, 2> notes{SupportProbeCommand::notes.front(),
+                                                           "support-probe key observes sessions"};
+    ///< Shared command fact and key-only fact used to prove report deduplication.
+    static constexpr key_table::KeyBindingDescription description{
+        "prefix", Key, "support-probe", SupportProbeCommand::operations, notes};
+    ///< Unfamiliar normalized key whose identity must survive frozen discovery.
+    /** @brief Reach the binding's declared observation without changing client selection. */
+    static Result<key_table::KeyBindingEffect>
+    execute(key_table::KeyBindingInvocation &invocation) {
+        auto sessions = ListSessions::execute(invocation.server, {});
+        if (!sessions)
+            return std::unexpected(sessions.error());
+        return key_table::KeyBindingEffect::client_selection_unchanged;
+    }
+};
+} // namespace
+
+/** @brief Every complete accepted-client report fits the existing native codec without losing
+ * command or key discovery. */
+TEST(TmuxProtocol, AcceptedFullCatalogFitsNativeReport) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    for (const auto &profile : {legacy_profile, modern_profile}) {
+        for (const auto mode :
+             {ConnectionMode::command, ConnectionMode::control, ConnectionMode::interactive}) {
+            SCOPED_TRACE(profile.name);
+            SCOPED_TRACE(static_cast<int>(mode));
+            const auto report = assess_accepted_client_compatibility(
+                profile, mode, catalogs->stock_commands, catalogs->key_tables);
+            native::NativePayloadWriter writer;
+            ASSERT_NO_THROW(writer.stock_compatibility(report));
+            EXPECT_LE(writer.bytes.size(), native::max_payload);
+            native::NativePayloadReader reader(writer.bytes);
+            const auto decoded = reader.stock_compatibility();
+            EXPECT_TRUE(reader.finished());
+            EXPECT_EQ(decoded.commands, report.commands);
+            EXPECT_EQ(decoded.limitations, report.limitations);
+        }
+    }
+}
+
+/** @brief Discover only registered canonical support and interactive keys, including aliases and
+ * unfamiliar identities. */
+TEST(TmuxProtocol, AcceptedCompatibilityUsesFrozenEntityDescriptions) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    commands::CommandRegistry commands;
+    ASSERT_TRUE(commands.add<SupportProbeCommand>());
+    const auto command_catalog = std::move(commands).freeze(catalogs->native_operations);
+    ASSERT_TRUE(command_catalog);
+    key_table::KeyBindingRegistry keys;
+    ASSERT_TRUE((keys.add<SupportProbeBinding<key_table::KeyCode{'v'}>>()));
+    ASSERT_TRUE((keys.add<SupportProbeBinding<key_table::KeyCode{
+                     key_table::home_key.value, key_table::KeyModifier::meta_control}>>()));
+    ASSERT_TRUE((keys.add<SupportProbeBinding<key_table::KeyCode{
+                     0x110100, static_cast<key_table::KeyModifier>(0x80)}>>()));
+    const auto key_catalog = std::move(keys).freeze(catalogs->native_operations);
+    ASSERT_TRUE(key_catalog);
+    for (const auto mode :
+         {ConnectionMode::command, ConnectionMode::control, ConnectionMode::interactive}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        const auto report = assess_accepted_client_compatibility(modern_profile, mode,
+                                                                 *command_catalog, *key_catalog);
+        EXPECT_EQ(report.direction, ProtocolDirection::stock_client_to_cxx_server);
+        EXPECT_EQ(report.commands, (std::vector<std::string>{"support-alias", "support-probe"}));
+        EXPECT_EQ(std::ranges::count(report.limitations, "supported syntax: support-probe"), 1);
+        EXPECT_EQ(std::ranges::count(report.limitations, SupportProbeCommand::notes.front()), 1);
+        EXPECT_EQ(std::ranges::count(report.limitations, "support-probe key observes sessions"),
+                  mode == ConnectionMode::interactive ? 1 : 0);
+        for (const auto key : {"v", "C-M-Home", "Key(0x110100,modifiers=0x80)"}) {
+            const auto binding = "key prefix " + std::string(key) + ": support-probe";
+            /** @brief Match a complete key description inside its bounded report group. */
+            const auto matches_binding = [&binding](const std::string &note) {
+                return note.find(binding) != std::string::npos;
+            };
+            EXPECT_EQ(std::ranges::count_if(report.limitations, matches_binding),
+                      mode == ConnectionMode::interactive ? 1 : 0);
+        }
+        for (const auto &limitation : report.limitations) {
+            EXPECT_EQ(limitation.find("new-window"), std::string::npos);
+            EXPECT_EQ(limitation.find("paste-buffer"), std::string::npos);
+            EXPECT_EQ(limitation.find("the prefix table contains"), std::string::npos);
+        }
+    }
+    const auto reverse = TmuxCompatibilityPolicy{}.assess_stock_server(modern_profile, "3.7",
+                                                                       ConnectionMode::interactive);
+    EXPECT_TRUE(reverse.commands.empty());
+    for (const auto &limitation : reverse.limitations)
+        EXPECT_EQ(limitation.find("support-probe"), std::string::npos);
+}
+
+/** @brief Identification and ordinary attachment retain lifecycle-activated quirks while using
+ * the supplied catalogs. */
+TEST(TmuxProtocol, AttachmentReassemblesCatalogSupportAndRetainsDynamicQuirks) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    commands::CommandRegistry commands;
+    ASSERT_TRUE(commands.add<SupportProbeCommand>());
+    ASSERT_TRUE(commands.add<AttachSessionCommand>());
+    const auto command_catalog = std::move(commands).freeze(catalogs->native_operations);
+    ASSERT_TRUE(command_catalog);
+    key_table::KeyBindingRegistry keys;
+    ASSERT_TRUE((keys.add<SupportProbeBinding<key_table::KeyCode{'v'}>>()));
+    const auto key_catalog = std::move(keys).freeze(catalogs->native_operations);
+    ASSERT_TRUE(key_catalog);
+    for (const auto &profile : {legacy_profile, modern_profile}) {
+        SCOPED_TRACE(profile.name);
+        int master = -1, slave = -1;
+        winsize dimensions{};
+        ASSERT_EQ(::openpty(&master, &slave, nullptr, nullptr, &dimensions), 0);
+        posix::OwnedFd master_owner(master), slave_owner(slave);
+        Server server;
+        const auto session = server.create_session("catalog-support", "/bin/cat");
+        ASSERT_TRUE(session);
+        const auto client = StockClientLifecycle::accept(server);
+        ASSERT_TRUE(client);
+        StockClientIdentification identification;
+        identification.terminal_type = "xterm-256color";
+        identification.process_id = static_cast<std::uint32_t>(::getpid());
+        StockCommandExchange exchange(profile);
+        const std::vector<std::string> arguments{"attach", "-t", "catalog-support"};
+        const auto frames = exchange.begin_command(identification, arguments);
+        ASSERT_TRUE(frames);
+        ASSERT_FALSE(frames->empty());
+        AcceptedClientProtocol protocol(*client, *key_catalog);
+        control::CommandSequence sequence;
+        for (const auto &frame : std::span(*frames).first(frames->size() - 1)) {
+            std::vector<posix::OwnedFd> transferred;
+            if (frame.descriptor != StockClientDescriptor::none)
+                transferred.emplace_back(::dup(slave));
+            ASSERT_TRUE(protocol.receive_client_traffic(frame.bytes, std::move(transferred), server,
+                                                        *command_catalog, sequence));
+        }
+        const auto identified = server.stock_client_compatibility(*client);
+        ASSERT_TRUE(identified);
+        EXPECT_EQ(identified->mode, ConnectionMode::command);
+        EXPECT_EQ(identified->commands, command_catalog->spellings());
+        EXPECT_TRUE(
+            std::ranges::contains(identified->limitations, SupportProbeCommand::notes.front()));
+        const auto quirk = protocol_quirk(ProtocolQuirk::zero_terminal_dimensions_use_defaults);
+        ASSERT_TRUE(std::ranges::contains(identified->quirks, quirk.name));
+        auto active = *identified;
+        ASSERT_TRUE(activate_protocol_quirk(
+            active, ProtocolQuirk::first_identified_client_starts_configuration));
+        ASSERT_TRUE(StockClientLifecycle::update_stock_compatibility(server, *client, active));
+        const auto command_header = decode_imsg_header(frames->back().bytes);
+        ASSERT_TRUE(command_header);
+        ASSERT_EQ(command_header->type, message_number(TmuxMessage::command));
+        ASSERT_TRUE(protocol.receive_client_traffic(frames->back().bytes, {}, server,
+                                                    *command_catalog, sequence));
+        ASSERT_EQ(server.clients().front().session, session->id);
+        const auto attached = server.stock_client_compatibility(*client);
+        ASSERT_TRUE(attached);
+        EXPECT_EQ(attached->mode, ConnectionMode::interactive);
+        EXPECT_EQ(attached->commands, command_catalog->spellings());
+        EXPECT_EQ(std::ranges::count(attached->quirks, quirk.name), 1);
+        EXPECT_EQ(std::ranges::count(attached->limitations, quirk.consequence), 1);
+        EXPECT_TRUE(std::ranges::contains(
+            attached->quirks,
+            protocol_quirk(ProtocolQuirk::first_identified_client_starts_configuration).name));
+        EXPECT_EQ(std::ranges::count(attached->limitations, SupportProbeCommand::notes.front()), 1);
+        EXPECT_TRUE(std::ranges::contains(attached->limitations, "key prefix v: support-probe"));
+    }
+}
+
 /** @brief Session destruction reports normal EXIT after restoration; explicit detach keeps DETACH.
  */
 TEST(TmuxProtocol, SessionDepartureSelectsExitWithoutChangingExplicitDetach) {
@@ -47,7 +257,7 @@ TEST(TmuxProtocol, SessionDepartureSelectsExitWithoutChangingExplicitDetach) {
             const std::vector<std::string> arguments{"attach-session", "-t", "departure"};
             const auto frames = exchange.begin_command(identification, arguments);
             ASSERT_TRUE(frames);
-            AcceptedClientProtocol protocol(*client);
+            AcceptedClientProtocol protocol(*client, catalogs->key_tables);
             control::CommandSequence sequence;
             for (const auto &frame : *frames) {
                 std::vector<posix::OwnedFd> transferred;
@@ -123,7 +333,7 @@ TEST(TmuxProtocol, DestroyedControlAttachmentDrainsBeforeExit) {
                          : std::vector<std::string>{"list-sessions"};
             const auto frames = exchange.begin_command(identification, arguments);
             ASSERT_TRUE(frames);
-            AcceptedClientProtocol protocol(*client);
+            AcceptedClientProtocol protocol(*client, catalogs->key_tables);
             control::CommandSequence sequence;
             for (const auto &frame : *frames) {
                 std::vector<posix::OwnedFd> transferred;
@@ -193,7 +403,7 @@ TEST(TmuxProtocol, EmptyStartupArgumentsRunDefaultWithoutChangingBlankControlInp
             StockCommandExchange exchange(profile);
             const auto frames = exchange.begin_command(identification, {});
             ASSERT_TRUE(frames);
-            AcceptedClientProtocol protocol(*client);
+            AcceptedClientProtocol protocol(*client, catalogs->key_tables);
             control::CommandSequence sequence;
             Bytes replies;
             for (const auto &frame : *frames) {
@@ -263,7 +473,7 @@ TEST(TmuxProtocol, ExitInputCancelsReadyStartupBeforeSuffix) {
                                                  "kill-session", "-t",           "retained"};
         const auto frames = exchange.begin_command(identification, arguments);
         ASSERT_TRUE(frames);
-        AcceptedClientProtocol protocol(*client);
+        AcceptedClientProtocol protocol(*client, catalogs->key_tables);
         control::CommandSequence sequence;
         for (const auto &frame : *frames) {
             std::vector<posix::OwnedFd> transferred;
@@ -494,33 +704,6 @@ TEST(TmuxProtocol, CompatibilitySeparatesEvidenceFromReleaseClaims) {
                                                        "zoom_resize_commits_final_geometry",
                                                        "copy_keys_store_server_buffer"}));
     EXPECT_FALSE(report.evidence.empty());
-    EXPECT_TRUE(std::ranges::contains(
-        report.limitations,
-        "ordinary-client borders use basic ASCII without capability-sensitive glyphs or styles"));
-    EXPECT_TRUE(std::ranges::contains(
-        report.limitations,
-        "prefix and prefix2 accept None, one ASCII byte, or C-a through C-z; broader tmux key "
-        "syntax is unsupported"));
-    EXPECT_TRUE(std::ranges::contains(
-        report.limitations,
-        "set-option supports -g or exact -t assignments for session prefix/prefix2 and window "
-        "mode-keys; -w forces window scope; unset and implicit targets are unsupported"));
-    EXPECT_TRUE(std::ranges::contains(
-        report.limitations,
-        "set-window-option/setw supports mode-keys emacs/vi through global defaults or exact "
-        "session:index targets; grouped flags are accepted when -t ends the group; stock "
-        "show-options and other window options remain unsupported"));
-    EXPECT_TRUE(std::ranges::contains(
-        report.limitations,
-        "the prefix table contains C-b send-prefix, quote and percent split, d detach, "
-        "c new-window, o next-pane, [ copy mode, ] default paste, z zoom, n/p window navigation, "
-        "Space layout cycling, and digit window indices; missing indices preserve selection and "
-        "attachment and report a bounded client error; configurable tables remain unsupported"));
-    EXPECT_TRUE(std::ranges::contains(
-        report.limitations,
-        "paste-buffer requires -t %pane and accepts an optional -b name; default paste selects "
-        "the newest automatic buffer; delete-after, custom separators, raw "
-        "paste, and bracketed paste are unsupported"));
 
     const auto control = TmuxCompatibilityPolicy{}.assess(
         legacy_profile, ProtocolDirection::stock_client_to_cxx_server, ConnectionMode::control);

@@ -18,6 +18,8 @@
 namespace tmux_cxx::protocol::native {
 constexpr std::size_t header_size = 12;      ///< Native framing prefix measured in bytes.
 constexpr std::size_t max_payload = 1048576; ///< Maximum payload bytes admitted per native frame.
+inline constexpr std::size_t compatibility_note_byte_limit = 512;
+///< Maximum UTF-8 bytes in one compatibility evidence or limitation entry.
 
 /** @brief Own bytes encoded using the native protocol's counted little-endian contract. */
 class NativePayloadWriter {
