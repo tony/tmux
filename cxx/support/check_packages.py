@@ -128,6 +128,29 @@ def inspect_source_distribution(archive: Path) -> None:
             expected = tomllib.load(lockfile)["libvterm"]["sha256"]
         if hashlib.sha256(payload.read()).hexdigest() != expected:
             raise RuntimeError("source distribution contains an unrecognized libvterm archive")
+        notice_path = "third_party/licenses/tmux_window_name.txt"
+        notice = next(
+            (member for member in members if member.name.endswith("/" + notice_path)), None
+        )
+        if notice is None:
+            raise RuntimeError("source distribution is missing window naming notices")
+        notice_payload = source.extractfile(notice)
+        if notice_payload is None or notice_payload.read() != (ROOT / notice_path).read_bytes():
+            raise RuntimeError("source distribution changed window naming notices")
+
+
+def inspect_python_wheel(archive: Path) -> None:
+    """Require the daemon payload and its unmodified donor notices in the built wheel."""
+    with zipfile.ZipFile(archive) as package:
+        members = package.namelist()
+        if "bin/tmux-cxx" not in members:
+            raise RuntimeError("Python wheel is missing its bin/tmux-cxx daemon")
+        notice_path = "share/tmux-cxx/licenses/tmux_window_name.txt"
+        if notice_path not in members:
+            raise RuntimeError("Python wheel is missing window naming notices")
+        expected = ROOT / "third_party/licenses/tmux_window_name.txt"
+        if package.read(notice_path) != expected.read_bytes():
+            raise RuntimeError("Python wheel changed window naming notices")
 
 
 def extract_source_distribution(archive: Path, destination: Path) -> Path:
@@ -178,10 +201,7 @@ def check_python_package(workspace: Path) -> InstalledPython:
         environment=environment,
     )
     wheel = only_file(wheels, "*.whl")
-    with zipfile.ZipFile(wheel) as package:
-        members = package.namelist()
-        if "bin/tmux-cxx" not in members:
-            raise RuntimeError("Python wheel is missing its bin/tmux-cxx daemon")
+    inspect_python_wheel(wheel)
 
     environment_dir = workspace / "python-consumer"
     run([str(UV), "venv", "--python", str(PYTHON), str(environment_dir)], environment=environment)
