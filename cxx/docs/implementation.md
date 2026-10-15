@@ -557,7 +557,7 @@ survive connection disposal and require explicit unlock. The pinned clients
 lack file-drain acknowledgements, so ordinary groups mixing printing and
 attachment reject before effects in either order. See the
 [command queue contracts](../README.md#command-groups-and-wait-channels).
-Hooks, configuration expansion, jobs, nested insertion, attached printed
+Hooks, configuration expansion, jobs, attached printed
 output, and full upstream command semantics remain open.
 
 ### Configuration and hook execution foundation
@@ -574,8 +574,9 @@ they are not C++ configuration or hook integration evidence.
 2. Implemented: admission-owned optional clients and complete default targets,
    live relationship validation, continuation borrowing, client validity guards,
    and stock selection transitions. Activity-based linked-window targeting remains
-   open. Add stable queue items and deferred atomic insertion.
-   Preserve stored failure-group identity across repeated executions.
+   open. Stable queue items now support deferred whole-list insertion with
+   separate child contexts, inherited completion boundaries, and staged bounds.
+   Stored failure-group identity remains independent of admission ownership.
 3. Add server-owned scheduling, owned file acquisition, and startup completion
    before implementing `source-file` and configuration loading.
 4. Add owner hook tables and committed mutation events, then command hooks and

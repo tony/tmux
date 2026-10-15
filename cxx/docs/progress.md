@@ -2194,3 +2194,65 @@ remain open. Before command-error hooks become visible, reconcile attachment's
 failure-current timing: upstream changes current before later terminal failures,
 while this adapter updates it after success. This checkpoint does not establish
 full tmux parity. Changes stay inside `cxx/`; nothing was pushed or published.
+
+## 2026-10-14: Stable command items and insertion
+
+The command engine now accepts bounded child lists before a caller's suffix.
+`CommandQueue::Item` owns one command or diagnostic and its pending resources;
+`CommandQueue::Admission` owns copied mutable context independently of item
+adjacency and definition failure groups. A private execution turn prepares
+complete batches before allocation-free publication. Waiting heads remain ahead
+of their children, and a retained insertion tail preserves acceptance order
+across incomplete and completing resumptions.
+
+Children inherit input origin and completion ownership while keeping their own
+context. The original owner survives until all its commands and descendants
+retire, so a parent's completion cannot prematurely release control startup.
+Failure still removes later uses of the stored definition group throughout that queue;
+independent children, diagnostics, and later submissions survive. Staged work
+counts toward the existing item/text bounds. Rejection reserves no space.
+Escaping exceptions publish accepted children, retire the consumed failing
+group, and propagate without reversing server effects. Queue cancellation
+destroys pending resources before their context owners. Insertion outside an
+active queue invocation reports `invalid_argument`.
+
+Five initial witnesses failed against the insertion placeholder. Independent
+review then exposed reversed insertion across wait turns and an inactive-turn
+access. Separate controlled negatives reproduced both before their fixes.
+The final 15 queue tests passed; all 230 native tests took 0.51 seconds.
+No generic callback executor or unused item-identity registry was added.
+
+All eight configured gates passed against one unchanged source fingerprint.
+Evidence is in `_build/command-insertion-final/`; RED and focused native
+evidence is in `_build/command-insertion/`.
+
+| Gate | Result | Whole command |
+|---|---|---:|
+| Mid: native/bindings, lint, types, generation | PASS | 17.45 s |
+| Changed-source documentation, 1900 callables and negative probes | PASS | 214.78 s |
+| Configured Clang analysis and controlled failures | PASS | 276.62 s |
+| ASan/UBSan/LSan, 257 tests and three fatal negatives | PASS | 117.93 s |
+| Four instrumented fuzz targets, 8000 runs | PASS | 5.53 s |
+| Offline installed Python/Node consumers | PASS | 133.89 s |
+| Fresh standalone build/install/consumer | PASS | 173.01 s |
+| Development Clang, GCC, optional C++26; 257 tests each | PASS | 161.57 s |
+
+Every default budget passed; documentation and analysis exceed the stretch
+target. Analysis retains advisory bugprone/performance diagnostics under its
+existing policy; passing its fatal checks is not a zero-warning claim. The
+research producer also passed explicit Ruff lint/format, ty, and brief checks.
+The source study passed its live check with 14 sources, nine findings, and five
+open questions. Its captured contracts remain distinct from product evidence.
+
+System tmux 3.6 and the pinned 3.4/3.7 fixtures again passed loader and owned
+lifecycle checks; hashes and fixture provenance match. No rebuild was needed.
+This does not declare C++ compatibility with system tmux 3.6.
+
+Configuration and hook products remain unfinished. Next add server scheduling,
+file acquisition, startup barriers, and concrete source-file completion before
+exposing loading. Dynamic children also need the real route's printing and
+attachment admission policy. Hook inheritance, committed events, command hooks,
+queued key lists, native post-mutation completion, broader grammar, terminal and
+protocol behavior, platform evidence, MCP, benchmarks, and the full application
+sweep remain open. The previous attachment failure-current limitation remains.
+All changes stay inside `cxx/`; no push or publication is authorized.

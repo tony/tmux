@@ -1,8 +1,8 @@
 # Command definitions, contexts, and queue ownership
 
-Reusable definitions, fresh prepared requests, and admission-owned client and
-target contexts are implemented. Stable queue items, insertion, configuration,
-and hooks remain pending.
+Reusable definitions, fresh prepared requests, admission-owned contexts, stable
+queue items, and deferred insertion are implemented. Configuration and hooks
+remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -18,9 +18,10 @@ ordering, file traffic, and result delivery remain separate responsibilities.
 | `CommandList` | Reusable command definitions and their parse-defined failure groups; retained by configuration, hook, or key owners |
 | `PreparedCommand` | One move-owned typed request and its validated execution entry point; consumed once |
 | `CommandContext` | One admission's optional invoking client and complete default target; future consumers add source, key, format, and hook state |
-| `CommandQueueItem` | One owned prepared command, pending continuation, or queue callback with stable execution identity |
+| `CommandQueue::Admission` | One execution's context, input source, and completion ownership |
+| `CommandQueue::Item` | One stable owned prepared command with its continuation, or one ordered diagnostic |
 | `CommandGroupId` | The failure group assigned to a definition; retained when that definition is invoked again |
-| `CommandQueueItemId` | One execution's resource and insertion identity; distinct from failure grouping |
+| `CommandQueue::Turn` | One execution turn's privately prepared child batches |
 | `HookCatalog` | Immutable supported hook names, scopes, and trigger declarations |
 | `HookTable` | One owner's mutable, inherited numeric hook assignments containing command definitions |
 | `HookEvent` | Copied event facts and candidate target identities awaiting ordered delivery |
@@ -71,30 +72,52 @@ requires them; captured event names and identities remain event facts.
 
 ## Stable items preserve insertion and failure boundaries
 
-Use stable owned queue items, with a private insertion anchor valid only while
-an item executes or resumes. Collect requested insertions and apply them after
-that call returns. Validate capacity and acquire child ownership before queue
-mutation; leave the parent and its suffix intact when admission fails.
+The queue owns stable item and admission lists. Each item borrows its admission's
+context and retains its own definition failure group. A pending continuation
+stays with its consumed command's canonical metadata. Retirement destroys item
+resources before releasing the context owner.
+
+`CommandInvocation::insert` prepares a whole child list with a separately owned
+context. Invocation access exists only during execution or resumption.
+Accepted batches publish in request order after that call returns, before head
+retirement or failure-group removal. Failed admission leaves the parent, suffix,
+and earlier accepted batches intact. Direct catalog invocations have no queue
+insertion route.
 
 For a sourced list or hook, insertion orders the running parent, inserted
 commands, then its original suffix. A suspended parent remains ahead of its
-inserted children until it resumes. Reentrant queue advancement and a retained
-public iterator are forbidden. A list of owned items is the initial container
-choice; changing it requires evidence that identities and ordering survive.
+inserted children until it resumes. Its private insertion tail preserves batch
+order across incomplete and completing resumes. Reentrant queue advancement
+and a retained public iterator are forbidden. A list of owned items is the
+initial container choice; changing it requires evidence that ownership and
+ordering survive.
+
+Children inherit the parent's input source and completion boundary. Admission
+contexts remain separate; a child's context changes cannot replace the parent's
+default. The original completion owner survives its own last command when
+descendants remain. Only the event retiring its last remaining item finishes
+that boundary; unrelated later submissions do not delay it. Each command still
+produces one initial result; insertion itself creates no extra result.
 
 Failure groups are definition identities. Upstream removes later matching
 items throughout the queue, including later uses of the same stored group.
-Do not replace that behavior with per-invocation failure IDs. Execution IDs
-still distinguish independent ownership and cancellation. Queue callbacks and
+Do not replace that behavior with per-invocation failure IDs. Private item
+ownership remains independent of failure grouping. Queue callbacks and
 parse diagnostics must remain distinct from commands: a parse-error callback
 is not a `command-error` hook trigger.
 
-Resource bounds apply to inserted items, contexts, retained argument bytes,
-callbacks, pending file reads, and stored definitions. Preserve the present
-per-client bounds during the refactor. Establish explicit server and stored
-command bounds before exposing new products. Callback work needs concrete
-configuration completion and event delivery roles, rather than fake public
-commands or a general workflow executor.
+The existing 256-item and 256-KiB text limits include waiting heads and accepted
+staged batches. Rejection reserves no space. Contexts retain fixed-size identities;
+admission and completion ownership stays bounded by queued work. A preparation
+exception leaves that batch unpublished. If execution or resumption throws,
+previously accepted batches publish, the consumed failing group retires, and the
+original exception propagates. Earlier server effects remain committed.
+
+Externally retained `CommandQueueItemId` values remain planned until file or job
+ownership needs them; private stable nodes suffice for current insertion.
+Concrete configuration completion and event delivery roles also remain planned.
+Establish their callback, file, stored-definition, and server budgets with those
+products. Keep them distinct from commands and from a general workflow executor.
 
 ## Server work uses the same engine
 
@@ -161,7 +184,7 @@ flowchart LR
     Keys[Key table assignments] --> Definitions
     Hooks[HookTable assignments] --> Definitions
     Definitions --> Catalog[CommandCatalog preparation]
-    Catalog --> Queues[CommandQueueItem and CommandContext]
+    Catalog --> Queues[CommandQueue items and CommandContext]
     Queues --> Operations[Typed entity operations]
     Native[Native operation catalog] --> Operations
     Operations --> Entities[Server-owned entities]
@@ -179,11 +202,9 @@ hook operations retain one file each. Runtime key assignments stay under
 adapters translate file and command traffic; bindings translate types and
 lifetimes. Neither implements configuration or hook semantics.
 
-Next implement stable items and deferred insertion, extending contexts only
-when their source, key, format, or hook consumers exist.
-Preserve existing command and binding behavior throughout. Then add
-server-owned scheduling and file acquisition, followed by source-file
+Next add server-owned scheduling and file acquisition, followed by source-file
 and startup loading. Add owner hook tables, shared event capture, declared
 command hooks, and key command lists after the source-backed ordering and
 failure contracts are proven. Full grammar, environment, cwd, native hook
 completion, and post-commit diagnostic contracts remain completion gates.
+Extend contexts only when their source, key, format, or hook consumers exist.

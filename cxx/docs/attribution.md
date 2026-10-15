@@ -148,3 +148,10 @@ live membership. It preserves selection no-ops and detached creation, and
 rejects stock next/previous navigation of a sole membership. Activity-based
 selection among linked sessions remains a declared compatibility gap; neither
 queue defaults nor mutation revisions substitute for activity.
+
+Stable command-item insertion and stored failure-group removal follow
+`cmdq_insert_after`, `cmdq_get_command`, `cmdq_remove_group`, and `cmdq_next`
+in `cmd-queue.c` at the same pinned revisions. The C++ queue uses owned lists,
+atomic child preparation, and separate admission contexts. Completion ownership
+also preserves the C++ control adapter's existing startup boundary across child
+lists; configuration completion callbacks remain unimplemented.

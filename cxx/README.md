@@ -27,7 +27,8 @@ tilde remain literal; C/octal escapes and broader configuration syntax are
 unimplemented. Packed argv instead splits trailing unescaped semicolons;
 leading or consecutive empty clauses reject the group. Groups allow 1000
 arguments and 64 KiB; each client queue holds at most 256 commands/errors
-and 256 KiB of arguments/error text.
+and 256 KiB of arguments/error text, including waiting heads and accepted
+staged child lists.
 
 `wait-for` (`wait`) waits indefinitely; `-S` signals, `-L` acquires a global
 lock, and `-U` explicitly unlocks it. Combined flags use `-S`, then `-L`, then
@@ -54,8 +55,9 @@ its registration; acquired locks remain held until explicit unlock.
 Ordinary startup groups containing both printing and attachment reject before
 effects, regardless of command order. Groups combining attachment with mutations
 or waits remain supported, as does control printing. Attached output/pager
-delivery, version-dependent file completion, shell-job commands, nested command
-insertion, hooks, and full configuration parsing remain open.
+delivery, version-dependent file completion, shell-job commands, hooks, and
+full configuration parsing remain open. The command engine supports ordered
+child-list insertion; stock source-file and hook commands are not yet exposed.
 
 ## Stock reads
 
