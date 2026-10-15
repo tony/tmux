@@ -98,8 +98,12 @@ struct TerminalState::ParserState {
     bool outgoing_continuation = false;      ///< Flag prepared for the next history callback.
     bool outgoing_row_prepared = false;      ///< Require metadata before retaining outgoing cells.
     std::optional<bool> popped_continuation; ///< Boundary retained until resize restores the row.
-    bool history_gap = false;      ///< Earlier terminal history has been evicted or cleared.
-    bool cursor_visible = true;    ///< Terminal cursor visibility set by property callbacks.
+    std::uint64_t discarded_lines =
+        0; ///< Primary history rows lost through drops, eviction, or clear.
+    std::uint64_t clear_count =
+        0;                      ///< History-clear requests, including those with no retained rows.
+    bool history_gap = false;   ///< Earlier terminal history has been evicted or cleared.
+    bool cursor_visible = true; ///< Terminal cursor visibility set by property callbacks.
     bool alternate_screen = false; ///< Currently selected terminal buffer.
     bool failed = false; ///< Contained allocation or reply-bound failure prevents further mutation.
     std::uint64_t revision =
@@ -204,6 +208,7 @@ struct TerminalState::ParserState {
         parser_state.outgoing_row_prepared = false;
         try {
             if (parser_state.history_limit == 0) {
+                ++parser_state.discarded_lines;
                 parser_state.history_gap = true;
                 return 1;
             }
@@ -211,6 +216,7 @@ struct TerminalState::ParserState {
                 HistoryLine{std::vector<VTermScreenCell>(cells, cells + columns), continuation});
             if (parser_state.history.size() > parser_state.history_limit) {
                 parser_state.history.pop_front();
+                ++parser_state.discarded_lines;
                 parser_state.history_gap = true;
             }
             return 1;
@@ -242,6 +248,8 @@ struct TerminalState::ParserState {
      * discarded. */
     static int clear_history(void *callback_context) noexcept {
         auto &parser_state = *static_cast<ParserState *>(callback_context);
+        parser_state.discarded_lines += parser_state.history.size();
+        ++parser_state.clear_count;
         parser_state.history_gap |= !parser_state.history.empty();
         parser_state.history.clear();
         return 1;
@@ -375,7 +383,8 @@ TerminalHistoryUsage TerminalState::history_usage() const noexcept {
         bytes += line.cells.capacity() * sizeof(VTermScreenCell);
     }
     return {static_cast<std::uint32_t>(parser_state_->history.size()),
-            static_cast<std::uint32_t>(parser_state_->history_limit), bytes};
+            static_cast<std::uint32_t>(parser_state_->history_limit), bytes,
+            parser_state_->discarded_lines, parser_state_->clear_count};
 }
 
 TerminalHistorySnapshot TerminalState::history_snapshot() const {

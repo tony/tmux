@@ -17,6 +17,9 @@ struct TerminalHistoryUsage {
     std::uint32_t limit; ///< Maximum retained primary scrollback rows.
     std::uint64_t
         allocated_bytes; ///< Live libvterm requests plus retained C++ history cell capacity.
+    std::uint64_t discarded_lines; ///< Primary history rows discarded since parser creation.
+    std::uint64_t
+        clear_count; ///< History-clear requests since parser creation, including empty clears.
 };
 /** @brief Own retained VT parser, screen, and bounded history; callers serialize all access. */
 class TerminalState {
@@ -46,8 +49,8 @@ class TerminalState {
      *
      * Alternate captures exclude primary history and its gap evidence. */
     TerminalHistorySnapshot history_snapshot() const;
-    /** @brief Read retained primary history and live allocation requests without copying or
-     * changing parser state. */
+    /** @brief Read primary history, allocation requests, and cumulative loss facts without
+     * mutation. */
     TerminalHistoryUsage history_usage() const noexcept;
     /** @brief Transfer ordered terminal replies, bounded to 64 KiB, for delivery to the program. */
     std::string take_program_replies();

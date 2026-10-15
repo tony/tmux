@@ -14,6 +14,70 @@ std::u32string history_line_text(const TerminalLine &line) {
 }
 } // namespace
 
+/** @brief A one-row pane retains wrapped and newline-scrolled rows with exact bounded loss. */
+TEST(TerminalHistory, OneRowScrollingPreservesBoundariesAndLoss) {
+    TerminalState terminal({1, 4}, 2);
+    ASSERT_TRUE(terminal.ingest_program_output("abcdEF"));
+    auto captured = terminal.history_snapshot();
+    ASSERT_EQ(captured.history_lines, 1U);
+    ASSERT_EQ(captured.lines.size(), 2U);
+    EXPECT_EQ(history_line_text(captured.lines[0]), U"abcd");
+    EXPECT_EQ(history_line_text(captured.lines[1]), U"EF  ");
+    EXPECT_FALSE(captured.lines[0].continuation);
+    EXPECT_TRUE(captured.lines[1].continuation);
+    ASSERT_TRUE(terminal.ingest_program_output("\r\nGH\r\nIJ"));
+    captured = terminal.history_snapshot();
+    ASSERT_EQ(captured.history_lines, 2U);
+    ASSERT_EQ(captured.lines.size(), 3U);
+    EXPECT_EQ(history_line_text(captured.lines[0]), U"EF  ");
+    EXPECT_EQ(history_line_text(captured.lines[1]), U"GH  ");
+    EXPECT_EQ(history_line_text(captured.lines[2]), U"IJ  ");
+    EXPECT_TRUE(captured.lines[0].continuation);
+    EXPECT_FALSE(captured.lines[1].continuation);
+    EXPECT_FALSE(captured.lines[2].continuation);
+    EXPECT_EQ(terminal.history_usage().discarded_lines, 1U);
+    EXPECT_EQ(terminal.history_usage().clear_count, 0U);
+    EXPECT_TRUE(captured.history_gap);
+    EXPECT_TRUE(captured.complete);
+
+    TerminalState unretained({1, 4}, 0);
+    ASSERT_TRUE(unretained.ingest_program_output("abcdEF\r\nGH"));
+    EXPECT_EQ(unretained.history_usage().lines, 0U);
+    EXPECT_EQ(unretained.history_usage().discarded_lines, 2U);
+    EXPECT_TRUE(unretained.history_snapshot().history_gap);
+}
+
+/** @brief Full-region scrolling retains outgoing primary rows while erase and alternate screens
+ * do not. */
+TEST(TerminalHistory, FullHeightScrollDiffersFromEraseAndAlternate) {
+    for (const auto rows : {1U, 2U}) {
+        SCOPED_TRACE(rows);
+        TerminalState terminal({static_cast<std::uint16_t>(rows), 4}, 4);
+        ASSERT_TRUE(terminal.ingest_program_output(rows == 1 ? "abc" : "abc\r\ndef"));
+        ASSERT_TRUE(terminal.ingest_program_output("\x1b[2J"));
+        EXPECT_EQ(terminal.history_usage().lines, 0U);
+        EXPECT_EQ(terminal.history_usage().discarded_lines, 0U);
+        ASSERT_TRUE(terminal.ingest_program_output(rows == 1 ? "\rabc" : "\x1b[Habc\r\ndef"));
+        ASSERT_TRUE(terminal.ingest_program_output("\x1b[2S"));
+        auto captured = terminal.history_snapshot();
+        ASSERT_EQ(captured.history_lines, rows);
+        EXPECT_EQ(history_line_text(captured.lines[0]), U"abc ");
+        if (rows == 2)
+            EXPECT_EQ(history_line_text(captured.lines[1]), U"def ");
+        EXPECT_EQ(terminal.history_usage().discarded_lines, 0U);
+        ASSERT_TRUE(terminal.ingest_program_output("\x1b[?1049hALT\r\nNEXT\x1b[2S"));
+        captured = terminal.history_snapshot();
+        EXPECT_TRUE(captured.alternate_screen);
+        EXPECT_EQ(captured.history_lines, 0U);
+        EXPECT_EQ(terminal.history_usage().lines, rows);
+        EXPECT_EQ(terminal.history_usage().discarded_lines, 0U);
+        ASSERT_TRUE(terminal.ingest_program_output("\x1b[?1049l"));
+        captured = terminal.history_snapshot();
+        ASSERT_EQ(captured.history_lines, rows);
+        EXPECT_EQ(history_line_text(captured.lines[0]), U"abc ");
+    }
+}
+
 /** @brief Retain written spaces and wide-cell extents separately from unoccupied row padding. */
 TEST(TerminalHistory, OccupiedColumnsSurviveCaptureAndHistoryResize) {
     TerminalState terminal({2, 8}, 4);
@@ -106,6 +170,51 @@ TEST(TerminalHistory, ResizeRetainsWidthsAndRestoresBoundaries) {
     restored = terminal.history_snapshot();
     EXPECT_TRUE(restored.lines[1].continuation);
     EXPECT_EQ(history_line_text(pushed.lines[0]), U"abcd");
+}
+
+/** @brief Count exact lost rows at capacity and on clear without treating resize restoration as
+ * loss. */
+TEST(TerminalHistory, LossCountersTrackDisplacementAndClear) {
+    TerminalState terminal({2, 4}, 2); ///< Retain two primary history rows across each transition.
+    EXPECT_EQ(terminal.history_usage().discarded_lines, 0U);
+    EXPECT_EQ(terminal.history_usage().clear_count, 0U);
+    ASSERT_TRUE(terminal.ingest_program_output("A\r\nB\r\nC\r\nD"));
+    EXPECT_EQ(terminal.history_usage().lines, 2U);
+    EXPECT_EQ(terminal.history_usage().discarded_lines, 0U);
+
+    ASSERT_TRUE(terminal.ingest_program_output("\r\nE\r\nF"));
+    EXPECT_EQ(terminal.history_usage().lines, 2U);
+    EXPECT_EQ(terminal.history_usage().discarded_lines, 2U);
+    EXPECT_EQ(terminal.history_usage().clear_count, 0U);
+
+    ASSERT_TRUE(terminal.ingest_program_output("\x1b[3J"));
+    EXPECT_EQ(terminal.history_usage().lines, 0U);
+    EXPECT_EQ(terminal.history_usage().discarded_lines, 4U);
+    EXPECT_EQ(terminal.history_usage().clear_count, 1U);
+    EXPECT_TRUE(terminal.history_snapshot().history_gap);
+    ASSERT_TRUE(terminal.ingest_program_output("\x1b[3J"));
+    EXPECT_EQ(terminal.history_usage().discarded_lines, 4U);
+    EXPECT_EQ(terminal.history_usage().clear_count, 2U);
+
+    ASSERT_TRUE(terminal.ingest_program_output("\r\nG\r\nH"));
+    ASSERT_EQ(terminal.history_usage().lines, 2U);
+    ASSERT_TRUE(terminal.resize({4, 4}));
+    EXPECT_EQ(terminal.history_usage().lines, 0U);
+    EXPECT_EQ(terminal.history_usage().discarded_lines, 4U);
+    EXPECT_EQ(terminal.history_usage().clear_count, 2U);
+}
+
+/** @brief Count every outgoing primary row when history retention is disabled. */
+TEST(TerminalHistory, ZeroHistoryCountsEveryDiscardedRow) {
+    TerminalState terminal({2, 4}, 0); ///< Exercise direct drops without a retained history prefix.
+    ASSERT_TRUE(terminal.ingest_program_output("A\r\nB\r\nC\r\nD"));
+    EXPECT_EQ(terminal.history_usage().lines, 0U);
+    EXPECT_EQ(terminal.history_usage().discarded_lines, 2U);
+    EXPECT_EQ(terminal.history_usage().clear_count, 0U);
+    EXPECT_TRUE(terminal.history_snapshot().history_gap);
+    ASSERT_TRUE(terminal.ingest_program_output("\x1b[3J"));
+    EXPECT_EQ(terminal.history_usage().discarded_lines, 2U);
+    EXPECT_EQ(terminal.history_usage().clear_count, 1U);
 }
 
 /** @brief Keep discarded primary-history evidence separate from active alternate-screen captures.

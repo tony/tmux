@@ -196,6 +196,25 @@ string(REPLACE
   "  (screen->callbacks->sb_pushline)(screen->cols, screen->sb_buffer, screen->cbdata);"
   "  tmux_cxx_vterm_prepare_history_row(screen->vt, row);\n  (screen->callbacks->sb_pushline)(screen->cols, screen->sb_buffer, screen->cbdata);"
   vterm_screen "${vterm_screen}")
+# A full-height upward scroll bypasses moverect, which normally publishes outgoing history.
+string(REPLACE
+  [=[static int scrollrect(VTermRect rect, int downward, int rightward, void *user)
+{
+  VTermScreen *screen = user;
+]=]
+  [=[static int scrollrect(VTermRect rect, int downward, int rightward, void *user)
+{
+  VTermScreen *screen = user;
+
+  if(screen->callbacks && screen->callbacks->sb_pushline &&
+     rect.start_row == 0 && rect.start_col == 0 && rect.end_col == screen->cols &&
+     downward > 0 && downward >= rect.end_row - rect.start_row && rightward == 0 &&
+     screen->buffer == screen->buffers[BUFIDX_PRIMARY]) {
+    for(int row = rect.start_row; row < rect.end_row; row++)
+      sb_pushline_from_row(screen, row);
+  }
+]=]
+  vterm_screen "${vterm_screen}")
 string(REPLACE "  VTermLineInfo *old_lineinfo = statefields->lineinfos[bufidx];\n"
   [=[  VTermLineInfo *old_lineinfo = statefields->lineinfos[bufidx];
   if(bufidx == BUFIDX_PRIMARY)
@@ -214,7 +233,7 @@ string(REPLACE
       new_lineinfo[new_row].continuation = tmux_cxx_vterm_popped_history_continuation(screen->vt);]=]
   vterm_screen "${vterm_screen}")
 string(SHA256 vterm_corrected_digest "${vterm_screen}")
-if(NOT vterm_corrected_digest STREQUAL "c179c5f0568598a65724ef0319fcc1be7ab79fa76d71956dc3ef3ad283d71bda")
+if(NOT vterm_corrected_digest STREQUAL "a43b95e7ac16b9bb43425d5ab6989dedd6a4b2fbb18eeff84c056f9a8c4ee7e6")
   message(FATAL_ERROR "The generated libvterm history hooks differ from their locked result: ${vterm_corrected_digest}")
 endif()
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/vterm/screen.c" CONTENT "@vterm_screen@" @ONLY)
