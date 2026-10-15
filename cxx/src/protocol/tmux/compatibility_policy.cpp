@@ -59,9 +59,10 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
         "formats are bounded to 64 KiB and 32 nested fields, with 1 MiB command output; "
         "list-sessions retains name-only default output and supports only an optional -F");
     report.limitations.push_back(
-        "new-window supports [-d] -t session[:index] -n literal-name [command]; omitted indices "
-        "start at zero, and implicit targets, automatic naming, formats, and other flags are "
-        "unsupported");
+        "new-window supports [-d] [-t session[:index]] [-n literal-name] [--] [command]; omitted "
+        "targets use queued context, client attachment, then session activity; omitted indices "
+        "use the first free slot from zero and omitted names derive from the initial command; "
+        "ongoing automatic renaming, formats, and other flags are unsupported");
     report.limitations.push_back(
         "select-window supports only exact -t session:index targets; window names, @identities, "
         "relative targets, and navigation flags are unsupported");
@@ -159,7 +160,8 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
             "attached control clients receive session selection, committed session catalog and "
             "rename notifications, and new linked-pane output");
         report.limitations.push_back(
-            "only explicit attach-session -t target attachment and switching are supported");
+            "attach-session accepts an optional -t exact target and supports attachment and "
+            "switching; omitted targets use execution-time session selection");
         report.limitations.push_back("echo-disabled -CC control transport is unsupported");
         report.limitations.push_back(
             "no-output, pause-after, and wait-exit control flags are rejected before effects");
@@ -193,12 +195,11 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
                                      "capability-sensitive glyphs or styles");
         report.limitations.push_back(
             "the prefix table contains C-b send-prefix, quote and percent split, d detach, "
-            "o next-pane, [ copy mode, ] default paste, z zoom, n/p window navigation, Space "
-            "layout "
-            "cycling, and digit window indices; missing indices preserve selection and "
-            "attachment and report a bounded "
-            "client error; creation keys and configurable tables remain "
-            "unsupported");
+            "c new-window, o next-pane, [ copy mode, ] default paste, z zoom, n/p window "
+            "navigation, "
+            "Space layout cycling, and digit window indices; missing indices preserve selection "
+            "and "
+            "attachment and report a bounded client error; configurable tables remain unsupported");
         report.limitations.push_back(
             "the latest attached client controls shared window dimensions");
         report.limitations.push_back(
