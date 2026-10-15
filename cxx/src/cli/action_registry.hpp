@@ -14,7 +14,7 @@ concept RegisteredAction =
              typename Action::Request request) {
         { Action::description } -> std::convertible_to<ActionDescription>;
         { Action::read(arguments) } -> std::same_as<Result<typename Action::Request>>;
-        { Action::execute(invocation, std::move(request)) } -> std::same_as<Result<void>>;
+        { Action::execute(invocation, std::move(request)) } -> std::same_as<Result<int>>;
     };
 
 /** @brief Validate and freeze typed CLI action registrations before process dispatch. */
@@ -25,7 +25,7 @@ class ActionRegistry {
     template <RegisteredAction Action> Result<void> add() {
         /** @brief Decode this action's owned request before invoking its typed adapter. */
         auto action_adapter = +[](ActionInvocation &invocation,
-                                  std::span<const std::string_view> arguments) -> Result<void> {
+                                  std::span<const std::string_view> arguments) -> Result<int> {
             auto request = Action::read(arguments);
             if (!request) {
                 return std::unexpected(request.error());

@@ -412,12 +412,19 @@ target_include_directories(tmux_cxx_server PRIVATE src)
 set_target_properties(tmux_cxx_server PROPERTIES EXPORT_NAME server)
 tmux_cxx_target(tmux_cxx_server)
 
+find_path(TMUX_CXX_TERMINFO_INCLUDE_DIR term.h REQUIRED)
+find_library(TMUX_CXX_TERMINFO_LIBRARY NAMES tinfo REQUIRED)
 add_library(tmux_cxx_cli STATIC src/cli/action_registry.cpp src/cli/action_catalog.cpp
+  src/cli/client_options.cpp
+  src/client/client_process.cpp src/client/terminfo.cpp
+  src/client/register_cli_actions.cpp
+  src/client/operations/attach_session_cli_action.cpp
   src/session/register_cli_actions.cpp
   src/session/operations/create_session_cli_action.cpp
   src/session/operations/list_sessions_cli_action.cpp)
-target_link_libraries(tmux_cxx_cli PRIVATE tmux_cxx_connection)
+target_link_libraries(tmux_cxx_cli PRIVATE tmux_cxx_connection "${TMUX_CXX_TERMINFO_LIBRARY}")
 target_include_directories(tmux_cxx_cli PRIVATE src)
+target_include_directories(tmux_cxx_cli SYSTEM PRIVATE "${TMUX_CXX_TERMINFO_INCLUDE_DIR}")
 tmux_cxx_target(tmux_cxx_cli)
 
 add_executable(tmux-cxx src/main.cpp)
@@ -676,6 +683,9 @@ if(BUILD_TESTING)
     add_test(NAME python-stock-compatibility COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-stock"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_clients.py")
+    add_test(NAME python-cpp-terminal-client COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-cclient"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_cpp_terminal_client.py")
     add_test(NAME python-stock-commands COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-command"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_commands.py")
@@ -758,7 +768,7 @@ if(BUILD_TESTING)
       "${CMAKE_SOURCE_DIR}/bindings/node/node_modules/vitest/vitest.mjs" run
       --root "${CMAKE_SOURCE_DIR}/bindings/node")
     set_tests_properties(python-server python-shared-server python-session-events
-      python-native-protocol python-stock-compatibility
+      python-native-protocol python-stock-compatibility python-cpp-terminal-client
       python-async-server python-async-native-requests
       python-stock-commands python-stock-reads python-stock-command-queues python-stock-source-files
       python-startup-configuration

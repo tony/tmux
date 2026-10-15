@@ -11,6 +11,6 @@ struct ListSessionsCliAction {
     /** @brief Reject arguments because session listing has no command-line options. */
     static Result<Request> read(std::span<const std::string_view> arguments);
     /** @brief List sessions through the native controller and print their identities and names. */
-    static Result<void> execute(cli::ActionInvocation &invocation, Request request);
+    static Result<int> execute(cli::ActionInvocation &invocation, Request request);
 };
 } // namespace tmux_cxx

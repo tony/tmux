@@ -1,14 +1,15 @@
 #pragma once
 
+#include <tmux_cxx/protocol/tmux/protocol_profile.hpp>
 #include <tmux_cxx/tmux_error.hpp>
 
 #include <iosfwd>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
 namespace tmux_cxx {
-class ServerConnection;
 namespace cli {
 class ActionRegistry;
 
@@ -18,25 +19,31 @@ struct ActionDescription {
     std::string_view operands{}; ///< Operand synopsis following the action spelling.
 };
 
-/** @brief Supply the native server controller and command-line output destination. */
+/** @brief Supply endpoint values and borrowed process IO without opening a connection. */
 struct ActionInvocation {
-    ServerConnection &connection; ///< Controller shared by the selected action.
-    std::ostream &output;         ///< Process standard output or a test-owned substitute.
+    std::string socket_path; ///< Explicit endpoint selected before action dispatch.
+    std::ostream &output;    ///< Administrative output or a test-owned substitute.
+    protocol::tmux::TmuxProtocolProfile profile =
+        protocol::tmux::modern_profile; ///< Framing for actions using the stock endpoint.
+    int input_descriptor = 0;           ///< Borrowed terminal input; the action does not close it.
+    int output_descriptor = 1;          ///< Borrowed terminal output for interactive actions.
+    int error_descriptor = 2;           ///< Borrowed destination for remote command diagnostics.
 };
 
 /** @brief Provide immutable process-action lookup after startup registration succeeds. */
 class ActionCatalog {
   public:
-    /** @brief Parse and invoke one action selected by the first argument. */
-    Result<void> invoke(ActionInvocation &invocation,
-                        std::span<const std::string_view> arguments) const;
+    /** @brief Invoke the selected action and preserve its process status independently of errors.
+     */
+    Result<int> invoke(ActionInvocation &invocation,
+                       std::span<const std::string_view> arguments) const;
     /** @brief Write each action and its operand synopsis with a caller-owned prefix. */
     Result<void> write_usage(std::ostream &output, std::string_view prefix) const;
 
   private:
     friend class ActionRegistry;
     /** @brief Erase typed request handling only at immutable CLI lookup. */
-    using ActionAdapter = Result<void> (*)(ActionInvocation &, std::span<const std::string_view>);
+    using ActionAdapter = Result<int> (*)(ActionInvocation &, std::span<const std::string_view>);
     /** @brief Pair one action spelling with its typed invocation adapter. */
     struct Entry {
         std::string_view name;     ///< Immutable command-line spelling.

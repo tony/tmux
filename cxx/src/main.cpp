@@ -1,14 +1,16 @@
 #include "cli/action_catalog.hpp"
+#include "cli/client_options.hpp"
 #include "configuration/source_file_reader.hpp"
 
-#include <tmux_cxx/connection/server_connection.hpp>
 #include <tmux_cxx/server/server.hpp>
 
 #include <charconv>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -51,23 +53,27 @@ int main(int argc, char **argv) {
         if (!action_catalog) {
             throw std::runtime_error(action_catalog.error().message);
         }
-        if (argc >= 4 && std::string_view(argv[1]) == "--socket") {
-            tmux_cxx::ServerConnection connection(argv[2]);
-            std::vector<std::string_view> action_arguments;
-            action_arguments.reserve(static_cast<std::size_t>(argc - 3));
-            for (int index = 3; index < argc; ++index) {
-                action_arguments.emplace_back(argv[index]);
+        if (argc > 1) {
+            std::vector<std::string_view> client_arguments;
+            client_arguments.reserve(static_cast<std::size_t>(argc - 1));
+            for (int index = 1; index < argc; ++index) {
+                client_arguments.emplace_back(argv[index]);
             }
-            tmux_cxx::cli::ActionInvocation invocation{connection, std::cout};
-            if (auto action_result = action_catalog->invoke(invocation, action_arguments);
-                !action_result) {
+            auto options = tmux_cxx::cli::read_client_options(client_arguments);
+            if (!options) {
+                throw std::invalid_argument(options.error().message);
+            }
+            tmux_cxx::cli::ActionInvocation invocation{std::move(options->socket_path), std::cout,
+                                                       options->profile};
+            auto action_result = action_catalog->invoke(invocation, options->arguments);
+            if (!action_result) {
                 throw std::runtime_error(action_result.error().message);
             }
-            return 0;
+            return *action_result;
         }
         std::cerr << "usage: tmux-cxx serve --socket PATH [--ready-fd FD] [--config ABS_PATH]\n";
-        if (auto usage_result =
-                action_catalog->write_usage(std::cerr, "       tmux-cxx --socket PATH ");
+        if (auto usage_result = action_catalog->write_usage(
+                std::cerr, "       tmux-cxx --socket PATH [--profile NAME] ");
             !usage_result) {
             throw std::runtime_error(usage_result.error().message);
         }

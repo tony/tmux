@@ -147,7 +147,7 @@ libevent = "2.1.12-stable-10ubuntu0.2"
 ncurses = "6.6+20251231-1"
 source = "Ubuntu resolute and resolute-updates"
 generators = "none in initial engine"
-scope = "host development packages for the isolated stock reference fixture"
+scope = "host ncurses for the C++ terminal client; libevent for the isolated stock fixture"
 
 [googletest]
 version = "1.18.0"

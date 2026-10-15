@@ -14,8 +14,9 @@ ListSessionsCliAction::read(std::span<const std::string_view> arguments) {
     return Request{};
 }
 
-Result<void> ListSessionsCliAction::execute(cli::ActionInvocation &invocation, Request) {
-    auto sessions = invocation.connection.sessions();
+Result<int> ListSessionsCliAction::execute(cli::ActionInvocation &invocation, Request) {
+    ServerConnection connection(invocation.socket_path);
+    auto sessions = connection.sessions();
     if (!sessions) {
         return std::unexpected(sessions.error());
     }
@@ -25,6 +26,6 @@ Result<void> ListSessionsCliAction::execute(cli::ActionInvocation &invocation, R
             return std::unexpected(TmuxError{TmuxErrorCode::io, "cannot write listed session"});
         }
     }
-    return {};
+    return 0;
 }
 } // namespace tmux_cxx

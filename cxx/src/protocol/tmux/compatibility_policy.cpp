@@ -226,13 +226,29 @@ TmuxCompatibilityPolicy::assess_stock_server(const TmuxProtocolProfile &profile,
             "the server release and selected profile are not a tested pair");
         return report;
     }
-    if (mode != ConnectionMode::command) {
-        report.limitations.push_back("the C++ stock-server adapter supports command mode only");
+    if (mode == ConnectionMode::control) {
+        report.limitations.push_back("outbound stock control clients are unsupported");
         return report;
     }
     report.tier = SupportTier::general;
     report.support = CapabilitySupport::limited;
     report.verification = CompatibilityVerification::tested_subset;
+    if (mode == ConnectionMode::interactive) {
+        report.evidence.push_back("tmux " + std::string(release) +
+                                  " server fixture passed interactive attachment");
+        report.evidence.push_back(
+            "real PTYs passed input, detach, reattach, resize, and terminal restoration after "
+            "server loss");
+        report.limitations.push_back(
+            "attachment requires an explicit socket and target; autostart and discovery are "
+            "unsupported");
+        report.limitations.push_back(
+            "standard terminfo capabilities only; extended feature inference is unsupported");
+        report.limitations.push_back("local file streams are unsupported");
+        report.limitations.push_back("detachkill parent SIGHUP is unsupported");
+        report.limitations.push_back("server-requested shell execution is unsupported");
+        return report;
+    }
     report.evidence.push_back(release == "3.4" ? "tmux 3.4 server fixture passed command mode"
                                                : "tmux 3.7 server fixture passed command mode");
     report.limitations.push_back("only stdout and stderr command streams are captured");

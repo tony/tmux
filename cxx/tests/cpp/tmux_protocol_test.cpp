@@ -343,5 +343,40 @@ TEST(TmuxProtocol, CompatibilitySeparatesEvidenceFromReleaseClaims) {
     EXPECT_EQ(verified_reverse.support, CapabilitySupport::limited);
     EXPECT_EQ(verified_reverse.verification, CompatibilityVerification::tested_subset);
     EXPECT_TRUE(verified_reverse.commands.empty());
+
+    for (const auto &profile : {legacy_profile, modern_profile}) {
+        const auto release = profile.layout == legacy_profile.layout ? "3.4" : "3.7";
+        const auto interactive = TmuxCompatibilityPolicy{}.assess_stock_server(
+            profile, release, ConnectionMode::interactive);
+        EXPECT_EQ(interactive.tier, SupportTier::general);
+        EXPECT_EQ(interactive.support, CapabilitySupport::limited);
+        EXPECT_EQ(interactive.verification, CompatibilityVerification::tested_subset);
+        EXPECT_FALSE(interactive.release_uncertain);
+        EXPECT_TRUE(interactive.commands.empty());
+        for (const auto limitation :
+             {"attachment requires an explicit socket and target; autostart and discovery are "
+              "unsupported",
+              "standard terminfo capabilities only; extended feature inference is unsupported",
+              "local file streams are unsupported", "detachkill parent SIGHUP is unsupported",
+              "server-requested shell execution is unsupported"})
+            EXPECT_TRUE(std::ranges::contains(interactive.limitations, limitation)) << limitation;
+        const auto unverified_interactive = TmuxCompatibilityPolicy{}.assess(
+            profile, ProtocolDirection::cxx_client_to_stock_server, ConnectionMode::interactive);
+        EXPECT_EQ(unverified_interactive.tier, SupportTier::unsupported);
+        EXPECT_EQ(unverified_interactive.verification, CompatibilityVerification::unverified);
+        const auto control_server = TmuxCompatibilityPolicy{}.assess_stock_server(
+            profile, release, ConnectionMode::control);
+        EXPECT_EQ(control_server.tier, SupportTier::unsupported);
+        EXPECT_EQ(control_server.verification, CompatibilityVerification::unverified);
+        const auto unknown_server = TmuxCompatibilityPolicy{}.assess_stock_server(
+            profile, "unknown", ConnectionMode::interactive);
+        EXPECT_EQ(unknown_server.tier, SupportTier::unsupported);
+        EXPECT_EQ(unknown_server.verification, CompatibilityVerification::unverified);
+        const auto mismatched_server = TmuxCompatibilityPolicy{}.assess_stock_server(
+            profile, release == std::string_view("3.4") ? "3.7" : "3.4",
+            ConnectionMode::interactive);
+        EXPECT_EQ(mismatched_server.tier, SupportTier::unsupported);
+        EXPECT_EQ(mismatched_server.verification, CompatibilityVerification::unverified);
+    }
 }
 } // namespace tmux_cxx::protocol::tmux

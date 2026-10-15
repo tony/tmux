@@ -17,6 +17,6 @@ struct CreateSessionCliAction {
     /** @brief Decode a required session name and optional shell command. */
     static Result<Request> read(std::span<const std::string_view> arguments);
     /** @brief Create the session through the native controller and print its identities. */
-    static Result<void> execute(cli::ActionInvocation &invocation, Request request);
+    static Result<int> execute(cli::ActionInvocation &invocation, Request request);
 };
 } // namespace tmux_cxx

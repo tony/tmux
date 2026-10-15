@@ -16,9 +16,9 @@ CreateSessionCliAction::read(std::span<const std::string_view> arguments) {
                    arguments.size() == 2 ? std::string(arguments[1]) : "/bin/sh"};
 }
 
-Result<void> CreateSessionCliAction::execute(cli::ActionInvocation &invocation, Request request) {
-    auto session =
-        invocation.connection.create_session(std::move(request.name), std::move(request.command));
+Result<int> CreateSessionCliAction::execute(cli::ActionInvocation &invocation, Request request) {
+    ServerConnection connection(invocation.socket_path);
+    auto session = connection.create_session(std::move(request.name), std::move(request.command));
     if (!session) {
         return std::unexpected(session.error());
     }
@@ -27,6 +27,6 @@ Result<void> CreateSessionCliAction::execute(cli::ActionInvocation &invocation, 
         return std::unexpected(
             TmuxError{TmuxErrorCode::io, "cannot write created session identities"});
     }
-    return {};
+    return 0;
 }
 } // namespace tmux_cxx
