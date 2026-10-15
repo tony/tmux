@@ -2677,3 +2677,47 @@ This completes internal backing P0 only. Prompt editing, registered opening,
 attached command scheduling, output delivery, and real-client acceptance remain
 P1-P4 work. The complete objective remains active. All 48 pre-existing research
 files remain excluded from commits. Nothing has been pushed.
+
+## Client prompt editing and status checkpoint
+
+`ClientPrompt` owns a bounded UTF-8 command, scalar-boundary cursor, copied
+targets, and recall position. `PromptHistory` retains up to 100 accepted lines
+and 1 MiB across clients. Invalid or oversized edits leave state unchanged;
+Backspace can repair a full command. Recall remains usable after shared history
+eviction, and accepted text enters history once before command parsing.
+
+`Client` owns prompt/message lifetimes and status freshness. Literal rendering
+uses the locked parser's cell widths, clips whole glyphs, and renders control
+bytes visibly. Status overlays preserve pending pane changes while programs
+continue independently. A rejected output admission leaves redraw work pending;
+dismissing status reveals the current pane. Delete decoding preserves modifiers
+and fragmented input spans.
+
+Focused negative cases proved missing Delete decoding, history navigation,
+capacity rejection, scalar deletion, and documentation detail boundaries.
+Native tests cover literal controls, wide/combining cells at narrow widths,
+client isolation, close/reopen freshness, and failed output admission. Fresh
+independent review found no material defect or deferred minor finding.
+
+| Configured gate | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, generation | PASS | 15.75 s |
+| Strict documentation and controlled failures | PASS | 126.72 s |
+| Configured analysis and fatal probe | PASS | 227.22 s |
+| Instrumented native and binding suites | PASS | 126.77 s |
+| Protocol, terminal, and format fuzzing | PASS | 4.87 s |
+| Installed native, Python, and Node products | PASS | 57.59 s |
+| Independent build and install | PASS | 97.27 s |
+| Clang C++23, GCC C++23, Clang C++26 | PASS | 152.65 s |
+
+All eight gates passed against unchanged source in `_build/client-prompt-final/`.
+Each compiler passed 380 CTest entries. Documentation inventoried 2,392 native
+callables; analysis verified completion for all 387 expected sources. Changed-file
+diagnostics were reviewed under the existing nonfatal policy. Every gate met
+its budget; several outer checks remain above stretch targets.
+
+Only this checkpoint record and the P1 status in `GOAL.md` changed after those
+gates. Registered opening, attached command scheduling, output/message delivery,
+and real-client prompt acceptance remain P2-P4 work. `C-b :` is not usable yet.
+The complete objective remains active. All 48 pre-existing research files remain
+excluded from commits. Nothing has been pushed.

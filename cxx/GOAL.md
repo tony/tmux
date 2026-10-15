@@ -21,7 +21,7 @@ remains active.
 - [x] P0: Add bounded `PaneCommandOutput` backing reused by copy/view mode.
   Distinguish its source from captured terminal history, preserve navigation
   across appended output, and prepare resize without changing program state.
-- [ ] P1: Give `ClientPrompt` ownership of editing, cursor, captured target
+- [x] P1: Give `ClientPrompt` ownership of editing, cursor, captured target
   values, and display freshness. Share bounded prompt history through the
   server. Preserve UTF-8 boundaries, cell clipping, cancellation, and the
   underlying pane display.
@@ -46,6 +46,10 @@ freshness, exact prefix-eviction displacement, and native wire version 2. Its
 command parser retains entry geometry while the view reflows independently;
 a terminal snapshot cannot clone parser continuation. All eight configured
 gates passed. The backing is internal until prompt execution is connected.
+P1 is verified with bounded scalar editing, shared command recall, literal
+status rendering, and admission-owned display freshness. All eight configured
+gates passed, including 380 CTest entries in each compiler preset. These internal
+components still require P2-P4 before `C-b :` can open and execute commands.
 
 ## Verified checkpoint: natural pane exit
 
