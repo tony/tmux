@@ -81,6 +81,8 @@ NB_MODULE(_native, module) {
     using tmux_cxx::SessionRenamedEvent;
     using tmux_cxx::SessionSnapshot;
     using tmux_cxx::SessionWindowSelectionSnapshot;
+    using tmux_cxx::StartupConfigurationPhase;
+    using tmux_cxx::StartupConfigurationSnapshot;
     using tmux_cxx::StockConnectionCompatibility;
     using tmux_cxx::WindowLayoutPreset;
     using tmux_cxx::WindowLayoutSnapshot;
@@ -128,6 +130,19 @@ NB_MODULE(_native, module) {
     nb::enum_<WindowModeKeys>(module, "WindowModeKeys")
         .value("EMACS", WindowModeKeys::emacs)
         .value("VI", WindowModeKeys::vi);
+    nb::enum_<StartupConfigurationPhase>(module, "StartupConfigurationPhase")
+        .value("DISABLED", StartupConfigurationPhase::disabled)
+        .value("CONFIGURED", StartupConfigurationPhase::configured)
+        .value("RUNNING", StartupConfigurationPhase::running)
+        .value("COMPLETE", StartupConfigurationPhase::complete);
+    nb::class_<StartupConfigurationSnapshot>(module, "StartupConfigurationSnapshot",
+                                             docs::startup_configuration_type)
+        .def_ro("server_instance", &StartupConfigurationSnapshot::server_instance,
+                docs::startup_configuration_server_instance)
+        .def_ro("phase", &StartupConfigurationSnapshot::phase, docs::startup_configuration_phase)
+        .def_ro("causes", &StartupConfigurationSnapshot::causes, docs::startup_configuration_causes)
+        .def_ro("causes_truncated", &StartupConfigurationSnapshot::causes_truncated,
+                docs::startup_configuration_causes_truncated);
     nb::enum_<CopyCursorDirection>(module, "CopyCursorDirection")
         .value("LEFT", CopyCursorDirection::left)
         .value("RIGHT", CopyCursorDirection::right)
@@ -504,6 +519,11 @@ NB_MODULE(_native, module) {
              docs::scoped_request)
         .def("observed_server_instance", &ServerConnection::observed_server_instance,
              docs::observed_server_instance)
+        .def(
+            "startup_configuration",
+            /** @copybrief tmux_cxx::ServerConnection::startup_configuration */
+            [](ServerConnection &self) { return unwrap(self.startup_configuration()); },
+            docs::startup_configuration, nb::call_guard<nb::gil_scoped_release>())
         .def(
             "create_session", /** @copybrief tmux_cxx::ServerConnection::create_session */
             [](ServerConnection &self, std::string name, std::string command) {

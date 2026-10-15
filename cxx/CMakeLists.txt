@@ -159,6 +159,7 @@ set_target_properties(tmux_cxx_tmux_protocol PROPERTIES EXPORT_NAME tmux_protoco
 tmux_cxx_target(tmux_cxx_tmux_protocol)
 
 add_library(tmux_cxx_connection STATIC
+  src/server/operations/read_startup_configuration_native_adapter.cpp
   src/protocol/native/framing.cpp src/connection/native_request_transport.cpp
   src/protocol/native/handshake.cpp
   src/protocol/native/reply_envelope.cpp
@@ -284,6 +285,9 @@ add_library(tmux_cxx_server STATIC
   src/commands/command_list.cpp src/commands/command_queue.cpp src/commands/command_text.cpp
   src/configuration/source_file_reader.cpp src/configuration/server_source_files.cpp
   src/configuration/source_file_command.cpp
+  src/configuration/startup_configuration.cpp
+  src/configuration/server_startup_configuration.cpp src/server/server_command_queue.cpp
+  src/server/operations/read_startup_configuration.cpp src/server/register_operations.cpp
   src/wait_channel/wait_channel_store.cpp src/wait_channel/wait_channel_wait.cpp
   src/wait_channel/server_wait_channels.cpp src/wait_channel/native_wait_reply.cpp
   src/wait_channel/register_operations.cpp src/wait_channel/register_commands.cpp
@@ -428,6 +432,7 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
       include/tmux_cxx/connection/server_connection.hpp
       include/tmux_cxx/connection/native_request_scope.hpp
       include/tmux_cxx/client/client_snapshot.hpp
+      include/tmux_cxx/server/startup_configuration_snapshot.hpp
       include/tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp
       include/tmux_cxx/session/session_event_stream.hpp
       include/tmux_cxx/session/session_snapshot.hpp
@@ -461,6 +466,7 @@ if(TMUX_CXX_BUILD_NODE_BINDING)
     DEPENDS api/exposure.toml support/codegen/exposure.py support/codegen/node/generate.py
       include/tmux_cxx/connection/server_connection.hpp
       include/tmux_cxx/client/client_snapshot.hpp
+      include/tmux_cxx/server/startup_configuration_snapshot.hpp
       include/tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp
       include/tmux_cxx/session/session_event_stream.hpp
       include/tmux_cxx/session/session_snapshot.hpp
@@ -571,6 +577,7 @@ if(BUILD_TESTING)
     tests/cpp/command_queue_test.cpp tests/cpp/wait_channel_test.cpp
     tests/cpp/command_file_test.cpp
     tests/cpp/source_file_reader_test.cpp tests/cpp/client_file_reads_test.cpp
+    tests/cpp/startup_configuration_test.cpp
     tests/cpp/command_target_test.cpp tests/cpp/command_client_context_test.cpp
     tests/cpp/window_layout_test.cpp
     tests/cpp/window_layout_cycle_test.cpp
@@ -676,6 +683,9 @@ if(BUILD_TESTING)
     add_test(NAME python-stock-source-files COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-source"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_source_files.py")
+    add_test(NAME python-startup-configuration COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-startup"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_startup_configuration.py")
     add_test(NAME python-stock-session-lifecycle COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-life" -m "not slow"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_session_lifecycle.py")
@@ -746,6 +756,7 @@ if(BUILD_TESTING)
       python-native-protocol python-stock-compatibility
       python-async-server python-async-native-requests
       python-stock-commands python-stock-reads python-stock-command-queues python-stock-source-files
+      python-startup-configuration
       python-stock-session-lifecycle python-stock-copy-mode
       python-layout-cycle-clients python-pane-zoom-clients
       python-copy-mode-clients python-tooling

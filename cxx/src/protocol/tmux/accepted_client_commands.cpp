@@ -6,6 +6,7 @@
 #include "commands/command_catalog.hpp"
 #include "commands/command_list.hpp"
 #include "configuration/server_source_files.hpp"
+#include "configuration/server_startup_configuration.hpp"
 #include "protocol/tmux/control/limits.hpp"
 #include "protocol/tmux/payload_codec.hpp"
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
@@ -45,6 +46,8 @@ bool AcceptedClientProtocol::command_queue_runnable(Server &server) const {
         !std::holds_alternative<ControlModePhase>(phase_)) {
         return false;
     }
+    if (ServerStartupConfiguration::borrow(server).blocks(client_id_))
+        return false;
     auto queue = ClientCommandQueue::borrow(server, client_id_);
     return queue && queue->get().has_runnable_work() && !command_output_waiting();
 }
@@ -72,6 +75,9 @@ void AcceptedClientProtocol::advance_commands(Server &server,
         !std::holds_alternative<ControlModePhase>(phase_)) {
         return;
     }
+    if (ServerStartupConfiguration::borrow(server).blocks(client_id_))
+        return;
+    deliver_startup_configuration_causes(server);
     advance_file_reads(server);
     auto queue = ClientCommandQueue::borrow(server, client_id_);
     if (!queue) {
@@ -98,6 +104,28 @@ void AcceptedClientProtocol::advance_commands(Server &server,
     if (queue->get().empty()) {
         finish_command_list();
     }
+}
+
+void AcceptedClientProtocol::deliver_startup_configuration_causes(Server &server) {
+    auto *control_mode = std::get_if<ControlModePhase>(&phase_);
+    const auto &startup = ServerStartupConfiguration::borrow(server);
+    if (!control_mode || control_mode->startup_causes_reported || !startup.finished() ||
+        startup.initial_client() != client_id_)
+        return;
+    for (const auto &cause : startup.causes()) {
+        auto record = "%config-error " + cause;
+        if (record.back() != '\n')
+            record.push_back('\n');
+        if (auto queued = control_mode->channel->queue_record(std::move(record)); !queued)
+            throw std::length_error(queued.error().message);
+    }
+    if (startup.causes_truncated()) {
+        if (auto queued = control_mode->channel->queue_record(
+                "%config-error startup configuration causes truncated\n");
+            !queued)
+            throw std::length_error(queued.error().message);
+    }
+    control_mode->startup_causes_reported = true;
 }
 
 void AcceptedClientProtocol::advance_file_reads(Server &server) {

@@ -77,19 +77,22 @@ class OwnedServer:
         self.process = launch_server(self.socket).process
 
 
-def launch_server(socket: Path) -> OwnedServer:
+def launch_server(socket: Path, *, configuration: Path | None = None) -> OwnedServer:
     """Start an owned daemon and admit requests only after its readiness byte."""
     read_fd, write_fd = os.pipe()
     try:
+        arguments = [
+            os.environ["TMUX_CXX_DAEMON"],
+            "serve",
+            "--socket",
+            str(socket),
+            "--ready-fd",
+            str(write_fd),
+        ]
+        if configuration is not None:
+            arguments.extend(["--config", str(configuration.resolve())])
         child = subprocess.Popen(
-            [
-                os.environ["TMUX_CXX_DAEMON"],
-                "serve",
-                "--socket",
-                str(socket),
-                "--ready-fd",
-                str(write_fd),
-            ],
+            arguments,
             pass_fds=(write_fd,),
             env=fixture_environment(),
         )

@@ -52,6 +52,11 @@ KINDS = {
     "window_links": ("std::vector<WindowLinkSnapshot>", "WindowLinkSnapshot[]"),
     "window": ("WindowSnapshot", "WindowSnapshot"),
     "window_options": ("WindowOptionsSnapshot", "WindowOptionsSnapshot"),
+    "startup_configuration": ("StartupConfigurationSnapshot", "StartupConfigurationSnapshot"),
+    "startup_configuration_phase": (
+        "StartupConfigurationPhase",
+        '"disabled" | "configured" | "running" | "complete"',
+    ),
     "window_zoom": ("WindowZoomSnapshot", "WindowZoomSnapshot"),
     "window_layout": ("WindowLayoutSnapshot", "WindowLayoutSnapshot"),
     "void": ("void", "void"),

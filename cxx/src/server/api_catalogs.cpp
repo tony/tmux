@@ -14,6 +14,7 @@
 #include "paste_buffer/register_key_bindings.hpp"
 #include "paste_buffer/register_operations.hpp"
 #include "protocol/native/operation_registry.hpp"
+#include "server/register_operations.hpp"
 #include "session/register_commands.hpp"
 #include "session/register_operations.hpp"
 #include "wait_channel/register_commands.hpp"
@@ -32,6 +33,9 @@
 namespace tmux_cxx {
 Result<ServerApiCatalogs> build_server_api_catalogs() {
     protocol::native::OperationRegistry native_registry;
+    if (auto registration = register_server_operations(native_registry); !registration) {
+        return std::unexpected(registration.error());
+    }
     if (auto registration = register_session_operations(native_registry); !registration) {
         return std::unexpected(registration.error());
     }

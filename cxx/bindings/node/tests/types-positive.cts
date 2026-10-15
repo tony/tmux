@@ -15,6 +15,7 @@ import {
   type SessionSnapshot,
   type SessionWindowSelectionSnapshot,
   type StockConnectionCompatibility,
+  type StartupConfigurationSnapshot,
   type TmuxError,
   type WindowSnapshot,
   type WindowLayoutSnapshot,
@@ -24,6 +25,11 @@ import {
 
 /** Exercise promise results, byte arrays, bigint identities, and session values. */
 async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
+  const startup: StartupConfigurationSnapshot = await client.startupConfiguration();
+  const startupPhase: "disabled" | "configured" | "running" | "complete" = startup.phase;
+  const startupCauses: string[] = startup.causes;
+  const startupTruncated: boolean = startup.causesTruncated;
+  void [startupPhase, startupCauses, startupTruncated];
   const request: RequestOptions = { signal: new AbortController().signal, timeoutMs: 150 };
   const settings: ConnectionOptions = {
     timeoutMs: 900,

@@ -6,6 +6,7 @@
 
 #include <charconv>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -31,12 +32,20 @@ int main(int argc, char **argv) {
         if (argc >= 4 && std::string_view(argv[1]) == "serve" &&
             std::string_view(argv[2]) == "--socket") {
             int readiness_descriptor = -1;
-            if (argc == 6 && std::string_view(argv[4]) == "--ready-fd") {
-                readiness_descriptor = parse_output_descriptor(argv[5]);
-            } else if (argc != 4) {
-                throw std::invalid_argument("invalid serve arguments");
+            std::optional<std::string> configuration_file;
+            for (int index = 4; index < argc; index += 2) {
+                if (index + 1 >= argc)
+                    throw std::invalid_argument("invalid serve arguments");
+                const std::string_view flag{argv[index]};
+                if (flag == "--ready-fd" && readiness_descriptor < 0)
+                    readiness_descriptor = parse_output_descriptor(argv[index + 1]);
+                else if (flag == "--config" && !configuration_file)
+                    configuration_file = argv[index + 1];
+                else
+                    throw std::invalid_argument("invalid serve arguments");
             }
-            return tmux_cxx::run_server(argv[3], readiness_descriptor);
+            return tmux_cxx::run_server(argv[3], readiness_descriptor,
+                                        std::move(configuration_file));
         }
         auto action_catalog = tmux_cxx::cli::build_action_catalog();
         if (!action_catalog) {
@@ -56,7 +65,7 @@ int main(int argc, char **argv) {
             }
             return 0;
         }
-        std::cerr << "usage: tmux-cxx serve --socket PATH [--ready-fd FD]\n";
+        std::cerr << "usage: tmux-cxx serve --socket PATH [--ready-fd FD] [--config ABS_PATH]\n";
         if (auto usage_result =
                 action_catalog->write_usage(std::cerr, "       tmux-cxx --socket PATH ");
             !usage_result) {

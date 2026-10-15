@@ -145,6 +145,7 @@ Result<void> Server::shutdown() {
         program.stop();
     }
     state_->clients.clear();
+    state_->command_queue.clear();
     state_->source_file_reader.close();
     state_->paste_buffer_store.clear();
     state_->panes.clear();

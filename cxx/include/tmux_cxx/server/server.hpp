@@ -13,6 +13,7 @@
 #include <tmux_cxx/pane/split_orientation.hpp>
 #include <tmux_cxx/paste_buffer/paste_buffer_snapshot.hpp>
 #include <tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp>
+#include <tmux_cxx/server/startup_configuration_snapshot.hpp>
 #include <tmux_cxx/session/session_prefix_keys.hpp>
 #include <tmux_cxx/session/session_snapshot.hpp>
 #include <tmux_cxx/session/session_window_selection_snapshot.hpp>
@@ -57,6 +58,8 @@ class Server {
     Server &operator=(const Server &) = delete;
     /** @brief Borrow the server identity until server destruction. */
     const std::string &server_instance() const;
+    /** @brief Copy startup progress and retained causes without consuming them. */
+    StartupConfigurationSnapshot startup_configuration() const;
     /** @brief Consume a remembered signal or own one bounded or indefinite wait registration. */
     Result<WaitChannelWait> wait_for_signal(std::string_view channel,
                                             std::optional<std::uint32_t> timeout_ms = 750);
@@ -240,6 +243,8 @@ class Server {
     friend class StockClientLifecycle;
     friend class ClientCommandQueue;
     friend class ServerSourceFiles;
+    friend class ServerCommandQueue;
+    friend class ServerStartupConfiguration;
     friend class ClientTerminalRouting;
     friend class ClientViewRefresh;
     friend class LatestClientWindowSize;
@@ -253,6 +258,8 @@ class Server {
         state_; ///< Exclusive owner of sessions, shared windows, memberships, and pane resources.
 };
 
-/** @brief Run the foreground daemon; readiness_descriptor receives R after both listeners bind. */
-int run_server(const std::string &stock_socket_path, int readiness_descriptor = -1);
+/** @brief Run the daemon; R signals bound listeners, while configuration starts with the first
+ * identified peer. */
+int run_server(const std::string &stock_socket_path, int readiness_descriptor = -1,
+               std::optional<std::string> startup_configuration_file = std::nullopt);
 } // namespace tmux_cxx

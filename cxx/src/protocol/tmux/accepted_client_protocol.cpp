@@ -4,6 +4,7 @@
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_catalog.hpp"
 #include "configuration/server_source_files.hpp"
+#include "configuration/server_startup_configuration.hpp"
 #include "protocol/native/framing.hpp"
 #include "protocol/tmux/control/limits.hpp"
 #include "protocol/tmux/payload_codec.hpp"
@@ -330,6 +331,10 @@ void AcceptedClientProtocol::complete_identification(
         if (!client_identification) {
             throw std::runtime_error(client_identification.error().message);
         }
+        if (auto started = ServerStartupConfiguration::begin_stock(server, command_catalog,
+                                                                   client_id_, compatibility);
+            !started)
+            throw std::runtime_error(started.error().message);
         phase_.emplace<AwaitingControlStartCommandPhase>(
             StockClientAdmission{std::move(selected_profile), std::move(compatibility)},
             std::move(*control_channel), SessionEventReader::tail(server));
@@ -350,6 +355,10 @@ void AcceptedClientProtocol::complete_identification(
     if (!identified_compatibility)
         throw std::runtime_error(identified_compatibility.error().message);
     compatibility = std::move(*identified_compatibility);
+    if (auto started = ServerStartupConfiguration::begin_stock(server, command_catalog, client_id_,
+                                                               compatibility);
+        !started)
+        throw std::runtime_error(started.error().message);
     phase_.emplace<AwaitingOneShotCommandPhase>(
         StockClientAdmission{std::move(selected_profile), std::move(compatibility)});
 }

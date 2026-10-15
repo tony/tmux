@@ -15,6 +15,7 @@
 #include <tmux_cxx/paste_buffer/paste_buffer_snapshot.hpp>
 #include <tmux_cxx/protocol/native/operation.hpp>
 #include <tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp>
+#include <tmux_cxx/server/startup_configuration_snapshot.hpp>
 #include <tmux_cxx/session/session_event.hpp>
 #include <tmux_cxx/session/session_event_stream.hpp>
 #include <tmux_cxx/session/session_observation.hpp>
@@ -57,6 +58,8 @@ class ServerConnection {
     scoped_request(std::shared_ptr<NativeRequestScope> scope) const;
     /** @brief Copy the pinned server identity without sending a request. */
     std::string observed_server_instance();
+    /** @brief Copy startup progress and retained causes without consuming them. */
+    Result<StartupConfigurationSnapshot> startup_configuration();
     /** @brief Create a persistent PTY-backed session with a valid UTF-8 name on the connected
      * server.
      *

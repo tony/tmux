@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import tmux from "tmux-cxx";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -100,6 +100,11 @@ async function serverOperations(): Promise<void> {
   });
   await awaitServerReady(process);
   const client = new ServerConnection(socket);
+  const startup = await client.startupConfiguration();
+  expect(startup.phase).toBe("disabled");
+  expect(startup.causes).toEqual([]);
+  expect(startup.causesTruncated).toBe(false);
+  expect(startup.serverInstance).toMatch(/^[0-9a-f]{32}$/);
   const initialOptions = await client.windowOptions(null);
   expect(initialOptions).toMatchObject({ window: null, modeKeys: "emacs", revision: 0n });
   expect(initialOptions.serverInstance).toMatch(/^[0-9a-f]{32}$/);
@@ -845,3 +850,39 @@ async function copyDefaults(): Promise<void> {
   }
 }
 test("Node copy methods treat explicit undefined as omitted", copyDefaults);
+
+/** Read native-only startup causes repeatedly without consuming or sharing their array. */
+async function startupConfigurationCauses(): Promise<void> {
+  directory = mkdtempSync(join(tmpdir(), "tmux-cxx-startup-"));
+  const socket = join(directory, "server");
+  const configuration = join(directory, "startup.conf");
+  writeFileSync(
+    configuration,
+    "set-option -g mode-keys invalid\nwait-for -S node-startup-observed\n",
+  );
+  const daemon = globalThis.process.env.TMUX_CXX_DAEMON;
+  if (!daemon) throw new Error("TMUX_CXX_DAEMON is required");
+  process = spawn(
+    daemon,
+    ["serve", "--socket", socket, "--ready-fd", "3", "--config", configuration],
+    { stdio: ["ignore", "pipe", "pipe", "pipe"], env: serverEnvironment() },
+  );
+  await awaitServerReady(process);
+  const client = new ServerConnection(socket);
+  try {
+    await client.waitForSignal("node-startup-observed", 500);
+    const snapshot = await client.startupConfiguration();
+    expect(snapshot.phase).toBe("complete");
+    expect(snapshot.causes).toHaveLength(1);
+    expect(snapshot.causes[0]).toContain("mode-keys");
+    expect(snapshot.causesTruncated).toBe(false);
+    snapshot.causes.length = 0;
+    const repeated = await client.startupConfiguration();
+    expect(repeated.causes).toHaveLength(1);
+    expect(repeated.serverInstance).toBe(snapshot.serverInstance);
+    expect(repeated.phase).toBe(snapshot.phase);
+  } finally {
+    client.close();
+  }
+}
+test("Node startup causes remain readable", startupConfigurationCauses);

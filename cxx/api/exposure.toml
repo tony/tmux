@@ -1,6 +1,27 @@
 schema = 3
 
 [[operations]]
+type = "ReadStartupConfiguration"
+header = "server/operations/read_startup_configuration.hpp"
+method = "startup_configuration"
+node = "startupConfiguration"
+id = 62
+identity = "server.startup_configuration"
+result = "startup_configuration"
+parameters = []
+
+[[snapshots]]
+type = "StartupConfigurationSnapshot"
+header = "server/startup_configuration_snapshot.hpp"
+prefix = "startup_configuration"
+fields = [
+  { name = "server_instance", node = "serverInstance", kind = "text" },
+  { name = "phase", kind = "startup_configuration_phase" },
+  { name = "causes", kind = "text_lines" },
+  { name = "causes_truncated", node = "causesTruncated", kind = "boolean" },
+]
+
+[[operations]]
 type = "CreateSession"
 header = "session/operations/create_session.hpp"
 method = "create_session"

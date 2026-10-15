@@ -2,6 +2,7 @@
 #include <tmux_cxx/pane/operations/resize_pane.hpp>
 #include <tmux_cxx/pane/pane_snapshot.hpp>
 #include <tmux_cxx/pane/split_orientation.hpp>
+#include <tmux_cxx/server/operations/read_startup_configuration.hpp>
 #include <tmux_cxx/server/server.hpp>
 
 #include "platform/posix/owned_fd.hpp"
@@ -22,6 +23,35 @@
 #include <sys/ioctl.h>
 
 namespace tmux_cxx {
+/** @brief Materialize disabled startup state without introducing entities or consuming causes. */
+TEST(ServerStartupConfiguration, DisabledSnapshotIsOwned) {
+    Server server;
+    auto snapshot = server.startup_configuration();
+    EXPECT_EQ(snapshot.server_instance, server.server_instance());
+    EXPECT_EQ(snapshot.phase, StartupConfigurationPhase::disabled);
+    EXPECT_TRUE(snapshot.causes.empty());
+    EXPECT_FALSE(snapshot.causes_truncated);
+    snapshot.causes.push_back("caller-local cause");
+    EXPECT_TRUE(server.startup_configuration().causes.empty());
+    EXPECT_TRUE(server.clients().empty());
+    EXPECT_TRUE(server.sessions().empty());
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    const auto reply =
+        catalogs->native_operations.invoke(ReadStartupConfiguration::description.id, server, {});
+    ASSERT_TRUE(reply);
+    ASSERT_TRUE(std::holds_alternative<protocol::native::Bytes>(*reply));
+    protocol::native::NativePayloadReader reader(std::get<protocol::native::Bytes>(*reply));
+    EXPECT_EQ(reader.string(), server.server_instance());
+    EXPECT_EQ(reader.u16(), static_cast<std::uint16_t>(StartupConfigurationPhase::disabled));
+    EXPECT_EQ(reader.u32(), 0U);
+    EXPECT_EQ(reader.u16(), 0U);
+    EXPECT_TRUE(reader.finished());
+    const std::array<std::uint8_t, 1> excess{1};
+    EXPECT_FALSE(catalogs->native_operations.invoke(ReadStartupConfiguration::description.id,
+                                                    server, excess));
+}
+
 /** @brief Reject invalid UTF-8 session names before entity creation or rename effects. */
 TEST(ServerSessions, InvalidNameEncodingPreservesState) {
     Server server;

@@ -25,6 +25,7 @@ from ._native import (
     SessionObservation,
     SessionSnapshot,
     SessionWindowSelectionSnapshot,
+    StartupConfigurationSnapshot,
     StockConnectionCompatibility,
     WindowLayoutPreset,
     WindowLayoutSnapshot,
@@ -59,6 +60,15 @@ class AsyncServerConnection:
             request_workers=request_workers,
             wait_workers=wait_workers,
         )
+
+    async def startup_configuration(self) -> StartupConfigurationSnapshot:
+        """Copy startup progress and retained causes without consuming them."""
+
+        def invoke(scope: NativeRequestScope) -> StartupConfigurationSnapshot:
+            """Invoke server.startup_configuration through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).startup_configuration()
+
+        return await self._scheduler.submit("server.startup_configuration", invoke, may_wait=False)
 
     async def create_session(self, name: str, command: str = "/bin/sh") -> SessionSnapshot:
         """

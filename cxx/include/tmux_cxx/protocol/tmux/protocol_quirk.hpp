@@ -15,6 +15,7 @@ enum class ProtocolQuirk : std::uint8_t {
     zoom_resize_commits_final_geometry,
     pane_history_bytes_use_terminal_storage,
     format_line_uses_enumeration_ordinal,
+    first_identified_client_starts_configuration,
 };
 
 /** @brief Declare where one adjustment applies and the fidelity change users can observe. */
@@ -106,6 +107,18 @@ constexpr ProtocolQuirkDescription protocol_quirk(ProtocolQuirk quirk) {
                 "per window for list-panes; tmux 3.7 uses prefilter counts for those commands; "
                 "line is absent from display-message",
                 true};
+    case ProtocolQuirk::first_identified_client_starts_configuration:
+        return {
+            quirk,
+            "first_identified_client_starts_configuration",
+            ProtocolDirection::stock_client_to_cxx_server,
+            static_cast<std::uint8_t>((1U << static_cast<unsigned>(ConnectionMode::command)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::interactive)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::control))),
+            "an older unidentified socket must not strand selected startup configuration",
+            "the first fully identified client starts configuration ahead of older unidentified "
+            "sockets; stock tmux requires its oldest accepted client",
+            true};
     }
     return {quirk,     "unknown", ProtocolDirection::stock_client_to_cxx_server, 0, "unknown",
             "unknown", true};

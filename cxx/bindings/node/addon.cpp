@@ -80,7 +80,37 @@ using NodeOperationValue = std::variant<
     std::optional<tmux_cxx::PasteBufferSnapshot>, std::vector<tmux_cxx::PasteBufferSnapshot>,
     tmux_cxx::WindowOptionsSnapshot, tmux_cxx::WindowZoomSnapshot, tmux_cxx::WindowLayoutSnapshot,
     tmux_cxx::PaneStatusSnapshot, tmux_cxx::CopyModeSnapshot,
-    std::shared_ptr<tmux_cxx::SessionEventStream>, std::string>;
+    tmux_cxx::StartupConfigurationSnapshot, std::shared_ptr<tmux_cxx::SessionEventStream>,
+    std::string>;
+
+/** @brief Translate retained startup causes into independently owned JavaScript values. */
+Napi::Object startup_configuration_object(Napi::Env env,
+                                          const tmux_cxx::StartupConfigurationSnapshot &snapshot) {
+    std::string_view phase;
+    switch (snapshot.phase) {
+    case tmux_cxx::StartupConfigurationPhase::disabled:
+        phase = "disabled";
+        break;
+    case tmux_cxx::StartupConfigurationPhase::configured:
+        phase = "configured";
+        break;
+    case tmux_cxx::StartupConfigurationPhase::running:
+        phase = "running";
+        break;
+    case tmux_cxx::StartupConfigurationPhase::complete:
+        phase = "complete";
+        break;
+    }
+    auto object = Napi::Object::New(env);
+    object.Set("serverInstance", snapshot.server_instance);
+    object.Set("phase", Napi::String::New(env, phase.data(), phase.size()));
+    auto causes = Napi::Array::New(env, snapshot.causes.size());
+    for (std::size_t index = 0; index < snapshot.causes.size(); ++index)
+        causes.Set(static_cast<std::uint32_t>(index), snapshot.causes[index]);
+    object.Set("causes", causes);
+    object.Set("causesTruncated", snapshot.causes_truncated);
+    return object;
+}
 
 /** @brief Materialize snapshot identities as exact bigint values on the JavaScript thread. */
 Napi::Object session_object(Napi::Env env, const tmux_cxx::SessionSnapshot &session) {
@@ -440,6 +470,9 @@ Napi::Value to_javascript(Napi::Env env, const NodeOperationValue &operation_val
     }
     if (auto observation = std::get_if<tmux_cxx::SessionObservation>(&operation_value)) {
         return session_observation_object(env, *observation);
+    }
+    if (auto startup = std::get_if<tmux_cxx::StartupConfigurationSnapshot>(&operation_value)) {
+        return startup_configuration_object(env, *startup);
     }
     if (auto text = std::get_if<tmux_cxx::PaneTextSnapshot>(&operation_value)) {
         return pane_text_object(env, *text);
@@ -901,6 +934,8 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                 {
                     InstanceMethod("createSession", &NodeServerConnection::create_session),
                     InstanceMethod("sessions", &NodeServerConnection::sessions),
+                    InstanceMethod("startupConfiguration",
+                                   &NodeServerConnection::startup_configuration),
                     InstanceMethod("sessionWindowSelection",
                                    &NodeServerConnection::session_window_selection),
                     InstanceMethod("observeSessions", &NodeServerConnection::observe_sessions),
@@ -1021,6 +1056,14 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
         return queue_operation<tmux_cxx::ListSessions>(
             info, /** @copybrief tmux_cxx::ServerConnection::sessions */
             [](tmux_cxx::ServerConnection &connection) { return connection.sessions(); });
+    }
+    /** @brief Queue a non-destructive observation of startup progress and retained causes. */
+    Napi::Value startup_configuration(const Napi::CallbackInfo &info) {
+        return queue_operation<tmux_cxx::ReadStartupConfiguration>(
+            info, /** @copybrief tmux_cxx::ServerConnection::startup_configuration */
+            [](tmux_cxx::ServerConnection &connection) {
+                return connection.startup_configuration();
+            });
     }
     /** @brief Observe current and previous window memberships owned by one exact session. */
     Napi::Value session_window_selection(const Napi::CallbackInfo &info) {

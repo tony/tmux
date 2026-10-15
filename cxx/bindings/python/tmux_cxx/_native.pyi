@@ -65,6 +65,38 @@ class WindowModeKeys(enum.Enum):
 
     VI = 1
 
+class StartupConfigurationPhase(enum.Enum):
+    DISABLED = 0
+
+    CONFIGURED = 1
+
+    RUNNING = 2
+
+    COMPLETE = 3
+
+class StartupConfigurationSnapshot:
+    """
+    Copy startup progress and retained causes without consuming diagnostic delivery.
+    """
+
+    @property
+    def server_instance(self) -> str:
+        """Server lifetime owning this configuration state."""
+
+    @property
+    def phase(self) -> StartupConfigurationPhase:
+        """Selected startup file's current execution boundary."""
+
+    @property
+    def causes(self) -> list[str]:
+        """
+        Ordered retained single-line UTF-8 startup errors, independent of query success.
+        """
+
+    @property
+    def causes_truncated(self) -> bool:
+        """Additional causes exceeded the server's diagnostic retention bound."""
+
 class CopyCursorDirection(enum.Enum):
     LEFT = 0
 
@@ -817,6 +849,9 @@ class ServerConnection:
 
     def observed_server_instance(self) -> str:
         """Copy the pinned server identity without sending a request."""
+
+    def startup_configuration(self) -> StartupConfigurationSnapshot:
+        """Copy startup progress and retained causes without consuming them."""
 
     def create_session(self, name: str, command: str = "/bin/sh") -> SessionSnapshot:
         """

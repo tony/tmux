@@ -4,12 +4,15 @@
 #include "client/client_view_refresh.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "configuration/server_source_files.hpp"
+#include "configuration/server_startup_configuration.hpp"
 #include "platform/posix/owned_fd.hpp"
 #include "protocol/native/framing.hpp"
 #include "protocol/native/reply_envelope.hpp"
 #include "protocol/native/server_request.hpp"
 #include "protocol/tmux/accepted_client_protocol.hpp"
+#include "protocol/tmux/control/limits.hpp"
 #include "server/api_catalogs.hpp"
+#include "server/server_command_queue.hpp"
 
 #include <algorithm>
 #include <array>
@@ -149,11 +152,16 @@ void queue_native_reply(AcceptedConnection &connection, Server &server, Operatio
 /** @brief Validate server identity and invoke the frozen native operation catalog. */
 void invoke_native_request(AcceptedConnection &connection, Server &server,
                            const native::OperationCatalog &operation_catalog,
+                           const commands::CommandCatalog &command_catalog,
                            const native::Frame &request_frame) {
     auto &native_request = std::get<NativeRequestState>(connection.protocol_state);
     native_request.request_operation = request_frame.operation;
     try {
         auto operation_reply = native::invoke_request(request_frame, server, operation_catalog);
+        if (operation_reply) {
+            if (auto started = ServerStartupConfiguration::begin(server, command_catalog); !started)
+                throw std::runtime_error(started.error().message);
+        }
         if (!operation_reply) {
             queue_native_reply(connection, server, request_frame.operation,
                                std::unexpected(operation_reply.error()));
@@ -247,7 +255,7 @@ void receive_connection_traffic(AcceptedConnection &connection, Server &server,
                 connection.closure = ConnectionClosure::immediate;
                 return;
             }
-            invoke_native_request(connection, server, operation_catalog, *frame);
+            invoke_native_request(connection, server, operation_catalog, command_catalog, *frame);
             receive_buffer.clear();
         }
     } catch (const std::exception &) {
@@ -367,7 +375,8 @@ void advance_stock_client_protocols(Server &server, std::vector<AcceptedConnecti
 }
 } // namespace
 
-int run_server(const std::string &stock_socket_path, int readiness_descriptor) {
+int run_server(const std::string &stock_socket_path, int readiness_descriptor,
+               std::optional<std::string> startup_configuration_file) {
     sigset_t daemon_signal_mask;
     ::sigemptyset(&daemon_signal_mask);
     for (int signal : {SIGTERM, SIGINT, SIGCHLD}) {
@@ -390,6 +399,11 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor) {
         throw std::runtime_error(api_catalogs.error().operation + ": " +
                                  api_catalogs.error().message);
     }
+    auto &startup_configuration = ServerStartupConfiguration::borrow(server);
+    if (auto selected = startup_configuration.configure(std::move(startup_configuration_file));
+        !selected)
+        throw std::runtime_error(selected.error().message);
+    auto &server_commands = ServerCommandQueue::borrow(server);
     UnixSocketListener stock_listener(stock_socket_path);
     UnixSocketListener native_listener(stock_socket_path + ".native");
     if (readiness_descriptor >= 0) {
@@ -405,6 +419,15 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor) {
         server.reap_pane_programs();
         const auto now = Clock::now();
         dispose_closed_connections(server, connections, now);
+        if (startup_configuration.started()) {
+            for (std::size_t count = 0; count < tmux_wire::control::maximum_commands_per_turn;
+                 ++count) {
+                auto event = server_commands.advance_one(server, &api_catalogs->stock_commands);
+                if (!event)
+                    break;
+                startup_configuration.observe(*event);
+            }
+        }
         for (const auto client : ClientViewRefresh::queue_invalidated(server)) {
             close_stock_client_transport(connections, client);
         }
@@ -415,10 +438,19 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor) {
                                              {native_listener.descriptor(), POLLIN, 0},
                                              {signal_descriptor.get(), POLLIN, 0}};
         int poll_timeout_ms = -1;
-        if (const auto program_deadline = server.next_pane_program_deadline()) {
+        if (const auto command_deadline = server_commands.next_deadline()) {
             poll_timeout_ms = static_cast<int>(std::max<std::int64_t>(
+                0, std::chrono::ceil<std::chrono::milliseconds>(*command_deadline - Clock::now())
+                       .count()));
+        }
+        if (server_commands.has_runnable_work())
+            poll_timeout_ms = 0;
+        if (const auto program_deadline = server.next_pane_program_deadline()) {
+            const auto program_timeout_ms = static_cast<int>(std::max<std::int64_t>(
                 0, std::chrono::ceil<std::chrono::milliseconds>(*program_deadline - Clock::now())
                        .count()));
+            poll_timeout_ms = poll_timeout_ms < 0 ? program_timeout_ms
+                                                  : std::min(poll_timeout_ms, program_timeout_ms);
         }
         for (auto &connection : connections) {
             if (const auto *client_protocol =

@@ -132,8 +132,8 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
         "wait-for supports named signals and global locks; pending waits suspend only their "
         "client queue; channel names use 1..128 bytes without NUL");
     report.limitations.push_back(
-        "configuration grammar, hooks, asynchronous jobs, and nested queue insertion are "
-        "unsupported");
+        "configuration expansion, hooks, and asynchronous jobs are unsupported; source-file "
+        "supports literal paths and selected startup configuration");
     if (mode == ConnectionMode::command) {
         report.tier = SupportTier::general;
         report.support = CapabilitySupport::limited;

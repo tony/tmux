@@ -27,6 +27,8 @@ from tmux_cxx import (
     SessionObservation,
     SessionSnapshot,
     SessionWindowSelectionSnapshot,
+    StartupConfigurationPhase,
+    StartupConfigurationSnapshot,
     StockConnectionCompatibility,
     TmuxError,
     WindowLayoutPreset,
@@ -53,6 +55,11 @@ async def consume_session_events(client: ServerConnection) -> None:
 
 def consumer(client: ServerConnection) -> SessionSnapshot:
     """Exercise typed snapshots, raw bytes, identities, and mutations without coercion."""
+    startup: StartupConfigurationSnapshot = client.startup_configuration()
+    startup_phase: StartupConfigurationPhase = startup.phase
+    startup_causes: list[str] = startup.causes
+    startup_truncated: bool = startup.causes_truncated
+    del startup_phase, startup_causes, startup_truncated
     created: SessionSnapshot = client.create_session("typed", "/bin/sh")
     client.signal_wait_channel("typed-signal")
     client.wait_for_signal("typed-signal")
@@ -174,6 +181,9 @@ async def async_consumer(client: AsyncServerConnection) -> SessionSnapshot:
     """
     Check awaited snapshots and mutations against the complete compiled native operation contract.
     """
+    startup: StartupConfigurationSnapshot = await client.startup_configuration()
+    startup_phase: StartupConfigurationPhase = startup.phase
+    del startup_phase
     created: SessionSnapshot = await client.create_session("typed", "/bin/sh")
     await client.signal_wait_channel("typed-signal")
     await client.wait_for_signal("typed-signal")

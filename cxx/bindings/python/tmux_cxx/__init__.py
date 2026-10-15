@@ -28,6 +28,8 @@ from ._native import SessionObservation as SessionObservation
 from ._native import SessionRenamedEvent as SessionRenamedEvent
 from ._native import SessionSnapshot as SessionSnapshot
 from ._native import SessionWindowSelectionSnapshot as SessionWindowSelectionSnapshot
+from ._native import StartupConfigurationPhase as StartupConfigurationPhase
+from ._native import StartupConfigurationSnapshot as StartupConfigurationSnapshot
 from ._native import StockConnectionCompatibility as StockConnectionCompatibility
 from ._native import TmuxError as TmuxError
 from ._native import WindowLayoutPreset as WindowLayoutPreset
@@ -77,6 +79,8 @@ __all__ = [
     "SessionRenamedEvent",
     "SessionSnapshot",
     "SessionWindowSelectionSnapshot",
+    "StartupConfigurationPhase",
+    "StartupConfigurationSnapshot",
     "StockConnectionCompatibility",
     "TmuxError",
     "WindowLayoutPreset",

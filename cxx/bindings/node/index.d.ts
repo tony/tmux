@@ -21,6 +21,18 @@ export interface ConnectionOptions {
   readonly waitWorkers?: number;
 }
 
+/** Copy startup progress and retained causes without consuming diagnostic delivery. */
+export interface StartupConfigurationSnapshot {
+  /** Server lifetime owning this configuration state. */
+  readonly serverInstance: string;
+  /** Selected startup file's current execution boundary. */
+  readonly phase: "disabled" | "configured" | "running" | "complete";
+  /** Ordered retained single-line UTF-8 startup errors, independent of query success. */
+  readonly causes: string[];
+  /** Additional causes exceeded the server's diagnostic retention bound. */
+  readonly causesTruncated: boolean;
+}
+
 /** A session value that survives deletion and connection disposal. */
 export interface SessionSnapshot {
   /** Stable session identity within the observed server instance. */
@@ -422,6 +434,8 @@ export interface TmuxError extends Error {
 export class ServerConnection {
   /** Bind native requests to the named server endpoint without starting a daemon. */
   constructor(socket: string, options?: ConnectionOptions);
+  /** Copy startup progress and retained causes without consuming them. */
+  startupConfiguration(options?: RequestOptions): Promise<StartupConfigurationSnapshot>;
   /** Create a persistent PTY-backed session with a valid UTF-8 name on the connected server. */
   createSession(name: string, command?: string, options?: RequestOptions): Promise<SessionSnapshot>;
   /** Materialize session values from the connected server. */

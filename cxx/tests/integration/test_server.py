@@ -12,7 +12,62 @@ from pathlib import Path
 import pytest
 import tmux_cxx
 
-from tests.conftest import OwnedServer
+from tests.conftest import OwnedServer, launch_server
+
+
+def test_startup_configuration_disabled_snapshot(server: str) -> None:
+    """An unconfigured daemon exposes owned startup state without inventing causes."""
+    with tmux_cxx.ServerConnection(server) as connection:
+        snapshot = connection.startup_configuration()
+        assert snapshot.phase == tmux_cxx.StartupConfigurationPhase.DISABLED
+        assert re.fullmatch(r"[0-9a-f]{32}", snapshot.server_instance)
+        assert snapshot.causes == [] and not snapshot.causes_truncated
+
+
+def test_startup_configuration_causes_remain_readable(
+    tmp_path: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Native-only startup retains file causes across independent snapshot reads."""
+    configuration = tmp_path / "startup.conf"
+    configuration.write_text("set-option -g mode-keys invalid\nwait-for -S startup-observed\n")
+    daemon = launch_server(tmp_path_factory.mktemp("cfg") / "socket", configuration=configuration)
+    try:
+        with tmux_cxx.ServerConnection(str(daemon.socket)) as connection:
+            connection.wait_for_signal("startup-observed", 500)
+            snapshot = connection.startup_configuration()
+            assert snapshot.phase == tmux_cxx.StartupConfigurationPhase.COMPLETE
+            assert len(snapshot.causes) == 1
+            assert "mode-keys" in snapshot.causes[0]
+            assert not snapshot.causes_truncated
+            snapshot.causes.clear()
+            repeated = connection.startup_configuration()
+            assert len(repeated.causes) == 1
+            assert repeated.server_instance == snapshot.server_instance
+            assert repeated.phase == snapshot.phase
+    finally:
+        daemon.stop()
+
+
+def test_startup_configuration_escapes_filename_bytes(
+    tmp_path: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Raw POSIX filename bytes remain readable as escaped, retained UTF-8 diagnostic text."""
+    configuration = tmp_path / os.fsdecode(b"startup-\xff.conf")
+    configuration.write_text(
+        "set-option -g mode-keys invalid\nwait-for -S startup-escaped-filename\n"
+    )
+    daemon = launch_server(tmp_path_factory.mktemp("cfg") / "socket", configuration=configuration)
+    try:
+        with tmux_cxx.ServerConnection(str(daemon.socket)) as connection:
+            connection.wait_for_signal("startup-escaped-filename", 500)
+            snapshot = connection.startup_configuration()
+            assert snapshot.phase == tmux_cxx.StartupConfigurationPhase.COMPLETE
+            causes = snapshot.causes
+            assert len(causes) == 1 and r"\xFF" in causes[0]
+            assert causes[0].encode("utf-8")
+            assert connection.startup_configuration().causes == causes
+    finally:
+        daemon.stop()
 
 
 def test_session_pty_and_stale_identity(server: str) -> None:

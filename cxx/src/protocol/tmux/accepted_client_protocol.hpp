@@ -143,6 +143,8 @@ class AcceptedClientProtocol {
             session_output; ///< Selected-session notice and pane cursors.
         bool startup_complete =
             false; ///< Admit descriptor input only after the startup list retires.
+        bool startup_causes_reported =
+            false; ///< Report retained configuration causes before the initial command guards.
     };
     /** @brief Flush final guarded records before sending the socket exit message. */
     struct DrainingControlModePhase {
@@ -188,6 +190,8 @@ class AcceptedClientProtocol {
                           control::CommandSequence &sequence);
     /** @brief Emit pending file opens and cancellations without owning configuration semantics. */
     void advance_file_reads(Server &server);
+    /** @brief Queue initial control-client configuration causes without changing command status. */
+    void deliver_startup_configuration_causes(Server &server);
     /** @brief Deliver one queue event without retrying the command that produced it. */
     void deliver_command_event(Server &server, const commands::CommandCatalog &catalog,
                                commands::CommandQueueEvent event,

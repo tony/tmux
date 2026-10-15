@@ -28,6 +28,18 @@ def window_options_metadata(
     return native_bytes(owner) + target + struct.pack("<IQ", mode_keys, revision)
 
 
+def startup_configuration_metadata(
+    owner: bytes = b"2" * 32, phase: int = 3, truncated: int = 0, causes: tuple[bytes, ...] = ()
+) -> bytes:
+    """Encode startup metadata for controlled owner, phase, and diagnostic corruption."""
+    return (
+        native_bytes(owner)
+        + struct.pack("<HI", phase, len(causes))
+        + b"".join(native_bytes(cause) for cause in causes)
+        + struct.pack("<H", truncated)
+    )
+
+
 def window_zoom_metadata(
     owner: bytes = b"2" * 32,
     window: int = 1,
@@ -330,6 +342,50 @@ def test_native_reply_rejects_untrusted_envelope(
         (40, "window.options", 0, 32768, window_options_metadata(b"2" * 32, mode_keys=2)),
         (40, "window.options", 0, 32768, window_options_metadata(b"2" * 32, revision=0)),
         (40, "window.options", 0, 32768, window_options_metadata(b"2" * 32) + b"extra"),
+        (62, "server.startup_configuration", 0, 524288, startup_configuration_metadata(b"3" * 32)),
+        (62, "server.startup_configuration", 0, 524288, startup_configuration_metadata(phase=4)),
+        (
+            62,
+            "server.startup_configuration",
+            0,
+            524288,
+            startup_configuration_metadata(truncated=2),
+        ),
+        (
+            62,
+            "server.startup_configuration",
+            0,
+            524288,
+            startup_configuration_metadata() + b"extra",
+        ),
+        (
+            62,
+            "server.startup_configuration",
+            0,
+            524288,
+            native_bytes(b"2" * 32) + struct.pack("<HIH", 3, 4294967295, 0),
+        ),
+        (
+            62,
+            "server.startup_configuration",
+            0,
+            524288,
+            startup_configuration_metadata(causes=(b"\xff",)),
+        ),
+        (
+            62,
+            "server.startup_configuration",
+            0,
+            524288,
+            startup_configuration_metadata(causes=(b"cause\0suffix",)),
+        ),
+        (
+            62,
+            "server.startup_configuration",
+            0,
+            524288,
+            startup_configuration_metadata(causes=(b"cause\nsuffix",)),
+        ),
         (41, "pane.enter_copy_mode", 1, 65536, b"extra"),
         (42, "pane.move_copy_cursor", 1, 65536, b"extra"),
         (43, "pane.move_copy_cursor_to", 1, 65536, b"extra"),
@@ -418,6 +474,14 @@ def test_native_reply_rejects_untrusted_envelope(
         "window-options-unknown-mode",
         "window-options-zero-window-revision",
         "window-options-excess",
+        "startup-wrong-owner",
+        "startup-unknown-phase",
+        "startup-invalid-truncation",
+        "startup-excess",
+        "startup-excess-cause-count",
+        "startup-invalid-utf8-cause",
+        "startup-nul-cause",
+        "startup-multiline-cause",
         "copy-enter-excess",
         "copy-move-excess",
         "copy-destination-excess",
@@ -501,6 +565,8 @@ def test_native_success_payload_rejection_retains_context(
             with tmux_cxx.ServerConnection(str(endpoint)) as connection:
                 with pytest.raises(tmux_cxx.TmuxError) as failure:
                     match identity:
+                        case "server.startup_configuration":
+                            connection.startup_configuration()
                         case "session.create":
                             connection.create_session("name", "/bin/cat")
                         case "session.list":
