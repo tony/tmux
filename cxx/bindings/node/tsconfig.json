@@ -15,6 +15,7 @@
     "tests/types-positive.cts",
     "tests/*.test.ts",
     "tests/*.mts",
+    "tests/*.mjs",
     "index.d.ts",
     "*.cjs",
     "tools/*.cjs"

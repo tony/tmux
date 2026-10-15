@@ -27,7 +27,7 @@ def test_all_clients_share_persistent_state(server: str) -> None:
     subprocess.run(
         [
             str(ROOT / "_build/tools/node_current/bin/node"),
-            str(ROOT / "bindings/node/tests/shared_server.mts"),
+            str(ROOT / "bindings/node/tests/shared_server.mjs"),
             server,
         ],
         env=fixture_environment(preload=True),

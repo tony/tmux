@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import tmux from "tmux-cxx";
 
 /** Observe Python's mutation, rename the same session, and preserve it after disposal. */
-async function inspectSharedServer(): Promise<void> {
+async function inspectSharedServer() {
   const socket = process.argv[2];
   if (!socket) throw new Error("an owned socket is required");
   const connection = new tmux.ServerConnection(socket, {
@@ -10,7 +10,8 @@ async function inspectSharedServer(): Promise<void> {
     waitWorkers: 1,
   });
   const request = { timeoutMs: 900, signal: new AbortController().signal };
-  let sessionId: bigint;
+  /** @type {bigint} */
+  let sessionId;
   try {
     const sessions = await connection.sessions(request);
     if (sessions.length !== 1 || sessions[0].name !== "python") {
