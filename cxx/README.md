@@ -809,7 +809,35 @@ with tmux_cxx.ServerConnection(os.environ["TMUX_CXX_SOCKET"]) as connection:
     print(options.mode_keys)
 ```
 
-Window names are nonempty UTF-8, use at most 128 bytes, and contain no ASCII controls or DEL. Colons and periods are allowed. Renaming changes the shared window; its memberships and session selections retain their identities. Stock `new-window [-d] -t session[:index] -n literal-name [command]` composes creation and selection; an omitted index chooses the first free index from zero. A selection failure leaves the created window and program available. Stock `select-window -t session:index` and `rename-window -t session:index literal-name` resolve memberships at execution. Implicit targets, automatic naming, formats, broader flags, hooks, window-selection and rename notifications, and interactive creation and rename prompts remain open.
+Window names are nonempty UTF-8, use at most 128 bytes, and contain no ASCII
+controls or DEL. Colons and periods are allowed in explicit names. Renaming
+changes the shared window; memberships and session selections retain their identities.
+
+Stock `new-window [-d] [-t session[:index]] [-n literal-name] [--] [command]`
+creates and selects a window. Omitted indices use the first free index from zero.
+An omitted target uses a valid queued target, the invoking client's session,
+then the most recently active session. `-d` preserves both selection and the
+caller's queued target. In an attached terminal, `C-b c` creates and selects a
+window running `/bin/sh`; following keyboard input reaches its new pane.
+
+Creation measures the invoking ordinary terminal, otherwise the destination
+session's latest active ordinary terminal, before spawning. Without an offer it
+uses 24 rows by 80 columns. Creation and immediate selection use the same captured
+size. A selection failure preserves the created window and program; its command
+key is consumed so retry cannot create a second window.
+
+Omitted names follow tmux 3.7's escaped literal-argument display heuristic:
+`/bin/sh` becomes `sh`, and `exec /bin/cat` becomes `cat`. This does not parse shell
+syntax or track later process names. The inherited heuristic replaces colons and
+periods and trims trailing non-ASCII bytes (`café` becomes `caf`). Invalid or
+oversized derived names reject before creation. Programs keep the existing
+`/bin/sh -c` policy and daemon working directory; pane-cwd, session environment,
+and default-shell policies remain open.
+
+Stock `select-window -t session:index` and
+`rename-window -t session:index literal-name` resolve memberships at execution.
+Ongoing automatic renaming, formats, broader flags, hooks, window-selection and
+rename notifications, and interactive rename prompts remain open.
 
 Session names must be valid UTF-8 and satisfy the documented name bounds. Shared server validation rejects malformed names before creation or rename effects. Program commands and raw pane traffic retain their byte representation.
 

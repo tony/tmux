@@ -2466,3 +2466,49 @@ shell/cwd policy, hooks, broader terminal/protocol behavior, recovery, platform
 coverage, MCP, benchmarks, and the complete architectural sweep remain open.
 The full objective stays active. Study files remain untracked and excluded from
 commits. Nothing has been pushed.
+
+## Ordinary window creation — 2026-10-15
+
+`C-b c` and stock `new-window` now share typed creation and selection.
+Creation remains separate from selection; native wire fields and explicit
+Python/Node signatures retain their contracts. Omitted stock targets use live
+queued context, the invoking attachment, then session activity. Creation owns
+first-free indices, bounded literal initial names, and pre-spawn PTY geometry.
+Both adapters reuse one captured size for creation and selection.
+
+Key metadata declares every prerequisite. A failed action consumes its key
+after completed effects while retaining suffix bytes and the original error.
+Native tests prove same-read routing, sparse indices, detached context, linked
+geometry, and pre-effect rejection. Controlled changes prove sizing forwarding,
+all-prerequisite validation, and post-creation retry protection. Real tmux 3.4
+and 3.7 clients exercise default creation and interactive prefix-c.
+
+The naming port preserves donor notices in source, native installs, and Python
+wheels. Controlled archives reject missing or altered notices. The canonical
+notice is visible to Git and included in the frozen source fingerprint.
+
+| Configured gate | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, generation | PASS | 15.86 s |
+| Documentation and controlled failures | PASS | 11.89 s |
+| Configured analysis and fatal probe | PASS | 2.57 s |
+| Instrumented native and binding suites | PASS | 52.06 s |
+| Protocol, terminal, and format fuzzing | PASS | 5.15 s |
+| Installed native, Python, and Node products | PASS | 64.47 s |
+| Independent build and install | PASS | 102.26 s |
+| Clang C++23, GCC C++23, Clang C++26 | PASS | 159.53 s |
+
+All eight gates passed against unchanged source in `_build/window-creation-final/`.
+Each compiler variant passed 331 CTest entries, including 300 native tests.
+The complete gate campaign took 414.20 seconds; each configured gate met its
+own budget. Fresh build/package/compiler checks remain above stretch targets.
+A separate changed-line review found no material issue; it does not establish
+full terminal fidelity, exhaustive naming differentials, or platform coverage.
+Only this checkpoint record and the next-slice plan changed after those gates;
+strict documentation checks also cover those reporting changes.
+
+Natural shell-exit cleanup and the client command prompt remain interactive
+gaps. Configuration discovery, shell/cwd policy, hooks, protocol detection,
+recovery, platform coverage, MCP, benchmarks, and the complete architectural
+sweep remain open. The full objective stays active. Study files remain
+untracked and excluded from commits. Nothing has been pushed.

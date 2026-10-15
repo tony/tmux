@@ -92,17 +92,21 @@ versions under `_build/reports/`; summarize durable milestones in
 ## Window creation and selection slice
 
 `CreateWindow` creates one PTY-backed shared window and its first membership
-at an explicit unused session index. It preserves the session's current
+at an explicit unused session index or the first free index from zero.
+Omitted engine names use the initial command display name; native requests
+retain required index/name fields. Creation preserves the session's current
 membership. `SelectWindow` resolves a `WindowLinkId`, changes only its owning
 session's current membership, and returns the resulting `SessionSnapshot`.
 Both operations have entity-local registration and native connection adapters.
 
-Registered `new-window`/`neww` adapters accept `[-d] -t session[:index]
--n name [command]`; omitted indices use the first free index from zero.
+Registered `new-window`/`neww` adapters accept `[-d] [-t session[:index]]
+[-n name] [--] [command]`; omitted targets resolve valid queued context,
+invoking attachment, then session activity.
 They invoke creation followed by selection unless detached. Registered
 `select-window`/`selectw` accepts an exact `session:index` target. Parsing
 rejects unsupported flags before effects; target resolution occurs at execution.
-Implicit targets, automatic naming, hooks, and broader grammar remain open.
+Creation captures initial geometry before spawning and reuses it for selection.
+Ongoing automatic renaming, hooks, shell/cwd policies, and broader grammar remain open.
 
 Prove detached creation, independent selection of linked windows, stale
 membership rejection, invalid-before-spawn behavior, and actual PTY traffic.
@@ -122,8 +126,10 @@ Keep bindings beside window-membership operations and register their typed
 adapters in the immutable key-table catalog. Use the existing `SelectWindow`
 operation for mutation, sizing, and session ownership. Input routing must
 resolve the newly selected window and pane before forwarding trailing bytes.
-Creation via prefix-c remains separate until its implicit command and naming
-policy is defined. Broader key parsing and configurable tables remain open.
+Prefix-c composes `CreateWindow` and `SelectWindow` with shared defaults and
+one captured size offer. Its key declares both operation prerequisites.
+After creation succeeds, any later error consumes the key without retrying
+its mutation. Broader key parsing and configurable tables remain open.
 
 Prove sparse-index wrapping, independent selections for linked sessions,
 missing-index preservation, and same-read input redirection. Exercise real

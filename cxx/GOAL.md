@@ -11,7 +11,36 @@ This is an implementation goal, not a scaffolding exercise. A successful
 configure, a renamed source tree, an importable extension, or mocked binding
 tests do not constitute completion. Follow `cxx/AGENTS.md` throughout.
 
-## Current implementation slice: ordinary window creation
+## Current implementation slice: natural pane exit
+
+Goal: a completed shell drains its final output, releases its pane, and closes
+empty windows and sessions with normal client exit behavior. The complete
+acceptance contract remains active.
+
+Keep child completion, collected status, PTY draining, output publication,
+resource closure, and graph removal distinct. Reaping remains the sole owner
+of child collection; observation methods do not remove entities.
+
+- [ ] N0: Record completion independently of PTY EOF and known wait status.
+  Drain under the existing byte budget; schedule unfinished drain work without
+  waiting for another descriptor event. A descendant holding the slave must
+  not strand a completed direct child's pane.
+- [ ] N1: Prepare non-final pane removal through the window-owned layout.
+  Preserve survivor geometry, active pane, zoom, and every linked view. Remove
+  all memberships of an empty shared window; close only empty sessions and
+  preserve surviving sessions' previous-window selection.
+- [ ] N2: Publish final raw bytes to admitted native waiters and bounded control
+  output before graph removal. Copying into bounded delivery queues is the
+  publication boundary; a stalled remote must not retain the graph indefinitely.
+- [ ] N3: Distinguish explicit detachment from session destruction. Restore
+  terminals and send normal EXIT for the last session; preserve the existing
+  initially-unattached control-channel policy. Define empty-daemon retirement
+  separately from an explicitly served fixture's lifetime.
+- [ ] N4: Prove child-first and PTY-first completion, multi-turn final output,
+  split-pane survival, shared-window cascades, descendant-held descriptors,
+  ordinary terminal exit/restoration, and owned resource cleanup. Run all gates.
+
+## Verified checkpoint: ordinary window creation
 
 Goal: an attached user can create and select a new window with `C-b c`;
 stock `new-window` uses the same creation defaults and typed operations.
@@ -21,17 +50,17 @@ Keep creation and selection distinct. `CreateWindow` owns the window, first
 pane, and session membership; `SelectWindow` owns session selection. Stock and
 key adapters compose them without changing existing native create-only behavior.
 
-- [ ] W0: Resolve omitted stock targets at execution from valid queued context,
+- [x] W0: Resolve omitted stock targets at execution from valid queued context,
   invoking client, then session activity. Do not reuse attachment's preference
   for unattached sessions. Preserve explicit targets and detached selection.
-- [ ] W1: Put first-free index and initial-name defaults in shared window
+- [x] W1: Put first-free index and initial-name defaults in shared window
   creation. Preserve required native wire fields and explicit binding calls.
   Select initial PTY geometry from the destination session's sizing context
   before spawning, independently of another session's linked shared window.
-- [ ] W2: Register `CreateWindowKeyBinding` beside window operations. Declare
+- [x] W2: Register `CreateWindowKeyBinding` beside window operations. Declare
   every required operation in typed key metadata. Return selection change before
   routing retained suffix bytes; keep selection owned by the session membership.
-- [ ] W3: Prove same-read key/suffix routing, sparse indices, linked sessions,
+- [x] W3: Prove same-read key/suffix routing, sparse indices, linked sessions,
   initial program geometry, failed creation, and detached behavior. Exercise the
   shared operations through both bindings and real stock clients; run all gates.
 

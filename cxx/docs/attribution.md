@@ -182,3 +182,15 @@ revisions. The C++ launcher uses an independent private socket namespace,
 typed absence outcomes, filesystem readiness for startup locking, and a
 first-client connection before listener readiness. Upstream files remain
 read-only evidence and do not participate in the C++ build.
+
+
+Initial window naming translates the single-argument display pipeline from
+`arguments.c`, `cmd.c`, `utf8.c`, `names.c`, `tmux.c`, and `compat/vis.c` at tmux
+3.7 `81f88f8517c9fc5371b56cf117530c6b477c96ac`. Derived C++ retains the donor ISC
+and BSD notices. Native installs and Python wheels include the
+[donor notices](../third_party/licenses/tmux_window_name.txt). It preserves this
+application's bounded valid-name rules.
+Window defaults, current-target precedence, initial sizing, and prefix-c reference
+`cmd-new-window.c`, `cmd-find.c`, `spawn.c`, `resize.c`, and `key-bindings.c` at
+the pinned 3.4/3.7 revisions. The C++ operations retain membership-owned selection
+and capture a size value before process creation; upstream remains read-only.
