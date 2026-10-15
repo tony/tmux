@@ -82,6 +82,7 @@ void StockClientLifecycle::disconnect(Server &server, ClientId client_id) {
     if (client_entry == server.state_->clients.end()) {
         return;
     }
+    server.state_->source_file_reader.cancel_client(client_id);
     server.state_->clients.erase(client_entry);
     ++server.state_->revision;
 }

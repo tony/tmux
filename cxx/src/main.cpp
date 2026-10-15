@@ -1,4 +1,5 @@
 #include "cli/action_catalog.hpp"
+#include "configuration/source_file_reader.hpp"
 
 #include <tmux_cxx/connection/server_connection.hpp>
 #include <tmux_cxx/server/server.hpp>
@@ -10,12 +11,12 @@
 #include <vector>
 
 namespace {
-/** @brief Parse one nonnegative readiness descriptor without accepting a trailing suffix. */
-int parse_readiness_descriptor(std::string_view text) {
+/** @brief Parse one owned output descriptor without accepting negatives or a trailing suffix. */
+int parse_output_descriptor(std::string_view text) {
     int descriptor = -1;
     auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), descriptor);
     if (error != std::errc{} || end != text.data() + text.size() || descriptor < 0) {
-        throw std::invalid_argument("invalid readiness descriptor");
+        throw std::invalid_argument("invalid output descriptor");
     }
     return descriptor;
 }
@@ -23,11 +24,15 @@ int parse_readiness_descriptor(std::string_view text) {
 /** @brief Select daemon startup or invoke one registered command-line adapter. */
 int main(int argc, char **argv) {
     try {
+        if (argc == 5 && std::string_view(argv[1]) == "read-source-file" &&
+            std::string_view(argv[2]) == "--descriptor")
+            return tmux_cxx::configuration::run_source_file_read_helper(
+                parse_output_descriptor(argv[3]), argv[4]);
         if (argc >= 4 && std::string_view(argv[1]) == "serve" &&
             std::string_view(argv[2]) == "--socket") {
             int readiness_descriptor = -1;
             if (argc == 6 && std::string_view(argv[4]) == "--ready-fd") {
-                readiness_descriptor = parse_readiness_descriptor(argv[5]);
+                readiness_descriptor = parse_output_descriptor(argv[5]);
             } else if (argc != 4) {
                 throw std::invalid_argument("invalid serve arguments");
             }

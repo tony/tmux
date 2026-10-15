@@ -18,6 +18,7 @@ struct CommandContext {
     std::optional<ClientId> client =
         std::nullopt; ///< Absent for server-owned work; never a fake client.
     std::optional<CommandTarget> current =
-        std::nullopt; ///< Candidate default target revalidated when used.
+        std::nullopt;          ///< Candidate default target revalidated when used.
+    unsigned source_depth = 0; ///< Sourced-file ancestry; bounded independently of queue ownership.
 };
 } // namespace tmux_cxx::commands

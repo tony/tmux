@@ -23,7 +23,7 @@ Result<CommandGroupId> next_command_group_id() {
 } // namespace
 Result<CommandList> CommandList::from_parsed(const CommandCatalog &catalog,
                                              std::vector<std::vector<std::string>> arguments) {
-    std::vector<CommandDefinition> commands;
+    std::vector<Entry> commands;
     std::size_t argument_count = 0;
     std::size_t argument_bytes = 0;
     for (const auto &values : arguments) {
@@ -38,7 +38,7 @@ Result<CommandList> CommandList::from_parsed(const CommandCatalog &catalog,
             return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                              "command group arguments exceed 64 KiB"});
         argument_bytes += command->argument_bytes();
-        commands.push_back(std::move(*command));
+        commands.push_back({std::move(*command), {}, {}});
     }
     CommandGroupId group{};
     if (!commands.empty()) {
@@ -46,8 +46,51 @@ Result<CommandList> CommandList::from_parsed(const CommandCatalog &catalog,
         if (!assigned)
             return std::unexpected(assigned.error());
         group = *assigned;
+        for (auto &command : commands)
+            command.group = group;
     }
     return CommandList{std::move(commands), argument_bytes, group};
+}
+
+Result<CommandList> CommandList::from_configuration_text(const CommandCatalog &catalog,
+                                                         std::string_view text,
+                                                         std::string_view filename) {
+    if (filename.empty() || filename.size() > command_file_name_byte_limit ||
+        filename.find('\0') != filename.npos)
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "configuration filename is invalid"});
+    auto parsed = parse_configuration_commands(text, filename);
+    if (!parsed)
+        return std::unexpected(parsed.error());
+    auto file = std::make_shared<const std::string>(filename);
+    std::vector<Entry> commands;
+    commands.reserve(parsed->size());
+    std::size_t argument_bytes = 0;
+    std::uint32_t previous_line = 0;
+    CommandGroupId group{};
+    CommandGroupId common{};
+    for (auto &command : *parsed) {
+        auto definition = catalog.define(command.arguments);
+        if (!definition) {
+            auto error = std::move(definition.error());
+            error.message = *file + ":" + std::to_string(command.line) + ": " + error.message;
+            return std::unexpected(std::move(error));
+        }
+        if (command.line != previous_line) {
+            auto assigned = next_command_group_id();
+            if (!assigned)
+                return std::unexpected(assigned.error());
+            group = *assigned;
+            previous_line = command.line;
+        }
+        if (commands.empty())
+            common = group;
+        else if (common != group)
+            common = {};
+        argument_bytes += definition->argument_bytes();
+        commands.push_back({std::move(*definition), group, {file, command.line}});
+    }
+    return CommandList{std::move(commands), argument_bytes, common};
 }
 
 Result<CommandList> CommandList::from_control_text(const CommandCatalog &catalog,

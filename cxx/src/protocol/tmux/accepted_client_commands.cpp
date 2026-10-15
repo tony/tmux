@@ -5,6 +5,7 @@
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_catalog.hpp"
 #include "commands/command_list.hpp"
+#include "configuration/server_source_files.hpp"
 #include "protocol/tmux/control/limits.hpp"
 #include "protocol/tmux/payload_codec.hpp"
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
@@ -71,6 +72,7 @@ void AcceptedClientProtocol::advance_commands(Server &server,
         !std::holds_alternative<ControlModePhase>(phase_)) {
         return;
     }
+    advance_file_reads(server);
     auto queue = ClientCommandQueue::borrow(server, client_id_);
     if (!queue) {
         throw std::runtime_error(queue.error().message);
@@ -81,20 +83,29 @@ void AcceptedClientProtocol::advance_commands(Server &server,
         }
         std::optional<control::CommandGuard> guard;
         if (auto *control_mode = std::get_if<ControlModePhase>(&phase_);
-            control_mode && !queue->get().waiting()) {
+            control_mode && queue->get().needs_command_guard()) {
             guard =
                 sequence.next(control_mode->startup_complete ? control::CommandOrigin::control_input
                                                              : control::CommandOrigin::initial);
         }
-        auto event = queue->get().advance_one(server);
+        auto event = queue->get().advance_one(server, &catalog);
         if (!event) {
             break;
         }
         deliver_command_event(server, catalog, std::move(*event), guard);
     }
+    advance_file_reads(server);
     if (queue->get().empty()) {
         finish_command_list();
     }
+}
+
+void AcceptedClientProtocol::advance_file_reads(Server &server) {
+    auto frames =
+        file_reads_.advance(ServerSourceFiles::borrow(server), require_selected_profile());
+    if (!frames)
+        throw std::runtime_error(frames.error().message);
+    queue_server_frame(std::move(*frames));
 }
 
 void AcceptedClientProtocol::deliver_command_event(Server &server,
@@ -116,8 +127,12 @@ void AcceptedClientProtocol::deliver_command_event(Server &server,
             if (!queued) {
                 throw std::length_error(queued.error().message);
             }
-        } else if (!output.empty()) {
-            if (output.back() != '\n') {
+        } else if (!output.empty() ||
+                   event.kind == commands::CommandQueueEventKind::source_file_read_error ||
+                   event.kind == commands::CommandQueueEventKind::source_file_configuration_error) {
+            if (event.kind == commands::CommandQueueEventKind::source_file_configuration_error)
+                output.insert(0, "%config-error ");
+            if (output.empty() || output.back() != '\n') {
                 output.push_back('\n');
             }
             if (auto queued = control_mode->channel->queue_record(std::move(output)); !queued) {

@@ -3,11 +3,33 @@
 #include <iterator>
 
 namespace tmux_cxx::commands {
+namespace {
+/** @brief Bound all strings retained by one ordered error or deferred file diagnostic. */
+Result<std::size_t> error_bytes(const TmuxError &error) {
+    std::size_t bytes = 0;
+    for (const auto text : {std::string_view(error.message), std::string_view(error.operation),
+                            std::string_view(error.server_instance)}) {
+        if (text.size() >= command_queue_byte_limit - bytes)
+            return std::unexpected(TmuxError{TmuxErrorCode::backpressure,
+                                             "queued command error exceeds storage bound"});
+        bytes += text.size() + 1;
+    }
+    return bytes;
+}
+} // namespace
 Result<void> CommandInvocation::insert(const CommandList &list, CommandContext child_context) {
     if (!queue_ || !queue_->turn_)
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                          "command insertion requires an active queue invocation"});
     return queue_->insert(list, std::move(child_context));
+}
+
+Result<void> CommandInvocation::insert_source_file_diagnostics(
+    std::vector<configuration::SourceFileDiagnostic> diagnostics) {
+    if (!queue_ || !queue_->turn_)
+        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                         "source diagnostics require an active queue invocation"});
+    return queue_->insert_source_file_diagnostics(std::move(diagnostics));
 }
 
 CommandQueue::Turn::Turn(CommandQueue &queue, std::list<Item>::iterator head) noexcept
@@ -30,9 +52,9 @@ CommandQueue::Batch CommandQueue::prepare(const CommandList &list, CommandContex
     const auto owner = batch.admissions.insert(
         batch.admissions.end(), {std::move(context), source, list.size(), {}, list.size()});
     owner->completion_root = owner;
-    for (const auto &definition : list.definitions_->commands)
-        batch.items.push_back({owner, list.group_id(), definition.prepare(),
-                               definition.argument_bytes(), std::nullopt});
+    for (const auto &entry : list.entries())
+        batch.items.push_back({owner, entry.group, entry.definition.prepare(),
+                               entry.definition.argument_bytes(), std::nullopt, entry.location});
     batch.argument_bytes = list.argument_bytes();
     return batch;
 }
@@ -53,26 +75,58 @@ Result<void> CommandQueue::enqueue(const CommandList &list, CommandContext conte
 }
 
 Result<void> CommandQueue::enqueue_error(TmuxError error, CommandSource source) {
-    std::size_t bytes = 0;
-    for (const auto &text : {std::string_view(error.message), std::string_view(error.operation),
-                             std::string_view(error.server_instance)}) {
-        if (text.size() >= command_queue_byte_limit - bytes)
-            return std::unexpected(TmuxError{TmuxErrorCode::backpressure,
-                                             "queued command error exceeds storage bound"});
-        bytes += text.size() + 1;
-    }
-    if (!has_capacity(1, bytes))
+    const auto bytes = error_bytes(error);
+    if (!bytes)
+        return std::unexpected(bytes.error());
+    if (!has_capacity(1, *bytes))
         return std::unexpected(
             TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
     Batch batch;
     const auto owner = batch.admissions.insert(batch.admissions.end(), {{}, source, 1, {}, 1});
     owner->completion_root = owner;
-    batch.items.push_back({owner, {}, std::move(error), bytes, std::nullopt});
-    batch.argument_bytes = bytes;
+    batch.items.push_back({owner, {}, std::move(error), *bytes, std::nullopt});
+    batch.argument_bytes = *bytes;
     admissions_.splice(admissions_.end(), batch.admissions);
     items_.splice(items_.end(), batch.items);
     ++item_count_;
     argument_bytes_ += batch.argument_bytes;
+    return {};
+}
+
+Result<void> CommandQueue::insert_source_file_diagnostics(
+    std::vector<configuration::SourceFileDiagnostic> diagnostics) {
+    if (diagnostics.empty())
+        return {};
+    if (!has_capacity(diagnostics.size(), 0))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
+    std::vector<std::size_t> sizes;
+    sizes.reserve(diagnostics.size());
+    std::size_t bytes = 0;
+    for (const auto &diagnostic : diagnostics) {
+        const auto size = error_bytes(diagnostic.error);
+        if (!size)
+            return std::unexpected(size.error());
+        if (*size > command_queue_byte_limit - bytes)
+            return std::unexpected(TmuxError{TmuxErrorCode::backpressure,
+                                             "source-file diagnostics exceed queue capacity"});
+        sizes.push_back(*size);
+        bytes += *size;
+    }
+    if (!has_capacity(diagnostics.size(), bytes))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
+    const auto parent = turn_->head->admission;
+    Batch batch;
+    const auto owner = batch.admissions.insert(
+        batch.admissions.end(),
+        {{}, parent->source, diagnostics.size(), parent->completion_root, 0});
+    for (std::size_t index = 0; index != diagnostics.size(); ++index)
+        batch.items.push_back(
+            {owner, {}, std::move(diagnostics[index]), sizes[index], std::nullopt});
+    turn_->staged.argument_bytes += bytes;
+    turn_->staged.admissions.splice(turn_->staged.admissions.end(), batch.admissions);
+    turn_->staged.items.splice(turn_->staged.items.end(), batch.items);
     return {};
 }
 
@@ -139,19 +193,30 @@ bool CommandQueue::discard_failed_group() noexcept {
     return finished;
 }
 
-std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server) {
+std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server,
+                                                           const CommandCatalog *catalog) {
     if (items_.empty() || turn_)
         return std::nullopt;
     Turn turn(*this, items_.begin());
     auto &item = *turn.head;
     const auto source = item.admission->source;
+    const auto location = item.location;
+    if (auto *diagnostic = std::get_if<configuration::SourceFileDiagnostic>(&item.work)) {
+        const auto kind = diagnostic->origin == configuration::SourceFileDiagnosticOrigin::read
+                              ? CommandQueueEventKind::source_file_read_error
+                              : CommandQueueEventKind::source_file_configuration_error;
+        auto error = std::move(diagnostic->error);
+        const auto finished = retire(turn.head);
+        return CommandQueueEvent{source, kind, std::unexpected(std::move(error)), finished,
+                                 location};
+    }
     if (auto *diagnostic = std::get_if<TmuxError>(&item.work)) {
         auto error = std::move(*diagnostic);
         const auto finished = retire(turn.head);
         return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                                 std::unexpected(std::move(error)), finished};
+                                 std::unexpected(std::move(error)), finished, location};
     }
-    CommandInvocation invocation{server, item.admission->context};
+    CommandInvocation invocation{server, item.admission->context, catalog};
     invocation.queue_ = this;
     auto &command = std::get<PreparedCommand>(item.work);
     bool retired = false;
@@ -167,13 +232,13 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server) {
                 const auto finished = discard_failed_group();
                 retired = true;
                 return CommandQueueEvent{source, CommandQueueEventKind::resumed,
-                                         std::unexpected(std::move(error)), finished};
+                                         std::unexpected(std::move(error)), finished, location};
             }
             auto outcome = std::move(**resumed);
             const auto finished = retire(turn.head);
             retired = true;
             return CommandQueueEvent{source, CommandQueueEventKind::resumed, std::move(outcome),
-                                     finished};
+                                     finished, location};
         }
         auto reply = command.execute(invocation);
         publish(turn);
@@ -182,14 +247,14 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server) {
             const auto finished = discard_failed_group();
             retired = true;
             return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                                     std::unexpected(std::move(error)), finished};
+                                     std::unexpected(std::move(error)), finished, location};
         }
         if (auto *outcome = std::get_if<CommandOutcome>(&*reply)) {
             auto completed = std::move(*outcome);
             const auto finished = retire(turn.head);
             retired = true;
             return CommandQueueEvent{source, CommandQueueEventKind::fired, std::move(completed),
-                                     finished};
+                                     finished, location};
         }
         auto pending = std::move(std::get<PendingCommand>(*reply));
         if (!pending.resume) {
@@ -198,11 +263,12 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server) {
             const auto finished = discard_failed_group();
             retired = true;
             return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                                     std::unexpected(std::move(error)), finished};
+                                     std::unexpected(std::move(error)), finished, location};
         }
         item.pending.emplace(std::move(pending));
         return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                                 CommandOutcome{"", ClientContinuation::unchanged}, false};
+                                 CommandOutcome{"", ClientContinuation::unchanged}, false,
+                                 location};
     } catch (...) {
         publish(turn);
         if (!retired)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_definition.hpp"
+#include "commands/command_location.hpp"
 
 #include <compare>
 #include <cstdint>
@@ -19,6 +20,14 @@ struct CommandGroupId {
  */
 class CommandList {
   public:
+    /** @brief Pair one reusable definition with its retained failure identity and diagnostic
+     * origin.
+     */
+    struct Entry {
+        CommandDefinition definition; ///< Validated typed command independent of execution state.
+        CommandGroupId group;     ///< Failure identity shared by commands on the same logical line.
+        CommandLocation location; ///< Owned file origin, absent for control and packed input.
+    };
     /** @brief Define quoted control text while preserving literal and separating semicolons. */
     static Result<CommandList> from_control_text(const CommandCatalog &catalog,
                                                  std::string_view text);
@@ -26,6 +35,12 @@ class CommandList {
      */
     static Result<CommandList> from_arguments(const CommandCatalog &catalog,
                                               std::span<const std::string> arguments);
+    /** @brief Prepare a whole literal configuration file before publishing any executable commands.
+     * @details Unsupported expansion and structured grammar reject the complete file.
+     * Each command retains the catalog's 1000-argument and 64-KiB bounds. */
+    static Result<CommandList> from_configuration_text(const CommandCatalog &catalog,
+                                                       std::string_view text,
+                                                       std::string_view filename);
     /** @brief Transfer immutable definition ownership without copying its requests. */
     CommandList(CommandList &&) = default;
     /** @brief Replace immutable definitions through ownership transfer. */
@@ -41,7 +56,12 @@ class CommandList {
     std::size_t argument_bytes() const noexcept {
         return definitions_ ? definitions_->argument_bytes : 0;
     }
-    /** @brief Return the retained failure group, or zero for an empty or moved list. */
+    /** @brief Borrow immutable definitions and source metadata for this retained list. */
+    std::span<const Entry> entries() const noexcept {
+        return definitions_ ? std::span<const Entry>{definitions_->commands}
+                            : std::span<const Entry>{};
+    }
+    /** @brief Return a common failure group, or zero for empty, moved, or mixed-group lists. */
     CommandGroupId group_id() const noexcept {
         return definitions_ ? definitions_->group : CommandGroupId{};
     }
@@ -52,7 +72,8 @@ class CommandList {
         bool printing = false;
         if (!definitions_)
             return {};
-        for (const auto &command : definitions_->commands) {
+        for (const auto &entry : definitions_->commands) {
+            const auto &command = entry.definition;
             attached = attached || command.continuation() == ClientContinuation::attached;
             printing = printing || command.output() == CommandOutput::printed;
             if (attached && printing)
@@ -69,13 +90,12 @@ class CommandList {
     /** @brief Retain immutable commands independently of catalog, parser, and execution lifetimes.
      */
     struct Definitions {
-        std::vector<CommandDefinition> commands; ///< Validated typed definitions in parse order.
+        std::vector<Entry> commands; ///< Validated definitions with per-command group and location.
         std::size_t argument_bytes; ///< Whole-list argument accounting for each admitted execution.
-        CommandGroupId group;       ///< Failure identity retained across copies and admissions.
+        CommandGroupId group;       ///< Common retained group, or zero when entries use several.
     };
     /** @brief Share command definitions after complete group validation succeeds. */
-    CommandList(std::vector<CommandDefinition> commands, std::size_t argument_bytes,
-                CommandGroupId group)
+    CommandList(std::vector<Entry> commands, std::size_t argument_bytes, CommandGroupId group)
         : definitions_(std::make_shared<const Definitions>(
               Definitions{std::move(commands), argument_bytes, group})) {}
     /** @brief Define every parsed command and enforce group-wide ownership bounds. */

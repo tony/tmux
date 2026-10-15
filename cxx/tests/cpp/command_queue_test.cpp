@@ -156,6 +156,8 @@ struct AwaitProbeCommand {
 /** @brief Retain independently prepared child definitions and observable insertion outcomes. */
 struct InsertionState {
     std::vector<commands::CommandList> children; ///< Batches requested during one execution turn.
+    std::vector<configuration::SourceFileDiagnostic>
+        source_file_causes; ///< Independent deferred causes admitted after children.
     std::vector<std::optional<TmuxErrorCode>>
         admissions; ///< Success or bounded rejection per batch.
     std::shared_ptr<AwaitState>
@@ -193,6 +195,12 @@ struct InsertProbeCommand {
     static void insert_children(commands::CommandInvocation &invocation, InsertionState &state) {
         for (const auto &child : state.children) {
             const auto inserted = invocation.insert(child, invocation.context);
+            state.admissions.push_back(inserted ? std::nullopt
+                                                : std::optional{inserted.error().code});
+        }
+        if (!state.source_file_causes.empty()) {
+            const auto inserted =
+                invocation.insert_source_file_diagnostics(state.source_file_causes);
             state.admissions.push_back(inserted ? std::nullopt
                                                 : std::optional{inserted.error().code});
         }
@@ -788,6 +796,52 @@ TEST(CommandQueue, InsertionBoundsIncludeEarlierAcceptedBatches) {
         ASSERT_TRUE(queue.enqueue(*last, {}, commands::CommandSource::submitted));
         ASSERT_TRUE(queue.advance_one(server)->outcome);
         EXPECT_TRUE(queue.empty());
+    }
+}
+
+/** @brief Reject entire deferred-cause batches when their later entries exceed staged capacity. */
+TEST(CommandQueue, SourceFileDiagnosticAdmissionIsAtomicAtBothBounds) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    for (const bool byte_bound : {false, true}) {
+        SCOPED_TRACE(byte_bound ? "diagnostic bytes" : "diagnostic items");
+        const auto state = std::make_shared<InsertionState>();
+        const auto child = commands::CommandList::from_arguments(
+            *catalog,
+            std::vector<std::string>{"pw", "child", std::string(byte_bound ? 40000 : 1, 'a')});
+        ASSERT_TRUE(child);
+        state->children = {*child};
+        state->source_file_causes = {
+            {{TmuxErrorCode::io, "first"}, configuration::SourceFileDiagnosticOrigin::read},
+            {{TmuxErrorCode::io, std::string(byte_bound ? 40000 : 1, 'b')},
+             configuration::SourceFileDiagnosticOrigin::configuration}};
+        InsertProbeCommand::current = state;
+        const auto parent = commands::CommandList::from_control_text(
+            *catalog, "probe-insert parent; pw suffix suffix");
+        const auto filler = commands::CommandList::from_arguments(
+            *catalog,
+            std::vector<std::string>{"pw", "filler", std::string(byte_bound ? 64000 : 1, 'f')});
+        ASSERT_TRUE(parent && filler);
+        Server server;
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
+        for (unsigned index = 0; index < (byte_bound ? 3U : 252U); ++index)
+            ASSERT_TRUE(queue.enqueue(*filler, {}, commands::CommandSource::submitted));
+        const auto fired = queue.advance_one(server);
+        ASSERT_TRUE(fired && fired->outcome);
+        ASSERT_EQ(state->admissions.size(), 2U);
+        EXPECT_FALSE(state->admissions[0]);
+        EXPECT_EQ(state->admissions[1], TmuxErrorCode::backpressure);
+        unsigned diagnostics = 0;
+        while (!queue.empty()) {
+            const auto event = queue.advance_one(server);
+            ASSERT_TRUE(event);
+            diagnostics +=
+                event->kind == commands::CommandQueueEventKind::source_file_read_error ||
+                event->kind == commands::CommandQueueEventKind::source_file_configuration_error;
+        }
+        EXPECT_EQ(diagnostics, 0U);
+        EXPECT_EQ(*server.read_paste_buffer("suffix"), "suffix");
     }
 }
 

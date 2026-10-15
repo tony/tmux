@@ -36,6 +36,7 @@
 namespace tmux_cxx {
 class StockClientLifecycle;
 class ClientCommandQueue;
+class ServerSourceFiles;
 class ClientTerminalRouting;
 class ClientViewRefresh;
 class LatestClientWindowSize;
@@ -238,6 +239,7 @@ class Server {
   private:
     friend class StockClientLifecycle;
     friend class ClientCommandQueue;
+    friend class ServerSourceFiles;
     friend class ClientTerminalRouting;
     friend class ClientViewRefresh;
     friend class LatestClientWindowSize;

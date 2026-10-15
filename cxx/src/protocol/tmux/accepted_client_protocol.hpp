@@ -1,6 +1,7 @@
 #pragma once
 
 #include "platform/posix/owned_fd.hpp"
+#include "protocol/tmux/client_file_reads.hpp"
 #include "protocol/tmux/control/channel.hpp"
 #include "protocol/tmux/control/selected_session_output_feed.hpp"
 #include "protocol/tmux/control/session_notification_feed.hpp"
@@ -48,7 +49,8 @@ class AcceptedClientProtocol {
     };
 
     /** @brief Bind accepted-client wire state to its server-owned client entity. */
-    explicit AcceptedClientProtocol(ClientId client_id) : client_id_(client_id) {}
+    explicit AcceptedClientProtocol(ClientId client_id)
+        : client_id_(client_id), file_reads_(client_id) {}
     /** @brief Consume bounded traffic and transferred descriptors; protocol failures close
      * admission before subsequent command effects. */
     Result<TransportAction>
@@ -184,6 +186,8 @@ class AcceptedClientProtocol {
     /** @brief Fire or resume bounded commands and deliver each result once under its wire role. */
     void advance_commands(Server &server, const commands::CommandCatalog &catalog,
                           control::CommandSequence &sequence);
+    /** @brief Emit pending file opens and cancellations without owning configuration semantics. */
+    void advance_file_reads(Server &server);
     /** @brief Deliver one queue event without retrying the command that produced it. */
     void deliver_command_event(Server &server, const commands::CommandCatalog &catalog,
                                commands::CommandQueueEvent event,
@@ -219,10 +223,11 @@ class AcceptedClientProtocol {
     /** @brief Test whether queued output completes this accepted protocol lifetime. */
     bool closes_after_outbound() const;
 
-    Bytes inbound_bytes_;   ///< Partial stock frames retained across transport reads.
-    Bytes outbound_bytes_;  ///< Encoded replies produced by the current receive turn.
-    ClientId client_id_;    ///< Server-owned client whose lifetime follows this stock connection.
-    ProtocolPhase phase_{}; ///< Exclusive wire phase and its phase-specific ownership.
+    Bytes inbound_bytes_;  ///< Partial stock frames retained across transport reads.
+    Bytes outbound_bytes_; ///< Encoded replies produced by the current receive turn.
+    ClientId client_id_;   ///< Server-owned client whose lifetime follows this stock connection.
+    ClientFileReads file_reads_; ///< Per-connection file identities and cancellation traffic.
+    ProtocolPhase phase_{};      ///< Exclusive wire phase and its phase-specific ownership.
 };
 } // namespace protocol::tmux
 } // namespace tmux_cxx

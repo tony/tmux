@@ -3,6 +3,7 @@
 #include "client/client_command_queue.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_catalog.hpp"
+#include "configuration/server_source_files.hpp"
 #include "protocol/native/framing.hpp"
 #include "protocol/tmux/control/limits.hpp"
 #include "protocol/tmux/payload_codec.hpp"
@@ -419,6 +420,18 @@ void AcceptedClientProtocol::consume_client_message(Server &server,
         return;
     case TmuxMessage::write_ready:
         continue_command_output(payload);
+        return;
+    case TmuxMessage::read_data:
+        if (auto received = file_reads_.receive_data(ServerSourceFiles::borrow(server), payload,
+                                                     require_selected_profile());
+            !received)
+            throw std::invalid_argument(received.error().message);
+        return;
+    case TmuxMessage::read_done:
+        if (auto received = file_reads_.receive_done(ServerSourceFiles::borrow(server), payload,
+                                                     require_selected_profile());
+            !received)
+            throw std::invalid_argument(received.error().message);
         return;
     case TmuxMessage::resize:
         resize_attached_client(server, payload);

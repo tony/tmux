@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_context.hpp"
+#include "configuration/source_file_diagnostic.hpp"
 #include <tmux_cxx/tmux_error.hpp>
 
 #include <chrono>
@@ -11,12 +12,14 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace tmux_cxx {
 class Server;
 /** @brief Parse and execute registered stock tmux commands through typed entity operations. */
 namespace commands {
 class CommandList;
+class CommandCatalog;
 class CommandQueue;
 inline constexpr std::size_t command_group_argument_limit = 1000;
 ///< Maximum arguments admitted by one submitted command group.
@@ -25,14 +28,20 @@ inline constexpr std::size_t command_group_byte_limit = 64U * 1024U;
 /** @brief Borrow live server and queue-owned context only for one execution or resumption. */
 struct CommandInvocation {
     /** @brief Borrow the server and current context without taking ownership. */
-    CommandInvocation(Server &server, CommandContext &context) noexcept
-        : server(server), context(context) {}
+    CommandInvocation(Server &server, CommandContext &context,
+                      const CommandCatalog *command_catalog = nullptr) noexcept
+        : server(server), context(context), command_catalog(command_catalog) {}
     Server &server;          ///< Server whose entities the command may observe or mutate.
     CommandContext &context; ///< Admission state supplied again on resume.
+    const CommandCatalog *command_catalog; ///< Immutable definitions borrowed for this turn only.
     /** @brief Admit independent child commands during queued execution or resumption.
      * @details Admission includes waiting and staged work; rejection leaves existing work intact.
      */
     Result<void> insert(const CommandList &list, CommandContext child_context);
+    /** @brief Admit all sourced-file causes after accepted children without pruning the caller's
+     * group. */
+    Result<void>
+    insert_source_file_diagnostics(std::vector<configuration::SourceFileDiagnostic> diagnostics);
 
   private:
     friend class CommandQueue;

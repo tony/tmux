@@ -145,6 +145,7 @@ Result<void> Server::shutdown() {
         program.stop();
     }
     state_->clients.clear();
+    state_->source_file_reader.close();
     state_->paste_buffer_store.clear();
     state_->panes.clear();
     state_->window_links.clear();
@@ -152,7 +153,8 @@ Result<void> Server::shutdown() {
     state_->sessions.clear();
     for (;;) {
         reap_pane_programs();
-        if (state_->pane_programs.empty()) {
+        state_->source_file_reader.advance();
+        if (state_->pane_programs.empty() && state_->source_file_reader.drained()) {
             return {};
         }
         const auto now = PaneProgram::Clock::now();
@@ -168,10 +170,19 @@ Result<void> Server::shutdown() {
         for (auto descriptor : pane_program_readiness_descriptors()) {
             readiness.push_back({descriptor, POLLIN, 0});
         }
+        const auto file_offset = readiness.size();
+        const auto file_routes = state_->source_file_reader.readiness_routes();
+        for (const auto &route : file_routes)
+            readiness.push_back({route.descriptor, route.events, 0});
         if (::poll(readiness.data(), readiness.size(), static_cast<int>(timeout_ms)) < 0 &&
             errno != EINTR) {
             return std::unexpected(
                 TmuxError{TmuxErrorCode::io, "owned child readiness failed during shutdown"});
+        }
+        for (std::size_t index = 0; index < file_routes.size(); ++index) {
+            const auto events = readiness[file_offset + index].revents;
+            if (events != 0)
+                state_->source_file_reader.advance_ready(file_routes[index].id, events);
         }
     }
 }

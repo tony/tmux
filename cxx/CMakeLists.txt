@@ -271,6 +271,7 @@ add_library(tmux_cxx_server STATIC
   src/protocol/native/operation_catalog.cpp src/protocol/native/operation_registry.cpp
   src/protocol/tmux/accepted_client_protocol.cpp src/protocol/tmux/accepted_client_commands.cpp
   src/protocol/tmux/accepted_client_output.cpp
+  src/protocol/tmux/client_file_reads.cpp
   src/protocol/tmux/control/channel.cpp
   src/protocol/tmux/control/session_notification_feed.cpp
   src/protocol/tmux/control/selected_session_output_feed.cpp
@@ -281,6 +282,8 @@ add_library(tmux_cxx_server STATIC
   src/protocol/native/server_request.cpp
   src/commands/command_catalog.cpp src/commands/command_registry.cpp
   src/commands/command_list.cpp src/commands/command_queue.cpp src/commands/command_text.cpp
+  src/configuration/source_file_reader.cpp src/configuration/server_source_files.cpp
+  src/configuration/source_file_command.cpp
   src/wait_channel/wait_channel_store.cpp src/wait_channel/wait_channel_wait.cpp
   src/wait_channel/server_wait_channels.cpp src/wait_channel/native_wait_reply.cpp
   src/wait_channel/register_operations.cpp src/wait_channel/register_commands.cpp
@@ -411,6 +414,7 @@ target_include_directories(tmux_cxx_cli PRIVATE src)
 tmux_cxx_target(tmux_cxx_cli)
 
 add_executable(tmux-cxx src/main.cpp)
+target_include_directories(tmux-cxx PRIVATE src)
 target_link_libraries(tmux-cxx PRIVATE tmux_cxx_server tmux_cxx_cli)
 tmux_cxx_target(tmux-cxx)
 
@@ -565,6 +569,8 @@ if(BUILD_TESTING)
   include(GoogleTest)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
     tests/cpp/command_queue_test.cpp tests/cpp/wait_channel_test.cpp
+    tests/cpp/command_file_test.cpp
+    tests/cpp/source_file_reader_test.cpp tests/cpp/client_file_reads_test.cpp
     tests/cpp/command_target_test.cpp tests/cpp/command_client_context_test.cpp
     tests/cpp/window_layout_test.cpp
     tests/cpp/window_layout_cycle_test.cpp
@@ -596,6 +602,9 @@ if(BUILD_TESTING)
     tests/cpp/pane_program_test.cpp tests/cpp/pane_pty_io_test.cpp tests/cpp/client_test.cpp
     tests/cpp/paste_buffer_test.cpp)
   target_link_libraries(server_test PRIVATE tmux_cxx_server tmux_cxx_cli GTest::gtest_main)
+  set_property(SOURCE tests/cpp/source_file_reader_test.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS TMUX_CXX_TEST_DAEMON="$<TARGET_FILE:tmux-cxx>")
+  add_dependencies(server_test tmux-cxx)
   target_include_directories(server_test PRIVATE src)
   tmux_cxx_target(server_test)
   add_executable(sanitizer_probe tests/cpp/sanitizer_probe.cpp)
@@ -663,6 +672,9 @@ if(BUILD_TESTING)
     add_test(NAME python-stock-command-queues COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-queues"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_command_queues.py")
+    add_test(NAME python-stock-source-files COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-source"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_source_files.py")
     add_test(NAME python-stock-session-lifecycle COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-life" -m "not slow"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_session_lifecycle.py")
@@ -732,7 +744,7 @@ if(BUILD_TESTING)
     set_tests_properties(python-server python-shared-server python-session-events
       python-native-protocol python-stock-compatibility
       python-async-server python-async-native-requests
-      python-stock-commands python-stock-reads python-stock-command-queues
+      python-stock-commands python-stock-reads python-stock-command-queues python-stock-source-files
       python-stock-session-lifecycle python-stock-copy-mode
       python-layout-cycle-clients python-pane-zoom-clients
       python-copy-mode-clients python-tooling

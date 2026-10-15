@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_list.hpp"
+#include "configuration/source_file_diagnostic.hpp"
 
 #include <list>
 
@@ -17,8 +18,11 @@ enum class CommandSource {
 };
 /** @brief Distinguish first invocation from operation-owned continuation completion. */
 enum class CommandQueueEventKind {
-    fired,  ///< Initial command result or ordered preparation error.
-    resumed ///< Completed operation-owned continuation without another invocation.
+    fired,                  ///< Initial command result or ordered preparation error.
+    resumed,                ///< Completed operation-owned continuation without another invocation.
+    source_file_read_error, ///< Deferred acquisition error without a command guard or group
+                            ///< pruning.
+    source_file_configuration_error ///< Deferred configuration cause without a command guard.
 };
 
 /** @brief Transfer one command result to its protocol adapter exactly once. */
@@ -27,6 +31,7 @@ struct CommandQueueEvent {
     CommandQueueEventKind kind;     ///< Initial execution or resumed completion.
     Result<CommandOutcome> outcome; ///< Successful output or a recoverable command failure.
     bool list_finished; ///< The original admission and all inserted descendants have retired.
+    CommandLocation location{}; ///< Definition origin for clientless configuration diagnostics.
 };
 
 /** @brief Own bounded ordered commands, independent admission contexts, and deferred child lists.
@@ -50,7 +55,8 @@ class CommandQueue {
      * failure.
      * @details Escaping exceptions retain accepted children, prune the failed group, and propagate.
      */
-    std::optional<CommandQueueEvent> advance_one(Server &server);
+    std::optional<CommandQueueEvent> advance_one(Server &server,
+                                                 const CommandCatalog *catalog = nullptr);
     /** @brief Cancel pending ownership and discard unstarted commands without reversing effects.
      * @pre Call between execution turns, never from a running command or continuation.
      */
@@ -59,6 +65,11 @@ class CommandQueue {
     bool waiting() const noexcept { return !items_.empty() && items_.front().pending.has_value(); }
     /** @brief Report prepared work that can fire without resuming a suspended head. */
     bool has_runnable_work() const noexcept { return !items_.empty() && !waiting(); }
+    /** @brief Report whether this ready head needs an initial command guard. */
+    bool needs_command_guard() const noexcept {
+        return has_runnable_work() &&
+               !std::holds_alternative<configuration::SourceFileDiagnostic>(items_.front().work);
+    }
     /** @brief Report whether this client has no queued command or ordered error. */
     bool empty() const noexcept { return items_.empty(); }
     /** @brief Return the suspended operation's optional readiness deadline. */
@@ -80,9 +91,12 @@ class CommandQueue {
     struct Item {
         std::list<Admission>::iterator admission; ///< Stable owner of this item's mutable context.
         CommandGroupId group; ///< Definition failure identity, independent of admission ownership.
-        std::variant<PreparedCommand, TmuxError> work; ///< Command metadata or ordered diagnostic.
+        std::variant<PreparedCommand, TmuxError, configuration::SourceFileDiagnostic> work;
+        ///< Command, preparation error, or independent sourced-file cause delivery.
         std::size_t argument_bytes; ///< Original retained argument or diagnostic byte charge.
         std::optional<PendingCommand> pending; ///< Suspension alongside consumed command metadata.
+        CommandLocation
+            location{}; ///< Owned source label and physical line, absent for submitted text.
         std::optional<std::list<Item>::iterator> insertion_tail = std::nullopt;
         ///< Last accepted child, stable while this head remains suspended.
     };
@@ -114,6 +128,9 @@ class CommandQueue {
     /** @brief Stage a whole child list after the executing head without changing published order.
      */
     Result<void> insert(const CommandList &list, CommandContext context);
+    /** @brief Stage every ungrouped file cause atomically after earlier accepted child batches. */
+    Result<void>
+    insert_source_file_diagnostics(std::vector<configuration::SourceFileDiagnostic> diagnostics);
     /** @brief Publish accepted children after their head without allocation or new admission
      * checks.
      */

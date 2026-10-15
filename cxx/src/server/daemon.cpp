@@ -3,6 +3,7 @@
 #include "client/client_terminal_routing.hpp"
 #include "client/client_view_refresh.hpp"
 #include "client/stock_client_lifecycle.hpp"
+#include "configuration/server_source_files.hpp"
 #include "platform/posix/owned_fd.hpp"
 #include "protocol/native/framing.hpp"
 #include "protocol/native/reply_envelope.hpp"
@@ -380,6 +381,9 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor) {
         throw std::runtime_error("cannot create daemon signal descriptor");
     }
     Server server;
+    auto &source_files = ServerSourceFiles::borrow(server);
+    if (auto configured = source_files.set_helper_executable("/proc/self/exe"); !configured)
+        throw std::runtime_error(configured.error().message);
     tmux_wire::control::CommandSequence control_command_sequence;
     auto api_catalogs = build_server_api_catalogs();
     if (!api_catalogs) {
@@ -397,6 +401,7 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor) {
     std::vector<AcceptedConnection> connections;
     bool running = true;
     while (running) {
+        source_files.advance();
         server.reap_pane_programs();
         const auto now = Clock::now();
         dispose_closed_connections(server, connections, now);
@@ -505,6 +510,10 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor) {
              server.pane_program_readiness_descriptors()) {
             poll_descriptors.push_back({program_readiness_descriptor, POLLIN, 0});
         }
+        const auto source_file_offset = poll_descriptors.size();
+        const auto source_file_routes = source_files.readiness_routes();
+        for (const auto &route : source_file_routes)
+            poll_descriptors.push_back({route.descriptor, route.events, 0});
         const auto ready_descriptor_count =
             ::poll(poll_descriptors.data(), poll_descriptors.size(), poll_timeout_ms);
         if (ready_descriptor_count < 0 && errno == EINTR) {
@@ -512,6 +521,11 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor) {
         }
         if (ready_descriptor_count < 0) {
             throw std::runtime_error("daemon poll failed");
+        }
+        for (std::size_t index = 0; index < source_file_routes.size(); ++index) {
+            const auto events = poll_descriptors[source_file_offset + index].revents;
+            if (events != 0)
+                source_files.advance_ready(source_file_routes[index].id, events);
         }
         if (poll_descriptors[2].revents != 0) {
             signalfd_siginfo signal_info{};

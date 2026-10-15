@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client/client.hpp"
+#include "configuration/source_file_reader.hpp"
 #include "pane/pane.hpp"
 #include "pane/pending_copy_resize.hpp"
 #include "pane/program.hpp"
@@ -51,6 +52,8 @@ struct Server::State {
         session_event_journal; ///< Bounded committed facts for owner-qualified observers.
     WaitChannelStore
         wait_channel_store; ///< Server-global signals, locks, and owned wait registrations.
+    configuration::SourceFileReader
+        source_file_reader; ///< Bounded acquisition and owned helper cleanup.
     bool shutdown_attempted =
         false; ///< Prevent another admission or repeated blocking shutdown attempt.
     /** @brief Materialize the session's selected link, shared window, and active pane. */
