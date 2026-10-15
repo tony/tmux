@@ -1,3 +1,4 @@
+#include "terminal/scalar_width.hpp"
 #include "terminal/terminal_state.hpp"
 
 #include <gtest/gtest.h>
@@ -13,6 +14,32 @@ std::u32string history_line_text(const TerminalLine &line) {
     return text;
 }
 } // namespace
+
+/** @brief Literal rendering uses parser widths while rejecting values outside Unicode scalars. */
+TEST(TerminalState, ScalarWidthsPreserveControlsAndCombining) {
+    for (const auto &[scalar, width] : {std::pair{U'A', 1},
+                                        {U'你', 2},
+                                        {U'\u0301', 0},
+                                        {U'\0', 0},
+                                        {U'\x1b', -1},
+                                        {U'\x7f', -1},
+                                        {U'\x85', -1}}) {
+        const auto measured = scalar_width(scalar);
+        ASSERT_TRUE(measured);
+        EXPECT_EQ(*measured, width);
+    }
+    for (const auto invalid : {char32_t{0xd800}, char32_t{0xdfff}, char32_t{0x110000}}) {
+        const auto measured = scalar_width(invalid);
+        ASSERT_FALSE(measured);
+        EXPECT_EQ(measured.error().code, TmuxErrorCode::invalid_argument);
+    }
+    TerminalState parsed({1, 8});
+    ASSERT_TRUE(parsed.ingest_program_output("A你e\u0301"));
+    const auto screen = parsed.snapshot();
+    EXPECT_EQ(screen.cells[0].width, 1U);
+    EXPECT_EQ(screen.cells[1].width, 2U);
+    EXPECT_EQ(screen.cells[3].text, U"e\u0301");
+}
 
 /** @brief A one-row pane retains wrapped and newline-scrolled rows with exact bounded loss. */
 TEST(TerminalHistory, OneRowScrollingPreservesBoundariesAndLoss) {

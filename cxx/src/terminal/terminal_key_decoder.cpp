@@ -85,6 +85,9 @@ std::optional<KeyCode> xterm_sequence_key(char final, std::string_view parameter
         case 7:
             key = key_table::home_key;
             break;
+        case 3:
+            key = key_table::delete_key;
+            break;
         case 4:
         case 8:
             key = key_table::end_key;

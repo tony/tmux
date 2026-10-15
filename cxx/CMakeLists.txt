@@ -132,7 +132,7 @@ endfunction()
 
 include(cmake/VTerm.cmake)
 add_library(tmux_cxx_terminal STATIC src/terminal/terminal_state.cpp
-  src/terminal/terminal_key_decoder.cpp)
+  src/terminal/terminal_key_decoder.cpp src/terminal/scalar_width.cpp)
 add_library(tmux_cxx::terminal ALIAS tmux_cxx_terminal)
 target_include_directories(tmux_cxx_terminal PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

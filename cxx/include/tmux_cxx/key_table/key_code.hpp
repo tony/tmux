@@ -39,6 +39,7 @@ inline constexpr KeyCode home_key{0x110004};  ///< Home.
 inline constexpr KeyCode end_key{0x110005};   ///< End.
 inline constexpr KeyCode page_up_key{0x110006};   ///< Page Up.
 inline constexpr KeyCode page_down_key{0x110007}; ///< Page Down.
+inline constexpr KeyCode delete_key{0x110008};    ///< Delete the scalar at the cursor.
 
 /** @brief Normalize one compile-time ASCII letter to its control-key identity.
  *

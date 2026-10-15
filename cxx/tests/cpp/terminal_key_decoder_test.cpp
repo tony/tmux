@@ -48,6 +48,8 @@ TEST(TerminalKeyDecoder, FragmentedKeysPreserveTheirRawSpans) {
         EncodedKey{"\x1bOF", key_table::end_key},
         EncodedKey{"\x1b[5~", key_table::page_up_key},
         EncodedKey{"\x1b[6~", key_table::page_down_key},
+        EncodedKey{"\x1b[3~", key_table::delete_key},
+        EncodedKey{"\x1b[3;5~", {key_table::delete_key.value, KeyModifier::control}},
         EncodedKey{"\x1b[1;2A", {key_table::up_key.value, KeyModifier::shift}},
         EncodedKey{"\x1b[1;3A", {key_table::up_key.value, KeyModifier::meta}},
         EncodedKey{"\x1b[1;4A", {key_table::up_key.value, KeyModifier::shift | KeyModifier::meta}},
