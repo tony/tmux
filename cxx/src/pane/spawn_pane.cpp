@@ -3,11 +3,13 @@
 #include "platform/posix/errno_error.hpp"
 #include "server/state.hpp"
 
+#include <climits>
 #include <csignal>
 #include <cstdlib>
 #include <fcntl.h>
 #include <pty.h>
 #include <sys/prctl.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 namespace tmux_cxx {
@@ -63,7 +65,8 @@ Result<void> Server::spawn_pane(PaneId pane_id, WindowId window_id, terminal::Ce
         return std::unexpected(spawn_error);
     }
     if (child_process_id == 0) {
-        if (::prctl(PR_SET_PDEATHSIG, SIGKILL) < 0 || ::getppid() != server_process_id) {
+        if (::prctl(PR_SET_PDEATHSIG, SIGKILL) < 0 || ::getppid() != server_process_id ||
+            ::syscall(SYS_close_range, 3U, UINT_MAX, 0U) < 0) {
             ::_exit(127);
         }
         sigset_t child_signal_mask;
