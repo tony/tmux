@@ -101,6 +101,19 @@ Result<CommandList> CommandList::from_control_text(const CommandCatalog &catalog
     return from_parsed(catalog, std::move(*arguments));
 }
 
+Result<CommandList> CommandList::from_default(const CommandCatalog &catalog) {
+    auto definition = catalog.default_definition();
+    if (!definition)
+        return std::unexpected(definition.error());
+    auto group = next_command_group_id();
+    if (!group)
+        return std::unexpected(group.error());
+    const auto argument_bytes = definition->argument_bytes();
+    std::vector<Entry> commands;
+    commands.push_back({std::move(*definition), *group, {}});
+    return CommandList{std::move(commands), argument_bytes, *group};
+}
+
 Result<CommandList> CommandList::from_arguments(const CommandCatalog &catalog,
                                                 std::span<const std::string> arguments) {
     if (arguments.empty() || arguments.size() > command_group_argument_limit)

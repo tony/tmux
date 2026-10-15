@@ -1,10 +1,12 @@
 #include "commands/command_catalog.hpp"
 
 #include <algorithm>
+#include <array>
 #include <utility>
 
 namespace tmux_cxx::commands {
-CommandCatalog::CommandCatalog(std::vector<Entry> commands) : commands_(std::move(commands)) {}
+CommandCatalog::CommandCatalog(std::vector<Entry> commands, std::string_view default_command)
+    : commands_(std::move(commands)), default_command_(default_command) {}
 
 std::vector<std::string> CommandCatalog::spellings() const {
     std::vector<std::string> spellings;
@@ -36,13 +38,10 @@ Result<CommandDefinition> CommandCatalog::define(std::span<const std::string> ar
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "unsupported stock command"});
     }
-    auto preparation = command->adapter(arguments.subspan(1));
-    if (!preparation) {
-        preparation.error().operation = command->canonical_name;
-        return std::unexpected(preparation.error());
-    }
-    return CommandDefinition{std::string(command->canonical_name), argument_bytes,
-                             std::move(*preparation), command->continuation, command->output};
+    auto definition = command->adapter(arguments.subspan(1), argument_bytes);
+    if (!definition)
+        definition.error().operation = command->canonical_name;
+    return definition;
 }
 
 Result<PreparedCommand> CommandCatalog::prepare(std::span<const std::string> arguments) const {
@@ -50,6 +49,14 @@ Result<PreparedCommand> CommandCatalog::prepare(std::span<const std::string> arg
     if (!definition)
         return std::unexpected(definition.error());
     return definition->prepare();
+}
+
+Result<CommandDefinition> CommandCatalog::default_definition() const {
+    if (default_command_.empty())
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "no stock startup default is registered"});
+    const std::array arguments{std::string(default_command_)};
+    return define(arguments);
 }
 
 Result<CommandReply> CommandCatalog::invoke(CommandInvocation &invocation,

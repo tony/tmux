@@ -11,6 +11,7 @@
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
 #include "session/operations/create_session_command.hpp"
+#include "session/operations/list_sessions_command.hpp"
 #include "session/register_commands.hpp"
 #include "session/register_operations.hpp"
 #include "window/operations/new_window_command.hpp"
@@ -24,6 +25,33 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Supply request-dependent attachment metadata without catalog-specific branches. */
+struct ConditionalAttachmentCommand {
+    /** @brief Retain the requested transition before group admission. */
+    struct Request {
+        bool attached; ///< Requested delivery transition.
+    };
+    static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spelling.
+    static constexpr std::array operations{ListSessions::description.id}; ///< Required operation.
+    static constexpr commands::CommandDescription description{
+        "conditional-attachment", aliases, operations}; ///< Static registration contract.
+    /** @brief Parse one fixture delivery choice without touching a server. */
+    static Result<Request> read(std::span<const std::string> arguments) {
+        if (arguments.size() != 1 || (arguments[0] != "attach" && arguments[0] != "detach"))
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument, "delivery required"});
+        return Request{arguments[0] == "attach"};
+    }
+    /** @brief Describe the parsed request's attachment effect before group admission. */
+    static commands::ClientContinuation continuation(const Request &request) {
+        return request.attached ? commands::ClientContinuation::attached
+                                : commands::ClientContinuation::unchanged;
+    }
+    /** @brief Preserve the fixture's selected transition without domain effects. */
+    static Result<commands::CommandOutcome> execute(commands::CommandInvocation &,
+                                                    Request request) {
+        return commands::CommandOutcome{"", continuation(request)};
+    }
+};
 /** @brief Reuse valid command syntax with an undeclared attachment transition. */
 struct UnknownCommandContinuation : CreateSessionCommand {
     static constexpr commands::CommandDescription description{
@@ -38,6 +66,26 @@ struct UnknownCommandOutput : CreateSessionCommand {
         static_cast<commands::CommandOutput>(255)}; ///< Controlled invalid output metadata.
 };
 } // namespace
+
+/** @brief Typed request metadata governs group admission before any command executes. */
+TEST(CommandRegistry, RequestContinuationControlsGroupAdmission) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    commands::CommandRegistry registry;
+    ASSERT_TRUE(registry.add<ConditionalAttachmentCommand>());
+    ASSERT_TRUE(registry.add<ListSessionsCommand>());
+    const auto catalog = std::move(registry).freeze(catalogs->native_operations);
+    ASSERT_TRUE(catalog);
+    EXPECT_FALSE(catalog->default_definition());
+    const auto attached =
+        commands::CommandList::from_control_text(*catalog, "conditional-attachment attach; ls");
+    ASSERT_TRUE(attached);
+    EXPECT_FALSE(attached->require_separate_printing_and_attachment());
+    const auto detached =
+        commands::CommandList::from_control_text(*catalog, "conditional-attachment detach; ls");
+    ASSERT_TRUE(detached);
+    EXPECT_TRUE(detached->require_separate_printing_and_attachment());
+}
 
 /** @brief Reject undeclared delivery metadata before reserving command names or aliases. */
 TEST(CommandRegistry, UndeclaredDeliveryMetadataRejectsBeforeRegistration) {

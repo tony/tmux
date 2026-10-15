@@ -35,6 +35,9 @@ class CommandList {
      */
     static Result<CommandList> from_arguments(const CommandCatalog &catalog,
                                               std::span<const std::string> arguments);
+    /** @brief Define the registered startup default as an independently executable command group.
+     */
+    static Result<CommandList> from_default(const CommandCatalog &catalog);
     /** @brief Prepare a whole literal configuration file before publishing any executable commands.
      * @details Unsupported expansion and structured grammar reject the complete file.
      * Each command retains the catalog's 1000-argument and 64-KiB bounds. */
