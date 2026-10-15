@@ -10,90 +10,12 @@ namespace tmux_cxx::protocol::tmux {
 namespace {
 constexpr std::size_t command_output_limit = 1024 * 1024; ///< Bound captured output per command.
 
-/** @brief Convert one descriptor source into the marker required by stock framing. */
-DescriptorTransfer descriptor_transfer(StockClientDescriptor descriptor) {
-    return descriptor == StockClientDescriptor::none ? DescriptorTransfer::none
-                                                     : DescriptorTransfer::follows;
-}
 } // namespace
 
 StockClientFrame StockCommandExchange::encode_client_frame(TmuxMessage message,
                                                            const Bytes &payload,
                                                            StockClientDescriptor descriptor) const {
-    auto frame_bytes = encode_imsg(message_number(message), payload, selected_profile_,
-                                   descriptor_transfer(descriptor));
-    const auto decoded_header = decode_imsg_header(frame_bytes);
-    if (!decoded_header) {
-        throw std::logic_error(decoded_header.error().message);
-    }
-    const auto validation = validate_client_message(
-        selected_profile_, *decoded_header,
-        std::span(frame_bytes).subspan(imsg_header_bytes, frame_bytes.size() - imsg_header_bytes));
-    if (!validation) {
-        throw std::logic_error(validation.error().message);
-    }
-    return {std::move(frame_bytes), descriptor};
-}
-
-void StockCommandExchange::append_identification_step(
-    std::vector<StockClientFrame> &frames, const StockClientIdentification &identification,
-    const TmuxIdentificationStep &step) const {
-    HostPayloadWriter payload(selected_profile_);
-    switch (step.value) {
-    case TmuxIdentificationValue::client_flags:
-        if (step.message == TmuxMessage::identify_flags) {
-            payload.write_u32(static_cast<std::uint32_t>(identification.client_flags));
-        } else {
-            payload.write_u64(identification.client_flags);
-        }
-        frames.push_back(encode_client_frame(step.message, payload.bytes()));
-        break;
-    case TmuxIdentificationValue::terminal_type:
-        payload.write_c_string(identification.terminal_type);
-        frames.push_back(encode_client_frame(step.message, payload.bytes()));
-        break;
-    case TmuxIdentificationValue::terminal_features:
-        payload.write_u32(identification.terminal_features);
-        frames.push_back(encode_client_frame(step.message, payload.bytes()));
-        break;
-    case TmuxIdentificationValue::tty_name:
-        payload.write_c_string(identification.tty_name);
-        frames.push_back(encode_client_frame(step.message, payload.bytes()));
-        break;
-    case TmuxIdentificationValue::working_directory:
-        payload.write_c_string(identification.working_directory);
-        frames.push_back(encode_client_frame(step.message, payload.bytes()));
-        break;
-    case TmuxIdentificationValue::terminal_capabilities:
-        for (const auto &capability : identification.terminal_capabilities) {
-            HostPayloadWriter capability_payload(selected_profile_);
-            capability_payload.write_c_string(capability);
-            frames.push_back(encode_client_frame(step.message, capability_payload.bytes()));
-        }
-        break;
-    case TmuxIdentificationValue::standard_input:
-        frames.push_back(
-            encode_client_frame(step.message, {}, StockClientDescriptor::standard_input));
-        break;
-    case TmuxIdentificationValue::standard_output:
-        frames.push_back(
-            encode_client_frame(step.message, {}, StockClientDescriptor::standard_output));
-        break;
-    case TmuxIdentificationValue::process_id:
-        payload.write_u32(identification.process_id);
-        frames.push_back(encode_client_frame(step.message, payload.bytes()));
-        break;
-    case TmuxIdentificationValue::environment:
-        for (const auto &environment_entry : identification.environment) {
-            HostPayloadWriter environment_payload(selected_profile_);
-            environment_payload.write_c_string(environment_entry);
-            frames.push_back(encode_client_frame(step.message, environment_payload.bytes()));
-        }
-        break;
-    case TmuxIdentificationValue::completion:
-        frames.push_back(encode_client_frame(step.message));
-        break;
-    }
+    return encode_stock_client_frame(selected_profile_, message, payload, descriptor);
 }
 
 Result<std::vector<StockClientFrame>>
@@ -104,19 +26,11 @@ StockCommandExchange::begin_command(const StockClientIdentification &identificat
             return std::unexpected(
                 TmuxError{TmuxErrorCode::protocol, "stock command was already started"});
         }
-        std::vector<StockClientFrame> client_frames;
-        std::size_t identification_bytes = 0;
-        for (const auto &step : selected_profile_.identification.sequence) {
-            const auto first_appended_frame = client_frames.size();
-            append_identification_step(client_frames, identification, step);
-            for (std::size_t index = first_appended_frame; index < client_frames.size(); ++index) {
-                identification_bytes += client_frames[index].bytes.size();
-            }
-        }
-        if (identification_bytes > selected_profile_.identification.max_bytes) {
-            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                             "stock identification exceeds its profile bound"});
-        }
+        auto identification_frames =
+            encode_stock_client_identification(selected_profile_, identification);
+        if (!identification_frames)
+            return std::unexpected(identification_frames.error());
+        auto client_frames = std::move(*identification_frames);
         auto command_payload = encode_command_arguments(selected_profile_, arguments);
         if (!command_payload) {
             return std::unexpected(command_payload.error());

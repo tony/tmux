@@ -149,6 +149,8 @@ add_library(tmux_cxx_tmux_protocol STATIC
   src/protocol/tmux/stock_profile_detector.cpp
   src/protocol/tmux/compatibility_policy.cpp
   src/protocol/tmux/protocol_quirk.cpp
+  src/protocol/tmux/stock_client_identification.cpp
+  src/protocol/tmux/interactive_client_protocol.cpp
   src/protocol/tmux/stock_command_exchange.cpp)
 add_library(tmux_cxx::tmux_protocol ALIAS tmux_cxx_tmux_protocol)
 target_include_directories(tmux_cxx_tmux_protocol PUBLIC
@@ -608,6 +610,7 @@ if(BUILD_TESTING)
     tests/cpp/tmux_protocol_test.cpp tests/cpp/terminal_state_test.cpp tests/cpp/pane_program_input_test.cpp
     tests/cpp/pane_program_test.cpp tests/cpp/pane_pty_io_test.cpp tests/cpp/client_test.cpp
     tests/cpp/paste_buffer_test.cpp)
+  target_sources(server_test PRIVATE tests/cpp/interactive_client_protocol_test.cpp)
   target_link_libraries(server_test PRIVATE tmux_cxx_server tmux_cxx_cli GTest::gtest_main)
   set_property(SOURCE tests/cpp/source_file_reader_test.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS TMUX_CXX_TEST_DAEMON="$<TARGET_FILE:tmux-cxx>")

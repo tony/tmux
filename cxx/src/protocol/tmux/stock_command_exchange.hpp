@@ -1,32 +1,11 @@
 #pragma once
 
-#include "protocol/tmux/imsg_codec.hpp"
+#include "protocol/tmux/stock_client_identification.hpp"
 #include <tmux_cxx/connection/stock_command_result.hpp>
 
 #include <optional>
 
 namespace tmux_cxx::protocol::tmux {
-/** @brief Name a local descriptor attached to one client identification frame. */
-enum class StockClientDescriptor { none, standard_input, standard_output };
-
-/** @brief Own one encoded client frame and its optional descriptor source. */
-struct StockClientFrame {
-    Bytes bytes; ///< Complete encoded frame sent without later mutation.
-    StockClientDescriptor descriptor = StockClientDescriptor::none; ///< Descriptor sent with it.
-};
-
-/** @brief Supply values consumed by a profile's declared client identification sequence. */
-struct StockClientIdentification {
-    std::uint64_t client_flags = 0;                 ///< Command-mode flags in profile width.
-    std::string terminal_type;                      ///< NUL-terminated TERM value.
-    std::uint32_t terminal_features = 0;            ///< Release-sensitive feature mask.
-    std::string tty_name;                           ///< Empty for a command-only client.
-    std::string working_directory = "/";            ///< Server-side command working directory.
-    std::vector<std::string> terminal_capabilities; ///< Repeated terminfo values.
-    std::uint32_t process_id = 0;                   ///< Host process identity sent to the server.
-    std::vector<std::string> environment;           ///< Explicit environment entries to forward.
-};
-
 /** @brief Retain the tmux wire state for one outbound stock command exchange. */
 class StockCommandExchange {
   public:
@@ -52,10 +31,6 @@ class StockCommandExchange {
     StockClientFrame
     encode_client_frame(TmuxMessage message, const Bytes &payload = {},
                         StockClientDescriptor descriptor = StockClientDescriptor::none) const;
-    /** @brief Expand one identification step into zero or more client frames. */
-    void append_identification_step(std::vector<StockClientFrame> &frames,
-                                    const StockClientIdentification &identification,
-                                    const TmuxIdentificationStep &step) const;
     /** @brief Apply one validated server message to command and stream state. */
     Result<void> handle_server_message(const StockFrameHeader &header,
                                        std::span<const std::uint8_t> payload,
