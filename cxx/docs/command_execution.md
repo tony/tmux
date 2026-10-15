@@ -1,8 +1,8 @@
 # Command definitions, contexts, and queue ownership
 
 Reusable definitions, fresh prepared requests, admission-owned contexts, stable
-queue items, and deferred insertion are implemented. Configuration and hooks
-remain pending.
+queue items, deferred insertion, and bounded literal source-file execution are
+implemented. Startup configuration, full grammar, and hooks remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -30,8 +30,10 @@ ordering, file traffic, and result delivery remain separate responsibilities.
 each value-owned request once; a const-qualified C++23 factory copies that
 request into each move-owned `PreparedCommand`. Copies of a list retain its
 failure group. Separately parsed lists receive distinct groups, even for
-identical text. The current literal grammar produces one group per list;
-configuration grammar and stored hook assignments are not yet implemented.
+identical text. Control text and packed arguments produce one group per list.
+Configuration entries retain their own physical source lines and failure groups,
+with one shared immutable filename. `group_id()` returns zero for mixed groups;
+queue admission uses each entry's group. Stored hook assignments remain pending.
 
 Definitions retain neither parser arguments nor catalog storage. Queue admission
 prepares the entire list before publishing ownership or accounting. Repeated
@@ -115,15 +117,19 @@ original exception propagates. Earlier server effects remain committed.
 
 Externally retained `CommandQueueItemId` values remain planned until file or job
 ownership needs them; private stable nodes suffice for current insertion.
-Concrete configuration completion and event delivery roles also remain planned.
+`SourceFileDiagnostic` is a concrete, ungrouped queue role: one deferred file
+cause per item, without a command invocation or guard. Its origin distinguishes
+plain read errors from configuration causes receiving `%config-error` records.
+A whole cause batch is bounded and prepared before publication. Startup
+completion and event delivery roles remain planned.
 Establish their callback, file, stored-definition, and server budgets with those
 products. Keep them distinct from commands and from a general workflow executor.
 
 ## Server work uses the same engine
 
-The server owns a command queue for startup configuration and event delivery;
-clients own their current queues. The daemon advances both through shared
-scheduling without command-name branches. Socket readiness, initial-client
+The planned server command queue will own startup configuration and event
+delivery; currently clients own the execution queues. Shared scheduling must
+advance both without command-name branches. Socket readiness, initial-client
 configuration completion, source-file acquisition, and command execution have
 separate completion points.
 
@@ -131,7 +137,7 @@ A `source-file` invocation waits for acquisition, inserts loaded groups, then
 releases its head. Waiting for its descendants while retaining that head would
 deadlock. Its later diagnostics can set the ordinary client's exit status
 without converting every asynchronous read or parse error into failure of the
-caller's group. Runtime errors skip the failing logical line's suffix; a file
+caller's group. Runtime errors skip the remaining parsed failure group; a file
 parse error prevents all commands from that file. Later caller work follows
 the measured continuation rules.
 
@@ -141,6 +147,33 @@ belong to configuration. Preserve invoking cwd and client/server route choices.
 Startup file selection belongs to daemon startup because a stock client's
 process option `-f` never appears in its command message. Environment
 assignments have parse-time effects; a failed parse cannot promise rollback.
+
+`SourceFileCommand` now uses the same catalog and queue for a literal file
+subset. `SourceFileRead` owns one result/cancellation lease; the server's
+`SourceFileReader` retains bounded acquisition records. Its shared completion
+state contains no server, invocation, entity, or protocol borrows.
+`ClientFileReads` alone maps those reads to stock stream identities, starting at
+3 after stdout/stderr. Issued cancellations retain their slots until DONE or
+connection closure. Local acquisition runs in the same C++ executable's helper
+role; the daemon polls nonblocking pipes and pidfds and never joins a reader
+thread. Successful shutdown drains owned resources within the existing bound.
+Taking a result or destroying a lease does not prove retirement.
+
+The invocation borrows the immutable command catalog again on every turn.
+Acquisition suspends the source head, inserts completely prepared child files,
+then releases the head before its children execute. Deferred file causes follow
+accepted children and precede the caller suffix. Ordinary sourced attachment
+rejects before file-command effects. Attached relative paths, globbing, full
+grammar, and startup loading remain explicit gaps; see the supported limits in
+[the README](../README.md#source-files).
+Source execution captures its resolved default target before acquisition;
+external pane selection does not replace that file's initial context. An absent
+target retains tmux's permission to run commands needing no target. Read-error
+delivery still waits until acquisition finishes, whereas upstream may emit it
+while the source head waits; preserve that timing gap as unfinished work.
+Configuration lookahead removes LF continuations before classifying variables,
+numeric percent tokens, or quoted comment markers. Physical source lines and
+prior quote state remain separate from that logical-character lookahead.
 
 ## Hook delivery follows the mutation boundary
 
@@ -202,8 +235,8 @@ hook operations retain one file each. Runtime key assignments stay under
 adapters translate file and command traffic; bindings translate types and
 lifetimes. Neither implements configuration or hook semantics.
 
-Next add server-owned scheduling and file acquisition, followed by source-file
-and startup loading. Add owner hook tables, shared event capture, declared
+Next add server-owned scheduling and startup configuration, then complete file
+grammar and cwd policy. Add owner hook tables, shared event capture, declared
 command hooks, and key command lists after the source-backed ordering and
 failure contracts are proven. Full grammar, environment, cwd, native hook
 completion, and post-commit diagnostic contracts remain completion gates.

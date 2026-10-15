@@ -57,7 +57,64 @@ effects, regardless of command order. Groups combining attachment with mutations
 or waits remain supported, as does control printing. Attached output/pager
 delivery, version-dependent file completion, shell-job commands, hooks, and
 full configuration parsing remain open. The command engine supports ordered
-child-list insertion; stock source-file and hook commands are not yet exposed.
+child-list insertion and the literal `source-file` subset below. Hooks remain open.
+
+## Source files
+
+`source-file` (`source`) accepts literal paths, `-n` for parse-only validation,
+`-q` for missing files, and `-t` for the loaded commands' execution target.
+Unattached clients read through stock file-transfer messages, including stdin
+with `-`. Attached clients and clientless work read on the server through an
+owned C++ helper process. Attached paths currently require absolute names.
+Stdin is rejected for attached and control clients.
+
+With an owned daemon selected by `TMUX_CXX_SOCKET`, create and load a file:
+
+```console
+$ printf '%s\n' 'set-buffer -b example loaded' > _build/source-example.conf
+```
+
+```console
+$ _build/fixtures/tmux-3.7/bin/tmux \
+    -N \
+    -f /dev/null \
+    -S "$TMUX_CXX_SOCKET" \
+    source-file _build/source-example.conf
+```
+
+The complete file is prepared before its commands execute. A preparation error
+rejects that file; a runtime error skips later commands assigned to the same
+recorded source line. Later file groups and caller commands remain eligible.
+File commands
+share a target context captured before acquisition. An unresolved pane target
+still permits commands that need no target. Nested files run before their caller
+continues. Deferred errors use stderr for ordinary clients. Control clients receive
+plain read diagnostics and individual `%config-error` records for preparation
+causes, without extra command guards. `%end` for sourcing can precede file
+acquisition and execution.
+
+Files support literal arguments, quoted newlines, LF continuations, comments,
+and CRLF line endings outside quotes. Unsupported environment/home expansion,
+assignments, directives, brace command values, escape decoding, globs, and
+`-F`/`-v` reject explicitly. Ordinary sourced files reject attachment before
+file-command effects because attachment may invalidate later caller output.
+Startup configuration selection, session cwd policy, and full grammar remain open.
+Read errors currently follow accepted file commands; upstream can report them
+while acquisition remains pending. Diagnostic wording is not release-specific.
+
+Limits are 1 MiB acquired bytes per file, 256 commands and 256 KiB decoded
+arguments per prepared file, 4096 bytes per filename, 50 nested source levels,
+and 16 active or retiring acquisitions per server. Each command retains its
+1000-argument/64-KiB bound; queue limits still include parents and caller suffixes.
+Each source invocation retains at most 128 KiB of deferred causes. A tmux 3.4
+client can report a directory read as empty input where 3.7 reports an IO error;
+the server preserves the client's reply.
+
+Cancellation stops observation without proving resource retirement. Readers keep
+closing streams and unreaped helpers against their capacity. Successful server
+shutdown proves retirement; the existing 700 ms shutdown bound reports failure
+when an owned child remains. Reader destruction alone attempts nonblocking
+collection and does not establish that proof.
 
 ## Stock reads
 

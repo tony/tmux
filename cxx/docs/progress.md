@@ -2256,3 +2256,68 @@ queued key lists, native post-mutation completion, broader grammar, terminal and
 protocol behavior, platform evidence, MCP, benchmarks, and the full application
 sweep remain open. The previous attachment failure-current limitation remains.
 All changes stay inside `cxx/`; no push or publication is authorized.
+
+## 2026-10-15: Literal source files and owned acquisition
+
+Registered `source-file`/`source` now accepts literal files, `-n`, `-q`, `-t`,
+and ordinary-client stdin. The configuration parser validates a whole file
+before inserting commands. Entries retain shared filename ownership, physical
+source lines, and independent failure groups while sharing one file context.
+Nested files inherit a copied target context. Target capture occurs before
+acquisition; a failed optional lookup clears the child's current target without
+changing its caller.
+
+`SourceFileReader` owns bounded acquisition and retirement. Unattached stock
+clients provide file bytes through `ClientFileReads`; attached and clientless
+execution use an isolated helper role in the C++ executable. Pipe and pidfd
+readiness let another client progress while a local FIFO waits. No worker joins
+or upstream executable are involved. A canceled lease can finish observation
+before its transport or child retires; successful server shutdown proves that
+owned retirement completed within the existing deadline.
+
+The queue admits source diagnostics atomically under its item and byte bounds.
+Read errors remain ordinary output, while configuration causes use control
+`%config-error` records. Resumption and diagnostic delivery add no command
+guards. Ordinary-client files reject declared attachment before inserting their
+commands. Unsupported syntax and flags are rejected before file effects.
+
+Focused RED/GREEN cases cover parsing, read ownership, wire streams, target
+capture, nested context, and cancellation. Controlled breaks proved diagnostic
+admission bounds and default-target capture can fail. Sixteen real tmux 3.4/3.7
+source-file cases pass, including stdin and a blocked local read with continued
+client progress. The final sanitizer run and each compiler variant pass all
+274 CTest entries, including 246 native tests.
+
+All eight configured gates passed against one unchanged source fingerprint in
+`_build/source-files-scoped/`. Focused failures and controlled negatives remain
+in `_build/configuration-file-checkpoint/`. This checkpoint record is the only
+later source change.
+
+| Gate | Result | Whole command |
+|---|---|---:|
+| Mid: native/bindings, lint, types, generation, integration | PASS | 11.81 s |
+| Documentation, 1998 native callables and negative probes | PASS | 100.41 s |
+| Configured Clang analysis and controlled failures | PASS | 157.95 s |
+| ASan/UBSan/LSan, 274 tests and three fatal negatives | PASS | 98.61 s |
+| Four instrumented fuzz targets, 8000 runs | PASS | 3.17 s |
+| Offline installed Python/Node consumers | PASS | 50.89 s |
+| Fresh standalone build/install/consumer | PASS | 96.24 s |
+| Clang C++23, GCC C++23, Clang C++26; 274 tests each | PASS | 129.57 s |
+
+An earlier analysis rebuild reached its unchanged 300-second deadline after
+137 of 144 build edges. Its evidence remains in `_build/source-files-validation/`.
+The daemon-path definition now applies only to its reader test instead of all
+43 native test translation units. Final analysis preserves completed work;
+this is not proof that a cold analysis rebuild meets the budget. Advisory
+bugprone/performance diagnostics remain under the existing policy. Interrupted
+verification evidence is preserved separately from completed results.
+
+Startup configuration, a server-owned queue, the initial-client startup
+barrier, full configuration grammar, session cwd policy, and upstream read-error
+delivery timing remain open. Read errors currently follow accepted children;
+upstream can deliver them during acquisition. Hooks, queued key lists, native
+post-mutation completion, broader terminal/protocol behavior, platform evidence,
+MCP, benchmarks, and the full application sweep also remain unfinished.
+The rebuilt system tmux and pinned fixtures need no rebuild for this checkpoint;
+this adds no C++ compatibility claim for the system release. Study files stay
+local and outside the commits. No push or publication is authorized.

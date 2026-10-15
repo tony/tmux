@@ -577,8 +577,10 @@ they are not C++ configuration or hook integration evidence.
    open. Stable queue items now support deferred whole-list insertion with
    separate child contexts, inherited completion boundaries, and staged bounds.
    Stored failure-group identity remains independent of admission ownership.
-3. Add server-owned scheduling, owned file acquisition, and startup completion
-   before implementing `source-file` and configuration loading.
+3. Implemented: bounded owned acquisition, the stock file-read adapter, and
+   literal `source-file` execution with per-line failure groups and deferred
+   diagnostics. Add server-owned scheduling and startup completion, then extend
+   configuration grammar, session cwd policy, and read-error delivery timing.
 4. Add owner hook tables and committed mutation events, then command hooks and
    queued key lists. Define native completion and post-mutation diagnostics
    before exposing their APIs.
