@@ -8,6 +8,49 @@ Stock tmux 3.4 and 3.7 clients can use the declared command subset, including `h
 
 Single `-C` clients from tmux 3.4 and 3.7 can submit registered command groups at startup and on later input lines, with matching `%begin`, `%end`, and `%error` guards for each command. Attached control clients can switch sessions, receive selection changes, observe new raw bytes from linked panes, and receive committed session catalog and rename notifications. Attachment and switching establish fresh per-pane output baselines, so earlier raw bytes are not replayed. The adapter bounds command lines, argument count, commands per readiness turn, queued output, pane output, and a 4096-record metadata journal. Echo-disabled `-CC`, `no-output`, `pause-after`, and `wait-exit` are rejected during identification before command effects. Other notifications, pause/continue, control-mode format subscriptions, and control-client gap resynchronization remain unsupported. The named `unattached_control_channel_stays_open` quirk exposes the deliberate user-facing difference from stock tmux: an unattached limited client stays open after its initial command.
 
+## Attach with the C++ client
+
+Start an owned server in one terminal:
+
+```console
+$ _build/dev/tmux-cxx serve \
+    --socket "$PWD/_build/example.sock"
+```
+
+Create a persistent shell from another terminal, then attach:
+
+```console
+$ _build/dev/tmux-cxx \
+    --socket "$PWD/_build/example.sock" \
+    create example
+```
+
+```console
+$ _build/dev/tmux-cxx \
+    --socket "$PWD/_build/example.sock" \
+    attach -t example
+```
+
+Press `C-b d` to detach; repeat the attach command to resume the same shell.
+The server owns terminal input and rendering. The client forwards resize and
+exit requests, preserves the remote exit status, and restores saved terminal
+attributes and descriptor flags. Emergency display cleanup after server loss
+is best effort; it does not promise restoration of every terminal mode.
+
+The same attach action works with the declared stock tmux 3.4 and 3.7 servers.
+Leading `--profile imsg-16-linux-x86_64` selects 3.4 framing;
+`--profile imsg-32-linux-x86_64` selects 3.7 framing and is the default for the
+C++ endpoint. Profile selection does not detect or verify a remote release,
+retry another layout, or start a server. Automatic startup and socket discovery
+remain open. Native `create` and `list` actions require the C++ server.
+
+The client uses ncurses terminfo standard capabilities. Extended capability
+discovery, terminal feature inference, local file-transfer requests, parent
+SIGHUP on `detach-client -P`, and shell execution requested by a stock server
+remain unsupported. Identification and departure handshakes have 900 ms
+bounds; an attached session has no operation timeout. Pending diagnostic output
+is bounded to 1 MiB with a 900 ms progress deadline.
+
 ## Command groups and wait channels
 
 Each client has its own FIFO. The complete submitted group is parsed before
@@ -246,6 +289,9 @@ display context. Wire evidence does not identify the remote release.
 ## Build and check
 
 Run these commands from this directory on Ubuntu 26.04. Bootstrap installs locked tools and language dependencies locally, including the exact tmux 3.4 test package and its isolated libraries. Tests supply those libraries only to that fixture; the C++ server, language hosts, and modern fixture retain their own runtimes. An explicitly supplied stock binary must match the recorded digest.
+
+Building the C++ terminal client requires the host's locked `libncurses-dev`
+headers and `libtinfo6` runtime, currently `6.6+20251231-1` on Ubuntu 26.04.
 
 Explicit tool updates resolve current stable releases and pin their sources and checksums in `support/toolchain.lock.toml`. LLVM and its parser bindings move together. npm has its own current stable pin because Node's bundled npm can lag. Python and Node package dependencies retain their separate lockfiles.
 

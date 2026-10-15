@@ -11,6 +11,48 @@ This is an implementation goal, not a scaffolding exercise. A successful
 configure, a renamed source tree, an importable extension, or mocked binding
 tests do not constitute completion. Follow `cxx/AGENTS.md` throughout.
 
+## Current implementation slice: C++ terminal client
+
+Goal: attach the C++ executable to an explicit C++ or declared stock endpoint,
+use a real shell, detach, and reattach to the same persistent pane.
+The complete acceptance contract below remains active.
+
+Architecture: `client/` owns the local process's socket, signals, and fallback
+terminal restoration. `protocol/tmux/InteractiveClientProtocol` owns only
+validated attachment traffic and closed lifecycle phases. The server retains
+terminal input and rendering through transferred descriptors. Both outbound
+roles share pure identification encoding; the bounded `StockCommandExchange`
+keeps its separate command lifetime.
+
+The registered `AttachSessionCliAction` accepts `attach -t TARGET`.
+Process options select `--socket PATH` and an optional declared `--profile NAME`;
+the C++ endpoint defaults to modern framing. Existing native create/list actions
+keep using `ServerConnection`. CLI invocation carries endpoint values and
+borrowed descriptor numbers; each action returns its process exit status.
+`main.cpp` parses process options and invokes the catalog without action branches.
+
+- [x] Extract shared identification values and encoding under `protocol/tmux/`;
+  retain existing bounded command behavior and add the attachment state machine.
+- [x] Implement `client/client_process.{hpp,cpp}` with `ClientProcessOptions`
+  and `run_client_process`: readiness-driven socket/signal handling, bounded
+  identification and exit handshakes, and an unbounded attached lifetime.
+  Preserve descriptor-transfer progress across partial writes. Keep buffering
+  bounded and restore saved terminal attributes and file flags on every exit.
+- [x] Adapt CLI invocation, add leading-option parsing, and register the attach
+  action under `client/operations/`; propagate remote exit status directly.
+- [x] Prove the real PTY lifecycle against the C++ server and pinned tmux 3.4/3.7:
+  shell-local state and pane identity survive detach/reattach; resize reaches the
+  program; normal detach and abrupt owned-server death restore the terminal.
+  A missing target fails without leaving terminal state changed.
+- [x] Verify malformed wire phases, fragmentation, descriptor ownership, output
+  bounds, profile rejection, cancellation, and shutdown. Run configured native,
+  binding, generation, type, documentation, analysis, sanitizer, fuzz, package,
+  standalone, and compiler checks before recording this slice as complete.
+
+Automatic daemon startup, default socket discovery, and normal bare/new/attach
+defaults follow around this same client. They remain required, alongside the
+broader original objective; explicit-socket attachment does not complete them.
+
 ## Repository boundary
 
 Treat the existing tmux tree outside `cxx/` as read-only. Do not change its C

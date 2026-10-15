@@ -2374,3 +2374,46 @@ startup still needs the C++ interactive client, automatic daemon startup, and
 normal new/attach defaults. Broader compatibility, observation/recovery,
 platform coverage, benchmarks, and the final full-objective audit remain required.
 Local study files stay untracked and outside commits. Nothing has been pushed.
+
+
+## C++ terminal client checkpoint — 2026-10-15
+
+The executable attaches to explicit C++ and declared stock endpoints through
+a registered CLI action. A pure interactive protocol owns wire phases;
+shared identification and transport preserve the separate one-command role.
+The client process owns signal readiness, bounded output, terminfo values,
+and fallback restoration. The server retains terminal input and rendering.
+
+Real PTYs against the C++ server and tmux 3.4/3.7 verify keyboard input,
+shell-local values and identities across detach/SIGTERM/reattach, program
+resize, normal departure feedback, and terminal attributes/file flags after
+server death. Missing-target coverage requires the server's real diagnostic.
+A forced partial-write test proves one SCM_RIGHTS transfer; a controlled
+negative repeats the descriptor and fails that test. Protocol, policy, and
+missing-attachment RED evidence remains separate from positive results.
+
+| Configured gate | Result | Whole command |
+|---|---|---|
+| Native, bindings, types, lint, generation | PASS | 14.34 s |
+| Documentation and controlled failures | PASS | 117.36 s |
+| Configured analysis and fatal probe | PASS | 4.61 s |
+| Instrumented native and binding suites | PASS | 51.27 s |
+| Protocol, terminal, and format fuzzing | PASS | 4.95 s |
+| Installed native, Python, and Node products | PASS | 54.46 s |
+| Independent build and install | PASS | 92.36 s |
+| Development, GCC, and C++26 matrix | PASS | 78.33 s |
+
+All eight gates ran against unchanged source. Evidence is retained in
+`_build/terminal-client-checkpoint/`; focused tests, review diagnostics, and
+controlled negatives remain in `_build/interactive-client/`. A separate full
+analysis rebuild passed in 257.85 seconds after the dependency record changed;
+the final analysis reused completed objects and analyzed the remaining edits.
+No warnings, analysis coverage, or budgets were relaxed.
+
+Automatic startup, default socket discovery, normal bare/new/attach defaults,
+interactive release verification, extended terminal features, parent SIGHUP,
+server-requested shell execution, and process suspend/continue verification
+remain open. Emergency display restoration is best effort. Broader terminal
+and command compatibility, observation/recovery, platform coverage, benchmarks,
+and the full-objective audit remain required. The complete goal stays active.
+Local study files stay untracked and outside commits. Nothing has been pushed.

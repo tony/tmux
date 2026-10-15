@@ -13,6 +13,15 @@ that upstream release; protocol integer 8 alone does not identify it.
 
 The tmux 3.7 reference fixture is built only during explicit provisioning from its locked source archive. Its binary, generated source, and producer record remain under `_build/`; it is not linked or invoked by the production engine or bindings.
 
+`stock_client_identification` and `interactive_client_protocol` independently
+implement the identification, stream, and attachment contracts in `client.c`,
+`file.c`, and `tmux.h` at both pinned releases above. `client/terminfo.cpp`
+reads ncurses standard capability names as raw `name=value` strings, following
+`tty-term.c`'s wire contract. The process adapter uses POSIX descriptors and
+Linux signal readiness; it neither invokes upstream tmux nor links its code.
+Emergency display restoration omits terminfo padding delays and remains best
+effort. Normal restoration remains the server's responsibility.
+
 `src/protocol/tmux/imsg_codec.cpp` and the stock stream response handling in `src/protocol/tmux/accepted_client_protocol.cpp`
 were written with read-only reference to `client.c` and `file.c` at the same
 tmux 3.4 commit. No upstream C file or object enters the production build.

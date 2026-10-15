@@ -600,3 +600,30 @@ they are not C++ configuration or hook integration evidence.
 Full grammar, environment, cwd, include limits, target fallback, and hook
 suppression remain compatibility gates. Do not introduce another evaluator or
 operation-specific transport branches to bypass these contracts.
+
+
+## Outbound terminal client
+
+The C++ executable now has a registered `attach -t TARGET` action with an
+explicit socket and declared profile. Native create/list actions retain their
+separate `ServerConnection`; `main` does not dispatch on action names.
+
+`InteractiveClientProtocol` owns attachment phases and bounded wire output.
+`StockCommandExchange` retains its one-command lifetime. Both roles share
+identification encoding and descriptor-transfer transport. `client/` owns the
+local socket, signal readiness, copied terminfo, and emergency terminal
+restoration; the server alone processes terminal input and renders its view.
+
+Real PTY tests against the C++ server and stock 3.4/3.7 prove shell state and
+identities across detach, SIGTERM, and reattachment; program resize; and
+terminal attributes/file flags after normal departure or abrupt server death.
+The stock fixtures disable paste timing for synthetic key bursts. An explicit
+shell read observes SIGWINCH after stock's deferred PTY resize, independently
+of its earlier viewport redraw.
+
+[Client usage](../README.md#attach-with-the-c-client) records process bounds
+and limitations. Automatic daemon startup, default socket discovery, bare/new
+invocation, release verification within the interactive process, extended
+terminal features, parent SIGHUP, server-requested shell execution, and actual
+suspend/continue verification remain open. The complete multiplexer and binding
+objective remains active; explicit-socket attachment does not complete it.
