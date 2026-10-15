@@ -16,14 +16,28 @@ namespace tmux_cxx {
 class Server;
 /** @brief Parse and execute registered stock tmux commands through typed entity operations. */
 namespace commands {
+class CommandList;
+class CommandQueue;
 inline constexpr std::size_t command_group_argument_limit = 1000;
 ///< Maximum arguments admitted by one submitted command group.
 inline constexpr std::size_t command_group_byte_limit = 64U * 1024U;
 ///< Maximum submitted text or retained argument bytes in one group.
 /** @brief Borrow live server and queue-owned context only for one execution or resumption. */
 struct CommandInvocation {
+    /** @brief Borrow the server and current context without taking ownership. */
+    CommandInvocation(Server &server, CommandContext &context) noexcept
+        : server(server), context(context) {}
     Server &server;          ///< Server whose entities the command may observe or mutate.
     CommandContext &context; ///< Admission state supplied again on resume.
+    /** @brief Admit independent child commands during queued execution or resumption.
+     * @details Admission includes waiting and staged work; rejection leaves existing work intact.
+     */
+    Result<void> insert(const CommandList &list, CommandContext child_context);
+
+  private:
+    friend class CommandQueue;
+    CommandQueue *queue_ =
+        nullptr; ///< Borrowed insertion owner, present only during queue execution.
 };
 
 /** @brief State what the invoking client does after a command succeeds. */

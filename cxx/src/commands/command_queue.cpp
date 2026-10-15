@@ -1,23 +1,54 @@
 #include "commands/command_queue.hpp"
 
+#include <iterator>
+
 namespace tmux_cxx::commands {
+Result<void> CommandInvocation::insert(const CommandList &list, CommandContext child_context) {
+    if (!queue_ || !queue_->turn_)
+        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                         "command insertion requires an active queue invocation"});
+    return queue_->insert(list, std::move(child_context));
+}
+
+CommandQueue::Turn::Turn(CommandQueue &queue, std::list<Item>::iterator head) noexcept
+    : queue(queue), head(head) {
+    queue.turn_ = this;
+}
+
+CommandQueue::Turn::~Turn() { queue.turn_ = nullptr; }
+
+bool CommandQueue::has_capacity(std::size_t items, std::size_t bytes) const noexcept {
+    const auto staged_items = turn_ ? turn_->staged.items.size() : 0;
+    const auto staged_bytes = turn_ ? turn_->staged.argument_bytes : 0;
+    return items <= command_queue_item_limit - item_count_ - staged_items &&
+           bytes <= command_queue_byte_limit - argument_bytes_ - staged_bytes;
+}
+
+CommandQueue::Batch CommandQueue::prepare(const CommandList &list, CommandContext context,
+                                          CommandSource source) {
+    Batch batch;
+    const auto owner = batch.admissions.insert(
+        batch.admissions.end(), {std::move(context), source, list.size(), {}, list.size()});
+    owner->completion_root = owner;
+    for (const auto &definition : list.definitions_->commands)
+        batch.items.push_back({owner, list.group_id(), definition.prepare(),
+                               definition.argument_bytes(), std::nullopt});
+    batch.argument_bytes = list.argument_bytes();
+    return batch;
+}
+
 Result<void> CommandQueue::enqueue(const CommandList &list, CommandContext context,
                                    CommandSource source) {
     if (list.size() == 0)
         return {};
-    if (list.size() > command_queue_item_limit - item_count_ ||
-        list.argument_bytes() > command_queue_byte_limit - argument_bytes_)
+    if (!has_capacity(list.size(), list.argument_bytes()))
         return std::unexpected(
             TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
-    const auto items = list.size();
-    const auto bytes = list.argument_bytes();
-    std::deque<PreparedCommand> commands;
-    for (const auto &definition : list.definitions_->commands)
-        commands.push_back(definition.prepare());
-    groups_.push_back(
-        {std::move(commands), std::nullopt, source, bytes, list.group_id(), std::move(context)});
-    item_count_ += items;
-    argument_bytes_ += bytes;
+    auto batch = prepare(list, std::move(context), source);
+    item_count_ += batch.items.size();
+    argument_bytes_ += batch.argument_bytes;
+    admissions_.splice(admissions_.end(), batch.admissions);
+    items_.splice(items_.end(), batch.items);
     return {};
 }
 
@@ -30,109 +61,159 @@ Result<void> CommandQueue::enqueue_error(TmuxError error, CommandSource source) 
                                              "queued command error exceeds storage bound"});
         bytes += text.size() + 1;
     }
-    if (item_count_ == command_queue_item_limit ||
-        bytes > command_queue_byte_limit - argument_bytes_)
+    if (!has_capacity(1, bytes))
         return std::unexpected(
             TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
-    groups_.push_back({{}, std::move(error), source, bytes, {}, {}});
+    Batch batch;
+    const auto owner = batch.admissions.insert(batch.admissions.end(), {{}, source, 1, {}, 1});
+    owner->completion_root = owner;
+    batch.items.push_back({owner, {}, std::move(error), bytes, std::nullopt});
+    batch.argument_bytes = bytes;
+    admissions_.splice(admissions_.end(), batch.admissions);
+    items_.splice(items_.end(), batch.items);
     ++item_count_;
-    argument_bytes_ += bytes;
+    argument_bytes_ += batch.argument_bytes;
     return {};
 }
 
-void CommandQueue::discard_head_group() {
-    const auto &group = groups_.front();
-    item_count_ -= group.error ? 1 : group.commands.size();
-    argument_bytes_ -= group.remaining_bytes;
-    groups_.pop_front();
+Result<void> CommandQueue::insert(const CommandList &list, CommandContext context) {
+    if (list.size() == 0)
+        return {};
+    if (!has_capacity(list.size(), list.argument_bytes()))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
+    const auto owner = turn_->head->admission;
+    auto batch = prepare(list, std::move(context), owner->source);
+    batch.admissions.front().completion_root = owner->completion_root;
+    batch.admissions.front().outstanding_items = 0;
+    turn_->staged.argument_bytes += batch.argument_bytes;
+    turn_->staged.admissions.splice(turn_->staged.admissions.end(), batch.admissions);
+    turn_->staged.items.splice(turn_->staged.items.end(), batch.items);
+    return {};
 }
 
-void CommandQueue::discard_failed_group() {
-    const auto failed = groups_.front().id;
-    for (auto group = groups_.begin(); group != groups_.end();) {
-        if (group->id != failed) {
-            ++group;
+void CommandQueue::publish(Turn &turn) noexcept {
+    if (turn.staged.items.empty())
+        return;
+    const auto count = turn.staged.items.size();
+    const auto tail = std::prev(turn.staged.items.end());
+    const auto after = turn.head->insertion_tail.value_or(turn.head);
+    turn.head->admission->completion_root->outstanding_items += count;
+    item_count_ += count;
+    argument_bytes_ += turn.staged.argument_bytes;
+    admissions_.splice(admissions_.end(), turn.staged.admissions);
+    items_.splice(std::next(after), turn.staged.items);
+    turn.head->insertion_tail = tail;
+    turn.staged.argument_bytes = 0;
+}
+
+bool CommandQueue::retire(std::list<Item>::iterator item) noexcept {
+    const auto owner = item->admission;
+    const auto root = owner->completion_root;
+    argument_bytes_ -= item->argument_bytes;
+    --item_count_;
+    items_.erase(item);
+    --owner->remaining_items;
+    const auto finished = --root->outstanding_items == 0;
+    if (owner != root && owner->remaining_items == 0)
+        admissions_.erase(owner);
+    if (finished)
+        admissions_.erase(root);
+    return finished;
+}
+
+bool CommandQueue::discard_failed_group() noexcept {
+    const auto failed = items_.front().group;
+    const auto root = items_.front().admission->completion_root;
+    bool finished = false;
+    for (auto item = items_.begin(); item != items_.end();) {
+        if (item->group != failed) {
+            ++item;
             continue;
         }
-        item_count_ -= group->commands.size();
-        argument_bytes_ -= group->remaining_bytes;
-        group = groups_.erase(group);
+        const auto completes_root = !finished && item->admission->completion_root == root;
+        const auto retired = retire(item++);
+        if (completes_root)
+            finished = retired;
     }
-}
-
-bool CommandQueue::finish_command() {
-    auto &group = groups_.front();
-    const auto bytes = group.commands.front().argument_bytes();
-    group.commands.pop_front();
-    group.remaining_bytes -= bytes;
-    argument_bytes_ -= bytes;
-    --item_count_;
-    if (!group.commands.empty())
-        return false;
-    groups_.pop_front();
-    return true;
+    return finished;
 }
 
 std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server) {
-    if (groups_.empty())
+    if (items_.empty() || turn_)
         return std::nullopt;
-    auto &group = groups_.front();
-    CommandInvocation invocation{server, group.context};
-    const auto source = group.source;
-    if (group.error) {
-        auto error = std::move(*group.error);
-        discard_head_group();
+    Turn turn(*this, items_.begin());
+    auto &item = *turn.head;
+    const auto source = item.admission->source;
+    if (auto *diagnostic = std::get_if<TmuxError>(&item.work)) {
+        auto error = std::move(*diagnostic);
+        const auto finished = retire(turn.head);
         return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                                 std::unexpected(std::move(error)), true};
+                                 std::unexpected(std::move(error)), finished};
     }
-    auto &command = group.commands.front();
-    if (pending_) {
-        auto resumed = pending_->resume(invocation);
-        if (resumed && !*resumed)
-            return std::nullopt;
-        pending_.reset();
-        if (!resumed) {
-            resumed.error().operation = command.name();
-            auto error = std::move(resumed.error());
-            discard_failed_group();
-            return CommandQueueEvent{source, CommandQueueEventKind::resumed,
-                                     std::unexpected(std::move(error)), true};
+    CommandInvocation invocation{server, item.admission->context};
+    invocation.queue_ = this;
+    auto &command = std::get<PreparedCommand>(item.work);
+    bool retired = false;
+    try {
+        if (item.pending) {
+            auto resumed = item.pending->resume(invocation);
+            publish(turn);
+            if (resumed && !*resumed)
+                return std::nullopt;
+            if (!resumed) {
+                resumed.error().operation = command.name();
+                auto error = std::move(resumed.error());
+                const auto finished = discard_failed_group();
+                retired = true;
+                return CommandQueueEvent{source, CommandQueueEventKind::resumed,
+                                         std::unexpected(std::move(error)), finished};
+            }
+            auto outcome = std::move(**resumed);
+            const auto finished = retire(turn.head);
+            retired = true;
+            return CommandQueueEvent{source, CommandQueueEventKind::resumed, std::move(outcome),
+                                     finished};
         }
-        auto outcome = std::move(**resumed);
-        const auto finished = finish_command();
-        return CommandQueueEvent{source, CommandQueueEventKind::resumed, std::move(outcome),
-                                 finished};
-    }
-    auto reply = command.execute(invocation);
-    if (!reply) {
-        auto error = std::move(reply.error());
-        discard_failed_group();
+        auto reply = command.execute(invocation);
+        publish(turn);
+        if (!reply) {
+            auto error = std::move(reply.error());
+            const auto finished = discard_failed_group();
+            retired = true;
+            return CommandQueueEvent{source, CommandQueueEventKind::fired,
+                                     std::unexpected(std::move(error)), finished};
+        }
+        if (auto *outcome = std::get_if<CommandOutcome>(&*reply)) {
+            auto completed = std::move(*outcome);
+            const auto finished = retire(turn.head);
+            retired = true;
+            return CommandQueueEvent{source, CommandQueueEventKind::fired, std::move(completed),
+                                     finished};
+        }
+        auto pending = std::move(std::get<PendingCommand>(*reply));
+        if (!pending.resume) {
+            TmuxError error{TmuxErrorCode::invalid_argument,
+                            "pending command requires a continuation", std::string(command.name())};
+            const auto finished = discard_failed_group();
+            retired = true;
+            return CommandQueueEvent{source, CommandQueueEventKind::fired,
+                                     std::unexpected(std::move(error)), finished};
+        }
+        item.pending.emplace(std::move(pending));
         return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                                 std::unexpected(std::move(error)), true};
+                                 CommandOutcome{"", ClientContinuation::unchanged}, false};
+    } catch (...) {
+        publish(turn);
+        if (!retired)
+            discard_failed_group();
+        throw;
     }
-    if (auto *outcome = std::get_if<CommandOutcome>(&*reply)) {
-        auto completed = std::move(*outcome);
-        const auto finished = finish_command();
-        return CommandQueueEvent{source, CommandQueueEventKind::fired, std::move(completed),
-                                 finished};
-    }
-    auto pending = std::move(std::get<PendingCommand>(*reply));
-    if (!pending.resume) {
-        const TmuxError error{TmuxErrorCode::invalid_argument,
-                              "pending command requires a continuation",
-                              std::string(command.name())};
-        discard_failed_group();
-        return CommandQueueEvent{source, CommandQueueEventKind::fired, std::unexpected(error),
-                                 true};
-    }
-    pending_.emplace(std::move(pending));
-    return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                             CommandOutcome{"", ClientContinuation::unchanged}, false};
 }
 
 void CommandQueue::clear() noexcept {
-    pending_.reset();
-    groups_.clear();
+    items_.clear();
+    admissions_.clear();
     item_count_ = 0;
     argument_bytes_ = 0;
 }

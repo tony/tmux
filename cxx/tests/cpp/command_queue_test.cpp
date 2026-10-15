@@ -10,6 +10,7 @@
 #include <array>
 #include <gtest/gtest.h>
 #include <memory>
+#include <stdexcept>
 
 namespace tmux_cxx {
 namespace {
@@ -152,6 +153,89 @@ struct AwaitProbeCommand {
     }
 };
 
+/** @brief Retain independently prepared child definitions and observable insertion outcomes. */
+struct InsertionState {
+    std::vector<commands::CommandList> children; ///< Batches requested during one execution turn.
+    std::vector<std::optional<TmuxErrorCode>>
+        admissions; ///< Success or bounded rejection per batch.
+    std::shared_ptr<AwaitState>
+        wait; ///< Optional existing test-owned readiness and resource lease.
+    std::optional<commands::CommandContext> replacement; ///< Explicit child-local context change.
+    std::optional<commands::CommandInvocation>
+        saved_invocation;          ///< Invalid-borrow rejection probe.
+    bool save_invocation = false;  ///< Capture a copy solely to test insertion between queue turns.
+    bool insert_on_resume = false; ///< Delay insertion until a ready continuation receives context.
+    bool insert_while_waiting = false;  ///< Accept a batch during an incomplete readiness turn.
+    bool fail_after_insertion = false;  ///< Reject the parent after accepting independent children.
+    bool throw_after_insertion = false; ///< Escape execution after accepting independent children.
+};
+
+/** @brief Exercise real queue insertion through the normal registered command entry point. */
+struct InsertProbeCommand {
+    /** @brief Own the invocation label and its captured child definitions. */
+    struct Request {
+        std::string label; ///< Actual paste-buffer identity written before inserting children.
+        std::shared_ptr<InsertionState> state; ///< Test-controlled definitions retained by value.
+    };
+    static inline std::shared_ptr<InsertionState> current; ///< State captured during parsing only.
+    static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spelling.
+    static constexpr std::array operations{SetPasteBuffer::description.id}; ///< Real mutation.
+    static constexpr commands::CommandDescription description{"probe-insert", aliases, operations};
+    ///< Test adapter invoking the production insertion boundary.
+    /** @brief Capture one label and the currently selected immutable request owner. */
+    static Result<Request> read(std::span<const std::string> arguments) {
+        if (arguments.size() != 1 || !current)
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "label and insertion owner required"});
+        return Request{arguments.front(), current};
+    }
+    /** @brief Request each child batch in order while allowing the parent to handle rejection. */
+    static void insert_children(commands::CommandInvocation &invocation, InsertionState &state) {
+        for (const auto &child : state.children) {
+            const auto inserted = invocation.insert(child, invocation.context);
+            state.admissions.push_back(inserted ? std::nullopt
+                                                : std::optional{inserted.error().code});
+        }
+    }
+    /** @brief Commit one real mutation, then insert, fail, or retain the existing readiness lease.
+     */
+    static Result<commands::CommandReply> execute(commands::CommandInvocation &invocation,
+                                                  Request request) {
+        auto &state = *request.state;
+        if (state.save_invocation)
+            state.saved_invocation.emplace(invocation);
+        const auto stored = invocation.server.set_paste_buffer(request.label, request.label);
+        if (!stored)
+            return std::unexpected(stored.error());
+        if (state.replacement)
+            invocation.context = *state.replacement;
+        if (!state.insert_on_resume)
+            insert_children(invocation, state);
+        if (state.throw_after_insertion)
+            throw std::runtime_error("execution escaped after insertion");
+        if (state.fail_after_insertion)
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "parent rejected after insertion"});
+        if (!state.wait)
+            return commands::CommandOutcome{std::move(request.label),
+                                            commands::ClientContinuation::unchanged};
+        auto held = AwaitProbeCommand::execute(invocation, state.wait);
+        if (!held)
+            return std::unexpected(held.error());
+        auto pending = std::move(std::get<commands::PendingCommand>(*held));
+        /** @brief Insert ready children using the resumed invocation rather than a retained borrow.
+         */
+        auto resume = [state = std::move(request.state), resume = std::move(pending.resume)](
+                          commands::CommandInvocation &invocation) mutable
+            -> Result<std::optional<commands::CommandOutcome>> {
+            if (state->insert_on_resume && (state->wait->ready || state->insert_while_waiting))
+                insert_children(invocation, *state);
+            return resume(invocation);
+        };
+        return commands::PendingCommand{pending.deadline, std::move(resume)};
+    }
+};
+
 /** @brief Freeze typed test adapters against the concrete buffer operation they require. */
 Result<commands::CommandCatalog> probe_catalog() {
     protocol::native::OperationRegistry operations;
@@ -168,6 +252,8 @@ Result<commands::CommandCatalog> probe_catalog() {
     if (const auto added = registry.add<AwaitProbeCommand>(); !added)
         return std::unexpected(added.error());
     if (const auto added = registry.add<ObserveContextCommand>(); !added)
+        return std::unexpected(added.error());
+    if (const auto added = registry.add<InsertProbeCommand>(); !added)
         return std::unexpected(added.error());
     return std::move(registry).freeze(*operation_catalog);
 }
@@ -548,5 +634,308 @@ TEST(CommandQueue, CancellationAndAdmissionPreserveEffects) {
     EXPECT_FALSE(
         commands::CommandList::from_arguments(*catalog, std::vector<std::string>(1001, "x")));
     EXPECT_FALSE(commands::CommandList::from_control_text(*catalog, std::string(65537, 'x')));
+}
+
+/** @brief Preserve batch and nested insertion order while a waiting parent permits sibling work. */
+TEST(CommandQueue, InsertedBatchesWaitBehindParentAndPrecedeItsSuffix) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    auto grandchild =
+        commands::CommandList::from_control_text(*catalog, "pw grandchild grandchild");
+    ASSERT_TRUE(grandchild);
+    const auto child_state = std::make_shared<InsertionState>();
+    child_state->children.push_back(*grandchild);
+    InsertProbeCommand::current = child_state;
+    auto child = commands::CommandList::from_control_text(*catalog, "probe-insert child");
+    auto second = commands::CommandList::from_control_text(*catalog, "pw second second");
+    ASSERT_TRUE(child && second);
+    const auto parent_state = std::make_shared<InsertionState>();
+    parent_state->children = {*child, *second};
+    parent_state->wait = std::make_shared<AwaitState>();
+    InsertProbeCommand::current = parent_state;
+    auto parent =
+        commands::CommandList::from_control_text(*catalog, "probe-insert parent; pw suffix suffix");
+    auto sibling_list = commands::CommandList::from_control_text(*catalog, "pw sibling sibling");
+    ASSERT_TRUE(parent && sibling_list);
+    Server server;
+    commands::CommandQueue queue;
+    commands::CommandQueue sibling;
+    ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
+    ASSERT_TRUE(sibling.enqueue(*sibling_list, {}, commands::CommandSource::submitted));
+    const auto fired = queue.advance_one(server);
+    ASSERT_TRUE(fired && fired->outcome);
+    EXPECT_FALSE(fired->list_finished);
+    ASSERT_EQ(parent_state->admissions.size(), 2U);
+    ASSERT_FALSE(parent_state->admissions[0]);
+    ASSERT_FALSE(parent_state->admissions[1]);
+    const auto third = commands::CommandList::from_control_text(*catalog, "pw third third");
+    const auto fourth = commands::CommandList::from_control_text(*catalog, "pw fourth fourth");
+    ASSERT_TRUE(third && fourth);
+    parent_state->children = {*third};
+    parent_state->insert_on_resume = true;
+    parent_state->insert_while_waiting = true;
+    EXPECT_FALSE(queue.advance_one(server));
+    EXPECT_FALSE(server.read_paste_buffer("child"));
+    ASSERT_TRUE(sibling.advance_one(server)->outcome);
+    EXPECT_EQ(*server.read_paste_buffer("sibling"), "sibling");
+    parent_state->children = {*fourth};
+    parent_state->wait->ready = true;
+    const auto resumed = queue.advance_one(server);
+    ASSERT_TRUE(resumed && resumed->outcome);
+    EXPECT_EQ(resumed->kind, commands::CommandQueueEventKind::resumed);
+    EXPECT_FALSE(resumed->list_finished);
+    for (const auto label : {"child", "grandchild", "second", "third", "fourth", "suffix"}) {
+        const auto event = queue.advance_one(server);
+        ASSERT_TRUE(event && event->outcome) << label;
+        EXPECT_EQ(event->outcome->output, label);
+        EXPECT_EQ(event->source, commands::CommandSource::startup);
+        EXPECT_EQ(event->list_finished, std::string_view(label) == "suffix");
+        const auto stored = server.read_paste_buffer(label);
+        ASSERT_TRUE(stored) << label;
+        EXPECT_EQ(*stored, label);
+    }
+    EXPECT_TRUE(queue.empty());
+    EXPECT_EQ(parent_state->wait->executions, 1U);
+    EXPECT_EQ(parent_state->wait->retirements, 1U);
+}
+
+/** @brief Retain accepted independent children when parent failure removes repeated stored groups.
+ */
+TEST(CommandQueue, ParentFailureKeepsInsertedChildrenAndTheirCompletionBoundary) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    const auto child = commands::CommandList::from_control_text(*catalog, "pw child child");
+    const auto later = commands::CommandList::from_control_text(*catalog, "pw later later");
+    ASSERT_TRUE(child && later);
+    const auto state = std::make_shared<InsertionState>();
+    state->children.push_back(*child);
+    state->fail_after_insertion = true;
+    InsertProbeCommand::current = state;
+    const auto parent =
+        commands::CommandList::from_control_text(*catalog, "probe-insert parent; pw skipped never");
+    ASSERT_TRUE(parent);
+    Server server;
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue_error({TmuxErrorCode::invalid_argument, "retained diagnostic"},
+                                    commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
+    const auto failed = queue.advance_one(server);
+    ASSERT_TRUE(failed && !failed->outcome);
+    EXPECT_EQ(failed->outcome.error().operation, "probe-insert");
+    EXPECT_FALSE(failed->list_finished);
+    const auto inserted = queue.advance_one(server);
+    ASSERT_TRUE(inserted && inserted->outcome);
+    EXPECT_EQ(inserted->outcome->output, "child");
+    EXPECT_EQ(inserted->source, commands::CommandSource::startup);
+    EXPECT_TRUE(inserted->list_finished);
+    const auto diagnostic = queue.advance_one(server);
+    ASSERT_TRUE(diagnostic && !diagnostic->outcome);
+    EXPECT_EQ(diagnostic->outcome.error().message, "retained diagnostic");
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    EXPECT_TRUE(queue.empty());
+    EXPECT_FALSE(server.read_paste_buffer("skipped"));
+    EXPECT_EQ(*server.read_paste_buffer("parent"), "parent");
+    EXPECT_EQ(state->admissions.size(), 1U);
+}
+
+/** @brief Include staged batches in item and byte bounds without reserving rejected ownership. */
+TEST(CommandQueue, InsertionBoundsIncludeEarlierAcceptedBatches) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    for (const bool byte_bound : {false, true}) {
+        SCOPED_TRACE(byte_bound ? "argument bytes" : "item count");
+        const auto state = std::make_shared<InsertionState>();
+        const auto first = commands::CommandList::from_arguments(
+            *catalog,
+            std::vector<std::string>{"pw", "accepted", std::string(byte_bound ? 40000 : 1, 'a')});
+        const auto rejected = commands::CommandList::from_control_text(
+            *catalog, byte_bound ? "pw forbidden '" + std::string(40000, 'x') + "'"
+                                 : "pw forbidden one; pw forbidden2 two");
+        const auto last =
+            commands::CommandList::from_control_text(*catalog, "pw accepted2 accepted2");
+        ASSERT_TRUE(first && rejected && last);
+        state->children = {*first, *rejected, *last};
+        InsertProbeCommand::current = state;
+        const auto parent = commands::CommandList::from_control_text(
+            *catalog, "probe-insert parent; pw suffix suffix");
+        const auto filler = commands::CommandList::from_arguments(
+            *catalog,
+            std::vector<std::string>{"pw", "filler", std::string(byte_bound ? 64000 : 1, 'f')});
+        ASSERT_TRUE(parent && filler);
+        Server server;
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::submitted));
+        for (unsigned index = 0; index < (byte_bound ? 3U : 252U); ++index)
+            ASSERT_TRUE(queue.enqueue(*filler, {}, commands::CommandSource::submitted));
+        ASSERT_TRUE(queue.advance_one(server)->outcome);
+        ASSERT_EQ(state->admissions.size(), 3U);
+        ASSERT_FALSE(state->admissions[0]);
+        ASSERT_EQ(state->admissions[1], TmuxErrorCode::backpressure);
+        ASSERT_FALSE(state->admissions[2]);
+        ASSERT_TRUE(queue.advance_one(server)->outcome);
+        EXPECT_TRUE(server.read_paste_buffer("accepted"));
+        const auto accepted_last = queue.advance_one(server);
+        ASSERT_TRUE(accepted_last && accepted_last->outcome);
+        EXPECT_EQ(accepted_last->outcome->output, "accepted2");
+        const auto suffix = queue.advance_one(server);
+        ASSERT_TRUE(suffix && suffix->outcome);
+        EXPECT_EQ(suffix->outcome->output, "suffix");
+        EXPECT_FALSE(server.read_paste_buffer("forbidden"));
+        EXPECT_FALSE(server.read_paste_buffer("forbidden2"));
+        queue.clear();
+        ASSERT_TRUE(queue.enqueue(*last, {}, commands::CommandSource::submitted));
+        ASSERT_TRUE(queue.advance_one(server)->outcome);
+        EXPECT_TRUE(queue.empty());
+    }
+}
+
+/** @brief Fork child context without allowing child mutation to replace the parent's suffix state.
+ */
+TEST(CommandQueue, InsertedContextsRemainIndependentAndDelayStartupCompletion) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    Server server;
+    const auto first = StockClientLifecycle::accept(server);
+    const auto second = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(first && second);
+    const auto child_state = std::make_shared<InsertionState>();
+    child_state->replacement = commands::CommandContext{*second};
+    InsertProbeCommand::current = child_state;
+    const auto child = commands::CommandList::from_control_text(
+        *catalog, "probe-insert child; probe-context child-context");
+    ASSERT_TRUE(child);
+    const auto parent_state = std::make_shared<InsertionState>();
+    parent_state->children.push_back(*child);
+    InsertProbeCommand::current = parent_state;
+    const auto parent = commands::CommandList::from_control_text(
+        *catalog, "probe-insert parent; probe-context parent-context");
+    const auto sole_parent =
+        commands::CommandList::from_control_text(*catalog, "probe-insert sole");
+    ASSERT_TRUE(parent && sole_parent);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*parent, {*first}, commands::CommandSource::startup));
+    for (unsigned index = 0; index < 4; ++index) {
+        const auto event = queue.advance_one(server);
+        ASSERT_TRUE(event && event->outcome);
+        EXPECT_EQ(event->list_finished, index == 3);
+    }
+    EXPECT_EQ(*server.read_paste_buffer("child-context"), std::to_string(second->value));
+    EXPECT_EQ(*server.read_paste_buffer("parent-context"), std::to_string(first->value));
+    ASSERT_TRUE(queue.enqueue(*sole_parent, {*first}, commands::CommandSource::startup));
+    for (unsigned index = 0; index < 3; ++index) {
+        const auto event = queue.advance_one(server);
+        ASSERT_TRUE(event && event->outcome);
+        EXPECT_EQ(event->list_finished, index == 2);
+    }
+    EXPECT_TRUE(queue.empty());
+}
+
+/** @brief Insert on readiness with a fresh invocation and cancel published children with the head.
+ */
+TEST(CommandQueue, ResumedInsertionAndCancellationOwnTheirResources) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    const auto child = commands::CommandList::from_control_text(*catalog, "pw child child");
+    ASSERT_TRUE(child);
+    const auto state = std::make_shared<InsertionState>();
+    state->children.push_back(*child);
+    state->wait = std::make_shared<AwaitState>();
+    state->insert_on_resume = true;
+    InsertProbeCommand::current = state;
+    const auto parent = commands::CommandList::from_control_text(*catalog, "probe-insert parent");
+    ASSERT_TRUE(parent);
+    Server server;
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    EXPECT_TRUE(state->admissions.empty());
+    EXPECT_FALSE(queue.advance_one(server));
+    state->wait->ready = true;
+    const auto resumed = queue.advance_one(server);
+    ASSERT_TRUE(resumed && resumed->outcome);
+    ASSERT_EQ(state->admissions.size(), 1U);
+    ASSERT_FALSE(state->admissions[0]);
+    EXPECT_FALSE(resumed->list_finished);
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    EXPECT_EQ(*server.read_paste_buffer("child"), "child");
+    const auto failing_parent = commands::CommandList::from_control_text(
+        *catalog, "probe-insert failed-parent; pw skipped never");
+    ASSERT_TRUE(failing_parent);
+    state->wait->ready = false;
+    state->wait->failure = TmuxError{TmuxErrorCode::invalid_argument, "resume rejected"};
+    ASSERT_TRUE(queue.enqueue(*failing_parent, {}, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    state->wait->ready = true;
+    const auto failed = queue.advance_one(server);
+    ASSERT_TRUE(failed && !failed->outcome);
+    EXPECT_EQ(failed->kind, commands::CommandQueueEventKind::resumed);
+    EXPECT_EQ(failed->outcome.error().operation, "probe-insert");
+    EXPECT_FALSE(failed->list_finished);
+    const auto surviving_child = queue.advance_one(server);
+    ASSERT_TRUE(surviving_child && surviving_child->outcome);
+    EXPECT_EQ(surviving_child->outcome->output, "child");
+    EXPECT_TRUE(surviving_child->list_finished);
+    EXPECT_FALSE(server.read_paste_buffer("skipped"));
+    EXPECT_TRUE(queue.empty());
+    state->wait->failure.reset();
+    state->insert_on_resume = false;
+    state->wait->ready = false;
+    const auto canceled_child =
+        commands::CommandList::from_control_text(*catalog, "pw canceled-child never");
+    ASSERT_TRUE(canceled_child);
+    state->children = {*canceled_child};
+    ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    EXPECT_TRUE(queue.waiting());
+    queue.clear();
+    EXPECT_EQ(state->wait->retirements, 3U);
+    EXPECT_EQ(state->wait->executions, 3U);
+    state->wait->ready = true;
+    EXPECT_FALSE(queue.advance_one(server));
+    EXPECT_TRUE(queue.empty());
+    EXPECT_FALSE(server.read_paste_buffer("canceled-child"));
+    EXPECT_EQ(*server.read_paste_buffer("parent"), "parent");
+}
+
+/** @brief Publish accepted children and retire consumed commands before propagating an exception.
+ */
+TEST(CommandQueue, EscapingExceptionsKeepAcceptedChildrenAndReleaseTheTurn) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    const auto child = commands::CommandList::from_control_text(*catalog, "pw child child");
+    const auto later = commands::CommandList::from_control_text(*catalog, "pw later later");
+    ASSERT_TRUE(child && later);
+    const auto state = std::make_shared<InsertionState>();
+    state->children.push_back(*child);
+    state->throw_after_insertion = true;
+    state->save_invocation = true;
+    InsertProbeCommand::current = state;
+    const auto parent =
+        commands::CommandList::from_control_text(*catalog, "probe-insert parent; pw skipped never");
+    ASSERT_TRUE(parent);
+    Server server;
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
+    EXPECT_THROW(queue.advance_one(server), std::runtime_error);
+    const auto accepted = queue.advance_one(server);
+    ASSERT_TRUE(accepted && accepted->outcome);
+    EXPECT_EQ(accepted->outcome->output, "child");
+    EXPECT_TRUE(accepted->list_finished);
+    EXPECT_EQ(*server.read_paste_buffer("parent"), "parent");
+    EXPECT_FALSE(server.read_paste_buffer("skipped"));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    EXPECT_TRUE(queue.empty());
+    ASSERT_TRUE(state->saved_invocation);
+    const auto inactive = state->saved_invocation->insert(*child, {});
+    ASSERT_FALSE(inactive);
+    EXPECT_EQ(inactive.error().code, TmuxErrorCode::invalid_argument);
+    commands::CommandContext context;
+    commands::CommandInvocation direct{server, context};
+    const auto unqueued = direct.insert(*child, context);
+    ASSERT_FALSE(unqueued);
+    EXPECT_EQ(unqueued.error().code, TmuxErrorCode::invalid_argument);
 }
 } // namespace tmux_cxx

@@ -2,7 +2,7 @@
 
 #include "commands/command_list.hpp"
 
-#include <deque>
+#include <list>
 
 namespace tmux_cxx::commands {
 inline constexpr std::size_t command_queue_item_limit = 256;
@@ -26,63 +26,109 @@ struct CommandQueueEvent {
     CommandSource source;           ///< Input origin used by the adapter's guard flags.
     CommandQueueEventKind kind;     ///< Initial execution or resumed completion.
     Result<CommandOutcome> outcome; ///< Successful output or a recoverable command failure.
-    bool list_finished; ///< This group completed or its remaining commands were discarded.
+    bool list_finished; ///< The original admission and all inserted descendants have retired.
 };
 
-/** @brief Own bounded command admissions, their contexts, and one suspended head. */
+/** @brief Own bounded ordered commands, independent admission contexts, and deferred child lists.
+ */
 class CommandQueue {
   public:
     /** @brief Start an empty client queue without external resource ownership. */
     CommandQueue() = default;
-    /** @brief Release prepared requests and any operation-owned suspension. */
-    ~CommandQueue() = default;
+    /** @brief Release commands and pending resources before their admission contexts. */
+    ~CommandQueue() { clear(); }
     /** @brief Prevent copying client-specific command and continuation ownership. */
     CommandQueue(const CommandQueue &) = delete;
     /** @brief Prevent assigning duplicate client queue ownership. */
     CommandQueue &operator=(const CommandQueue &) = delete;
-    /** @brief Copy invocation context and prepare independent requests before atomic bounded
-     * admission.
+    /** @brief Prepare independent requests and copy their context before atomic bounded admission.
      */
     Result<void> enqueue(const CommandList &list, CommandContext context, CommandSource source);
     /** @brief Admit one ordered preparation error without discarding earlier submissions. */
     Result<void> enqueue_error(TmuxError error, CommandSource source);
-    /** @brief Execute or resume one head against its owned context without blocking other queues.
+    /** @brief Execute or resume one head, publishing accepted children before retirement or
+     * failure.
+     * @details Escaping exceptions retain accepted children, prune the failed group, and propagate.
      */
     std::optional<CommandQueueEvent> advance_one(Server &server);
-    /** @brief Cancel pending ownership and discard all unstarted commands without reversing
-     * effects. */
+    /** @brief Cancel pending ownership and discard unstarted commands without reversing effects.
+     * @pre Call between execution turns, never from a running command or continuation.
+     */
     void clear() noexcept;
     /** @brief Report whether the head awaits its operation-owned continuation. */
-    bool waiting() const noexcept { return pending_.has_value(); }
+    bool waiting() const noexcept { return !items_.empty() && items_.front().pending.has_value(); }
     /** @brief Report prepared work that can fire without resuming a suspended head. */
-    bool has_runnable_work() const noexcept { return !groups_.empty() && !pending_; }
+    bool has_runnable_work() const noexcept { return !items_.empty() && !waiting(); }
     /** @brief Report whether this client has no queued command or ordered error. */
-    bool empty() const noexcept { return groups_.empty(); }
+    bool empty() const noexcept { return items_.empty(); }
     /** @brief Return the suspended operation's optional readiness deadline. */
     std::optional<CommandClock::time_point> next_deadline() const noexcept {
-        return pending_ ? pending_->deadline : std::nullopt;
+        return waiting() ? items_.front().pending->deadline : std::nullopt;
     }
 
   private:
-    /** @brief Retain one group or one ordered error with independent removal accounting. */
-    struct Group {
-        std::deque<PreparedCommand> commands; ///< Independently owned requests, empty for an error.
-        std::optional<TmuxError> error;       ///< Preparation error, absent for a prepared group.
-        CommandSource source;        ///< Stable input origin for every event from this group.
-        std::size_t remaining_bytes; ///< Argument or error bytes still owned by this group.
-        CommandGroupId id;           ///< Parsed failure group; ordered preparation errors use zero.
-        CommandContext context; ///< Mutable execution state owned independently by this admission.
+    friend struct CommandInvocation;
+    /** @brief Retain one copied context independently of item adjacency and failure grouping. */
+    struct Admission {
+        CommandContext context; ///< Mutable execution context shared only within this admission.
+        CommandSource source;   ///< Origin inherited by this admission's inserted descendants.
+        std::size_t remaining_items;                    ///< Direct items retaining this context.
+        std::list<Admission>::iterator completion_root; ///< Original submission's retained owner.
+        std::size_t outstanding_items; ///< Root-only count including every inserted descendant.
     };
-    /** @brief Retire one completed command and remove its group only after the final item. */
-    bool finish_command();
-    /** @brief Discard only the head group and release its remaining admission accounting. */
-    void discard_head_group();
-    /** @brief Remove this failing definition's later queued executions without affecting other
-     * groups. */
-    void discard_failed_group();
-    std::deque<Group> groups_;              ///< Client-local groups in admission order.
-    std::optional<PendingCommand> pending_; ///< Move-owned suspension of the current head command.
-    std::size_t item_count_ = 0;            ///< Admitted commands and errors not yet retired.
-    std::size_t argument_bytes_ = 0;        ///< Bytes retained by all admitted groups.
+    /** @brief Own one command or diagnostic and retire its suspension before its context. */
+    struct Item {
+        std::list<Admission>::iterator admission; ///< Stable owner of this item's mutable context.
+        CommandGroupId group; ///< Definition failure identity, independent of admission ownership.
+        std::variant<PreparedCommand, TmuxError> work; ///< Command metadata or ordered diagnostic.
+        std::size_t argument_bytes; ///< Original retained argument or diagnostic byte charge.
+        std::optional<PendingCommand> pending; ///< Suspension alongside consumed command metadata.
+        std::optional<std::list<Item>::iterator> insertion_tail = std::nullopt;
+        ///< Last accepted child, stable while this head remains suspended.
+    };
+    /** @brief Prepare owner and item nodes privately before allocation-free publication. */
+    struct Batch {
+        std::list<Admission> admissions; ///< Context owners retained before their borrowing items.
+        std::list<Item> items;           ///< Fully prepared commands awaiting publication.
+        std::size_t argument_bytes = 0;  ///< Byte reservation for the complete accepted batch.
+    };
+    /** @brief Stage ordered child batches while guarding one nonreentrant execution turn. */
+    struct Turn {
+        /** @brief Bind insertion and reject recursive advancement until this turn returns. */
+        Turn(CommandQueue &queue, std::list<Item>::iterator head) noexcept;
+        /** @brief Release the invocation-only insertion binding, including during unwinding. */
+        ~Turn();
+        /** @brief Prevent copying a live execution and its private staged ownership. */
+        Turn(const Turn &) = delete;
+        /** @brief Prevent replacing a live execution binding through assignment. */
+        Turn &operator=(const Turn &) = delete;
+        CommandQueue &queue;            ///< Queue borrowed only for the active execution turn.
+        std::list<Item>::iterator head; ///< Stable insertion anchor until accepted batches publish.
+        Batch staged; ///< Accepted batches in request order, included in admission bounds.
+    };
+    /** @brief Check item and byte capacity including the active turn's accepted child batches. */
+    bool has_capacity(std::size_t items, std::size_t bytes) const noexcept;
+    /** @brief Prepare request and context nodes before accepting their complete batch.
+     */
+    static Batch prepare(const CommandList &list, CommandContext context, CommandSource source);
+    /** @brief Stage a whole child list after the executing head without changing published order.
+     */
+    Result<void> insert(const CommandList &list, CommandContext context);
+    /** @brief Publish accepted children after their head without allocation or new admission
+     * checks.
+     */
+    void publish(Turn &turn) noexcept;
+    /** @brief Retire one item's resources and release contexts after their final dependent item. */
+    bool retire(std::list<Item>::iterator item) noexcept;
+    /** @brief Prune the head's definition group while retaining independently grouped descendants.
+     */
+    bool discard_failed_group() noexcept;
+    std::list<Admission>
+        admissions_; ///< Stable context owners, including retained completion roots.
+    std::list<Item>
+        items_; ///< Execution order independent of admission and failure-group ownership.
+    Turn *turn_ = nullptr;       ///< Borrowed active turn; absent outside execution or resumption.
+    std::size_t item_count_ = 0; ///< Published commands and diagnostics not yet retired.
+    std::size_t argument_bytes_ = 0; ///< Bytes charged to all published items.
 };
 } // namespace tmux_cxx::commands
