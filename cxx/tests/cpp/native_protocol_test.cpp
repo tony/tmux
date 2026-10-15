@@ -1,4 +1,5 @@
 #include "connection/native_request_transport.hpp"
+#include "pane/copy_mode_native_codec.hpp"
 #include "platform/posix/owned_fd.hpp"
 #include "protocol/native/handshake.hpp"
 #include "protocol/native/operation_registry.hpp"
@@ -6,6 +7,8 @@
 #include "protocol/native/server_request.hpp"
 #include "protocol/native/session_event_codec.hpp"
 #include "text/utf8.hpp"
+#include <tmux_cxx/pane/copy_mode_source.hpp>
+#include <tmux_cxx/protocol/tmux/protocol_profile.hpp>
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/session/operations/create_session.hpp>
 
@@ -35,7 +38,182 @@ struct OwnedSocketPath {
     ~OwnedSocketPath() { (void)::unlink(value.c_str()); }
     std::string value; ///< Unique native endpoint owned by this test.
 };
+
+/** @brief Construct one owned mode observation with nontrivial coordinates and source evidence. */
+CopyModeSnapshot copy_source_snapshot(CopyModeSource source) {
+    return {std::string(32, 'a'), PaneId{7}, 0xfedcba9876543210ULL,
+            CopyModeStateSnapshot{3,
+                                  4,
+                                  5,
+                                  2,
+                                  {3, 2},
+                                  CopySelectionSnapshot{{2, 1}, {3, 2}},
+                                  std::move(source),
+                                  WindowModeKeys::vi,
+                                  WindowModeKeys::emacs,
+                                  {"abcd", "次", ""}}};
+}
+
+/** @brief Encode the common positional prefix independently of source-specific native payloads. */
+native::NativePayloadWriter copy_source_wire_prefix() {
+    native::NativePayloadWriter writer;
+    writer.string(std::string(32, 'a'));
+    writer.u64(7);
+    writer.u64(0xfedcba9876543210ULL);
+    writer.u16(1);
+    for (const auto value : {3U, 4U, 5U, 2U, 3U, 2U})
+        writer.u32(value);
+    return writer;
+}
+
+/** @brief Build the declared wire-two source body without using the production snapshot encoder. */
+native::Bytes copy_source_wire(CopyModeSource source) {
+    auto writer = copy_source_wire_prefix();
+    std::visit(
+        /** @brief Encode only the concrete source's declared fields and closed wire tag. */
+        [&writer]<class Source>(const Source &value) {
+            if constexpr (std::same_as<Source, ProgramHistorySource>) {
+                writer.u16(0);
+                writer.u64(value.revision);
+                writer.u32(value.history_lines);
+                writer.u16(value.alternate_screen ? 1 : 0);
+                writer.u16(value.complete ? 1 : 0);
+                writer.u16(value.history_gap ? 1 : 0);
+            } else {
+                writer.u16(1);
+                writer.u64(value.revision);
+                writer.u16(value.complete ? 1 : 0);
+                writer.u16(value.prefix_discarded ? 1 : 0);
+            }
+        },
+        source);
+    writer.u32(std::to_underlying(WindowModeKeys::vi));
+    writer.u32(std::to_underlying(WindowModeKeys::emacs));
+    writer.u16(1);
+    for (const auto value : {2U, 1U, 3U, 2U})
+        writer.u32(value);
+    for (const auto line : {"abcd", "次", ""})
+        writer.string(line);
+    return std::move(writer.bytes);
+}
+
+/** @brief Decode one complete operation body, matching the native adapter's trailing-byte check. */
+CopyModeSnapshot read_copy_source_body(std::span<const std::uint8_t> bytes) {
+    native::NativePayloadReader reader(bytes);
+    auto snapshot = native::read_copy_mode_snapshot(reader);
+    reader.require_end();
+    return snapshot;
+}
 } // namespace
+
+/** @brief Both source alternatives retain their own fields and the snapshot's geometry and owner.
+ */
+TEST(NativeProtocol, CopySourceVariantsPreserveExactWireAndObservation) {
+    const std::array<CopyModeSource, 4> sources{
+        ProgramHistorySource{0xfedcba9876543210ULL, 2, false, true, true},
+        ProgramHistorySource{0, 0, true, false, false},
+        ProgramHistorySource{42, 0, false, false, true},
+        CommandOutputSource{0xfedcba9876543210ULL, false, true}};
+    for (const auto &source : sources) {
+        SCOPED_TRACE(source.index());
+        const auto expected = copy_source_snapshot(source);
+        native::NativePayloadWriter encoded;
+        native::write_copy_mode_snapshot(encoded, expected);
+        EXPECT_EQ(encoded.bytes, copy_source_wire(source));
+        const auto copied = read_copy_source_body(copy_source_wire(source));
+        EXPECT_EQ(copied.server_instance, expected.server_instance);
+        EXPECT_EQ(copied.pane, expected.pane);
+        EXPECT_EQ(copied.display_revision, expected.display_revision);
+        ASSERT_TRUE(copied.mode);
+        EXPECT_EQ(copied.mode->source, source);
+        EXPECT_EQ(copied.mode->rows, 3U);
+        EXPECT_EQ(copied.mode->columns, 4U);
+        EXPECT_EQ(copied.mode->backing_lines, 5U);
+        EXPECT_EQ(copied.mode->viewport_top, 2U);
+        EXPECT_EQ(copied.mode->cursor, (CopyPosition{3, 2}));
+        ASSERT_TRUE(copied.mode->selection);
+        EXPECT_EQ(copied.mode->selection->anchor, (CopyPosition{2, 1}));
+        EXPECT_EQ(copied.mode->selection->end, copied.mode->cursor);
+        EXPECT_EQ(copied.mode->mode_keys, WindowModeKeys::vi);
+        EXPECT_EQ(copied.mode->highlight_keys, WindowModeKeys::emacs);
+        EXPECT_EQ(copied.mode->lines, expected.mode->lines);
+    }
+}
+
+/** @brief Source decoding rejects unknown tags, nonboolean flags, incomplete bodies and trailing
+ * bytes. */
+TEST(NativeProtocol, CopySourcesRejectMalformedWireBodies) {
+    const auto source_offset = copy_source_wire_prefix().bytes.size();
+    for (const auto &source : {CopyModeSource{ProgramHistorySource{8, 2, false, true, true}},
+                               CopyModeSource{CommandOutputSource{9, true, false}}}) {
+        const auto valid = copy_source_wire(source);
+        for (const auto tag : {2U, 65535U}) {
+            auto unknown = valid;
+            unknown[source_offset] = static_cast<std::uint8_t>(tag);
+            unknown[source_offset + 1] = static_cast<std::uint8_t>(tag >> 8);
+            EXPECT_THROW((void)read_copy_source_body(unknown), std::invalid_argument);
+        }
+        const bool program = std::holds_alternative<ProgramHistorySource>(source);
+        const auto first_boolean = source_offset + 2 + 8 + (program ? 4 : 0);
+        for (std::size_t flag = 0; flag < (program ? 3U : 2U); ++flag) {
+            auto invalid = valid;
+            invalid[first_boolean + flag * 2] = 2;
+            EXPECT_THROW((void)read_copy_source_body(invalid), std::invalid_argument);
+        }
+        for (std::size_t size = 0; size < valid.size(); ++size)
+            EXPECT_THROW((void)read_copy_source_body(std::span(valid).first(size)),
+                         std::invalid_argument);
+        auto trailing = valid;
+        trailing.push_back(0);
+        EXPECT_THROW((void)read_copy_source_body(trailing), std::invalid_argument);
+    }
+}
+
+/** @brief Program-only invariants reject impossible evidence before encoding or publishing a
+ * snapshot. */
+TEST(NativeProtocol, CopyProgramSourceRejectsImpossibleHistory) {
+    for (const auto source : {ProgramHistorySource{1, 1001, false, true, false},
+                              ProgramHistorySource{1, 1, true, true, false},
+                              ProgramHistorySource{1, 0, true, true, true}}) {
+        native::NativePayloadWriter writer;
+        EXPECT_THROW(native::write_copy_mode_snapshot(writer, copy_source_snapshot(source)),
+                     std::invalid_argument);
+        EXPECT_THROW((void)read_copy_source_body(copy_source_wire(source)), std::invalid_argument);
+    }
+}
+
+/** @brief Native wire one rejects in both peer directions before effects; stock imsg stays eight.
+ */
+TEST(NativeProtocol, WireTwoRejectsLegacyPeerRequestsAndReplies) {
+    ASSERT_EQ(native::protocol_version, 2);
+    Server server;
+    native::OperationRegistry operations;
+    ASSERT_TRUE(operations.add<CreateSession>());
+    auto catalog = std::move(operations).freeze();
+    ASSERT_TRUE(catalog);
+    const auto old_request = native::invoke_request(native::handshake_request(1), server, *catalog);
+    ASSERT_FALSE(old_request);
+    EXPECT_EQ(old_request.error().code, TmuxErrorCode::protocol);
+    EXPECT_EQ(old_request.error().message, "no mutually supported native version");
+    auto old_reply = native::encode_handshake(std::array{CreateSession::description});
+    old_reply[0] = 1;
+    const auto old_advertisement = native::decode_handshake(old_reply);
+    ASSERT_FALSE(old_advertisement);
+    EXPECT_EQ(old_advertisement.error().code, TmuxErrorCode::protocol);
+    EXPECT_EQ(old_advertisement.error().message, "unsupported native negotiation declaration");
+    for (const auto &payload : {native::handshake_request(1).payload, old_reply}) {
+        auto legacy_frame = native::frame(native::handshake_description.id, payload);
+        legacy_frame[4] = 1;
+        const auto rejected = native::decode(legacy_frame);
+        ASSERT_FALSE(rejected);
+        EXPECT_EQ(rejected.error().code, TmuxErrorCode::protocol);
+        EXPECT_EQ(rejected.error().message, "unsupported native protocol version");
+    }
+    EXPECT_TRUE(server.sessions().empty());
+    EXPECT_EQ(protocol::tmux::legacy_profile.protocol_version, 8);
+    EXPECT_EQ(protocol::tmux::modern_profile.protocol_version, 8);
+}
+
 /** @brief Preserve positive submillisecond deadlines while rejecting expired or cancelled socket
  * readiness. */
 TEST(NativeProtocol, SocketReadinessPreservesSubmillisecondDeadline) {

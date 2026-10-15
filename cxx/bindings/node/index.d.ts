@@ -345,7 +345,31 @@ export interface CopySelectionSnapshot {
   readonly end: CopyPosition;
 }
 
-/** Own the visible copy viewport, selection, and frozen-source evidence. */
+/** Retain program parser and primary-history evidence captured when copy mode began. */
+export interface ProgramHistorySource {
+  /** Captured program-parser revision, independent of view changes. */
+  readonly revision: bigint;
+  /** Captured primary-history rows before copy-owned reflow. */
+  readonly historyLines: number;
+  /** Alternate capture excludes hidden primary history. */
+  readonly alternateScreen: boolean;
+  /** Captured program state had no contained parser failure. */
+  readonly complete: boolean;
+  /** A primary-history prefix was discarded before capture. */
+  readonly historyGap: boolean;
+}
+
+/** Describe retained printed command backing without claiming program-history evidence. */
+export interface CommandOutputSource {
+  /** Command backing revision, independent of the pane program parser. */
+  readonly revision: bigint;
+  /** Command backing had no contained parser failure. */
+  readonly complete: boolean;
+  /** Earlier command rows were discarded from this bounded backing. */
+  readonly prefixDiscarded: boolean;
+}
+
+/** Own the copy viewport, selection, and explicit program or command source evidence. */
 export interface CopyModeStateSnapshot {
   /** Current copy viewport height in character cells. */
   readonly rows: number;
@@ -359,16 +383,8 @@ export interface CopyModeStateSnapshot {
   readonly cursor: CopyPosition;
   /** Explicit character selection, absent until selection begins. */
   readonly selection: CopySelectionSnapshot | null;
-  /** Program parser revision captured on entry; later output does not change it. */
-  readonly sourceRevision: bigint;
-  /** Primary terminal-history rows captured on entry, before any copy-owned reflow. */
-  readonly sourceHistoryLines: number;
-  /** Entry captured the alternate screen without hidden primary history. */
-  readonly alternateScreen: boolean;
-  /** The captured terminal state completed without a contained parser failure. */
-  readonly complete: boolean;
-  /** A history prefix had already been discarded before entry. */
-  readonly historyGap: boolean;
+  /** Retained source evidence, qualified independently of copy navigation and geometry. */
+  readonly source: CopyModeSource;
   /** Live inherited window convention for input, movement, and extraction. */
   readonly modeKeys: "emacs" | "vi";
   /** Selection-highlight convention captured when this mode was entered. */
@@ -385,7 +401,7 @@ export interface CopyModeSnapshot {
   readonly pane: bigint;
   /** Freshness of the pane's chosen display, independent of program-parser revisions. */
   readonly displayRevision: bigint;
-  /** Frozen mode state, absent while the pane displays its program screen. */
+  /** Copy or command-output mode, absent while the pane displays its program screen. */
   readonly mode: CopyModeStateSnapshot | null;
 }
 
@@ -397,6 +413,10 @@ export type SessionEvent =
 export type SessionEventStreamItem =
   | (SessionEventRecord & { readonly kind: "event" })
   | (SessionEventGap & { readonly kind: "gap" });
+
+export type CopyModeSource =
+  | (ProgramHistorySource & { readonly kind: "program_history" })
+  | (CommandOutputSource & { readonly kind: "command_output" });
 
 /** Bound one stream wait and its cancellation to the caller. */
 export interface SessionEventStreamOptions {

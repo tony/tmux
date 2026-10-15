@@ -81,37 +81,112 @@ struct LogicalCopyLine {
     std::vector<terminal::TerminalCell> cells; ///< Owned occupied cells prepared for repacking.
     bool continuation; ///< A retained first fragment may continue a discarded predecessor.
 };
+/** @brief Locate one retained logical cell boundary without assuming uniform physical row widths.
+ */
+struct LogicalCopyPosition {
+    std::uint32_t line;   ///< Retained logical-line ordinal, including a partial first line.
+    std::uint32_t offset; ///< Occupied cells preceding this point within its logical line.
+    bool trailing;        ///< Prefer the preceding row end when two rows share this offset.
+};
+
+/** @brief Convert physical rows to a logical offset, clipping synthetic padding to the source tail.
+ */
+LogicalCopyPosition logical_copy_position(const auto &rows, std::uint32_t row_count,
+                                          CopyPosition position) {
+    if (position.row >= row_count) {
+        position = {row_count - 1, rows[row_count - 1].used_columns};
+    }
+    LogicalCopyPosition mapped{
+        0, 0, position.column != 0 && position.column >= rows[position.row].used_columns};
+    for (std::uint32_t row = 0; row <= position.row; ++row) {
+        if (row != 0 && !rows[row].continuation) {
+            ++mapped.line;
+            mapped.offset = 0;
+        }
+        mapped.offset += row == position.row ? std::min(position.column, rows[row].used_columns)
+                                             : rows[row].used_columns;
+    }
+    return mapped;
+}
+
+/** @brief Resolve an occupied offset through actual packed extents, preserving softwrap endpoint
+ * affinity. */
+CopyPosition physical_copy_position(const auto &rows, std::uint32_t row_count,
+                                    LogicalCopyPosition position) {
+    std::uint32_t first = 0;
+    for (std::uint32_t row = 1, line = 0; row < row_count; ++row) {
+        if (!rows[row].continuation && ++line <= position.line) {
+            first = row;
+        }
+    }
+    auto remaining = position.offset;
+    for (auto row = first; row < row_count; ++row) {
+        const auto extent = rows[row].used_columns;
+        const bool last = row + 1 == row_count || !rows[row + 1].continuation;
+        if (remaining < extent || (remaining == extent && (position.trailing || last)) || last) {
+            return {row, std::min(remaining, extent)};
+        }
+        remaining -= extent;
+    }
+    return {row_count - 1, rows[row_count - 1].used_columns};
+}
 } // namespace
 
-CopyMode::CopyMode(terminal::TerminalHistorySnapshot backing, WindowModeKeys highlight_keys)
-    : backing_(std::move(backing)),
-      state_{backing_.size,
-             {backing_.history_lines + backing_.cursor.row, backing_.cursor.column},
-             backing_.history_lines,
+CopyMode::CopyMode(CopyModeBacking backing, WindowModeKeys highlight_keys)
+    : rows_(std::move(backing.lines)), source_size_(backing.size),
+      content_rows_(static_cast<std::uint32_t>(rows_.size())),
+      state_{backing.size,
+             backing.cursor,
+             backing.viewport_top,
              std::nullopt,
-             static_cast<std::uint32_t>(backing_.lines.size()),
-             backing_.history_lines,
-             backing_.revision,
+             static_cast<std::uint32_t>(rows_.size()),
+             std::move(backing.source),
              1,
-             highlight_keys,
-             backing_.complete,
-             backing_.history_gap,
-             backing_.alternate_screen} {}
+             highlight_keys} {
+    if (std::holds_alternative<CommandOutputSource>(state_.source)) {
+        command_source_rows_.reserve(rows_.size());
+        for (const auto &row : rows_) {
+            command_source_rows_.push_back({row.used_columns, row.continuation});
+        }
+        state_.cursor = {0, 0};
+        state_.viewport_top = 0;
+    }
+}
 
 Result<CopyMode> CopyMode::capture(terminal::TerminalHistorySnapshot backing,
                                    WindowModeKeys highlight_keys) {
-    if (!valid_copy_size(backing.size) || !valid_window_mode_keys(highlight_keys) ||
-        backing.history_lines > 1000 ||
+    if (backing.history_lines > 1000 ||
         backing.lines.size() !=
             static_cast<std::size_t>(backing.history_lines) + backing.size.rows ||
         backing.cursor.row >= backing.size.rows || backing.cursor.column >= backing.size.columns ||
         (backing.alternate_screen && (backing.history_lines != 0 || backing.history_gap))) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "invalid program copy capture"});
+    }
+    return capture(
+        CopyModeBacking{backing.size,
+                        {backing.history_lines + backing.cursor.row, backing.cursor.column},
+                        backing.history_lines,
+                        std::move(backing.lines),
+                        ProgramHistorySource{backing.revision, backing.history_lines,
+                                             backing.alternate_screen, backing.complete,
+                                             backing.history_gap}},
+        highlight_keys);
+}
+
+Result<CopyMode> CopyMode::capture(CopyModeBacking backing, WindowModeKeys highlight_keys) {
+    if (!valid_copy_size(backing.size) || !valid_window_mode_keys(highlight_keys) ||
+        backing.lines.size() < backing.size.rows || backing.lines.size() > maximum_backing_rows ||
+        (std::holds_alternative<CommandOutputSource>(backing.source) &&
+         backing.lines.size() > 1000U + backing.size.rows) ||
+        backing.cursor.row >= backing.lines.size() ||
+        backing.cursor.column > backing.size.columns ||
+        backing.viewport_top > backing.lines.size() - backing.size.rows) {
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                          "invalid copy-mode source geometry or keys"});
     }
     for (const auto &line : backing.lines) {
-        if (line.cells.empty() || line.cells.size() > 512 ||
-            line.used_columns > line.cells.size()) {
+        if (line.cells.size() > 512 || line.used_columns > line.cells.size()) {
             return std::unexpected(
                 TmuxError{TmuxErrorCode::invalid_argument, "invalid copy-mode source row extent"});
         }
@@ -125,8 +200,66 @@ Result<CopyMode> CopyMode::capture(terminal::TerminalHistorySnapshot backing,
     return CopyMode{std::move(backing), highlight_keys};
 }
 
+Result<bool> CopyMode::refresh_command_output(CopyModeBacking backing, std::uint64_t discarded_rows,
+                                              bool reset_backing, WindowModeKeys keys) {
+    if (!std::holds_alternative<CommandOutputSource>(state_.source) ||
+        !std::holds_alternative<CommandOutputSource>(backing.source) ||
+        (!reset_backing && backing.size != source_size_) || !valid_window_mode_keys(keys)) {
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument,
+                      "command copy refresh requires its fixed source geometry"});
+    }
+    auto candidate = capture(std::move(backing), state_.highlight_keys);
+    if (!candidate)
+        return std::unexpected(candidate.error());
+    candidate = candidate->resized(state_.size, keys);
+    if (!candidate)
+        return std::unexpected(candidate.error());
+    if (!reset_backing) {
+        /** @brief Map a view point through old physical source rows and the new source topology. */
+        const auto retained_position = [&](CopyPosition position) -> std::optional<CopyPosition> {
+            const auto logical = logical_copy_position(rows_, content_rows_, position);
+            auto source = physical_copy_position(
+                command_source_rows_, static_cast<std::uint32_t>(command_source_rows_.size()),
+                logical);
+            if (source.row < discarded_rows)
+                return std::nullopt;
+            source.row = static_cast<std::uint32_t>(source.row - discarded_rows);
+            if (source.row >= candidate->command_source_rows_.size())
+                return std::nullopt;
+            auto mapped = logical_copy_position(
+                candidate->command_source_rows_,
+                static_cast<std::uint32_t>(candidate->command_source_rows_.size()), source);
+            mapped.trailing =
+                logical.trailing ||
+                source.column > candidate->command_source_rows_[source.row].used_columns;
+            return physical_copy_position(candidate->rows_, candidate->content_rows_, mapped);
+        };
+        candidate->state_.cursor = retained_position(state_.cursor).value_or(CopyPosition{0, 0});
+        candidate->state_.cursor.column =
+            std::min(candidate->state_.cursor.column,
+                     candidate->cursor_limit(candidate->state_.cursor.row, keys));
+        candidate->state_.viewport_top =
+            std::min(retained_position({state_.viewport_top, 0}).value_or(CopyPosition{0, 0}).row,
+                     candidate->state_.retained_rows - candidate->state_.size.rows);
+        if (state_.selection_anchor) {
+            candidate->state_.selection_anchor = retained_position(*state_.selection_anchor);
+            if (candidate->state_.selection_anchor) {
+                auto &anchor = *candidate->state_.selection_anchor;
+                anchor.column = std::min(anchor.column, candidate->cursor_limit(anchor.row, keys));
+            }
+        }
+        candidate->preferred_column_ = preferred_column_;
+        candidate->previous_line_length_ = previous_line_length_;
+        candidate->reveal_cursor();
+    }
+    candidate->state_.revision = state_.revision + 1;
+    *this = std::move(*candidate);
+    return true;
+}
+
 std::uint32_t CopyMode::line_length(std::uint32_t row) const {
-    const auto &cells = backing_.lines[row].cells;
+    const auto &cells = rows_[row].cells;
     auto length = std::min<std::size_t>(cells.size(), state_.size.columns);
     while (length != 0 && cells[length - 1].width != 0 && cells[length - 1].text == U" ") {
         --length;
@@ -196,7 +329,7 @@ Result<bool> CopyMode::move(CopyCursorDirection direction, std::uint32_t count,
         for (std::uint32_t step = 0; step < count; ++step) {
             const auto before_step = state_.cursor;
             if (direction == CopyCursorDirection::left) {
-                const auto &cells = backing_.lines[state_.cursor.row].cells;
+                const auto &cells = rows_[state_.cursor.row].cells;
                 while (state_.cursor.column != 0 && state_.cursor.column < cells.size() &&
                        cells[state_.cursor.column].width == 0) {
                     --state_.cursor.column;
@@ -214,7 +347,7 @@ Result<bool> CopyMode::move(CopyCursorDirection direction, std::uint32_t count,
                     state_.cursor.column = 0;
                 } else if (state_.cursor.column < limit) {
                     ++state_.cursor.column;
-                    const auto &cells = backing_.lines[state_.cursor.row].cells;
+                    const auto &cells = rows_[state_.cursor.row].cells;
                     while (state_.cursor.column < limit && cells[state_.cursor.column].width == 0) {
                         ++state_.cursor.column;
                     }
@@ -239,14 +372,14 @@ Result<bool> CopyMode::move_to(CopyCursorDestination destination, WindowModeKeys
     const auto previous = state_;
     switch (destination) {
     case CopyCursorDestination::line_start:
-        while (state_.cursor.row != 0 && backing_.lines[state_.cursor.row].continuation) {
+        while (state_.cursor.row != 0 && rows_[state_.cursor.row].continuation) {
             --state_.cursor.row;
         }
         state_.cursor.column = 0;
         break;
     case CopyCursorDestination::line_end:
         while (state_.cursor.row + 1 < state_.retained_rows &&
-               backing_.lines[state_.cursor.row + 1].continuation) {
+               rows_[state_.cursor.row + 1].continuation) {
             ++state_.cursor.row;
         }
         state_.cursor.column = cursor_limit(state_.cursor.row, keys);
@@ -355,9 +488,8 @@ Result<std::string> CopyMode::selected_text(WindowModeKeys keys, std::size_t byt
     const auto final_end =
         std::min(last.column, final_length) + (keys == WindowModeKeys::vi ? 1 : 0);
     for (auto row = first.row; row <= last.row; ++row) {
-        const auto &line = backing_.lines[row];
-        const bool continues =
-            row + 1 < state_.retained_rows && backing_.lines[row + 1].continuation;
+        const auto &line = rows_[row];
+        const bool continues = row + 1 < state_.retained_rows && rows_[row + 1].continuation;
         const bool wrapped = continues && line.used_columns <= state_.size.columns;
         const auto extent = wrapped ? line.used_columns : line_length(row);
         const auto begin = std::min(row == first.row ? first.column : 0U, extent);
@@ -395,31 +527,27 @@ Result<CopyMode> CopyMode::resized(terminal::CellSize size, WindowModeKeys keys)
     if (size == state_.size) {
         return candidate;
     }
-    auto rows = std::move(candidate.backing_.lines);
+    auto rows = std::move(candidate.rows_);
+    rows.resize(content_rows_);
     auto mapped_cursor = state_.cursor;
+    if (mapped_cursor.row >= content_rows_) {
+        mapped_cursor = {content_rows_ - 1, rows.back().used_columns};
+    }
     if (size.columns != state_.size.columns) {
         rows.clear();
         std::vector<LogicalCopyLine> logical_lines;
-        std::size_t cursor_line = 0;
-        std::size_t cursor_offset = 0;
-        bool cursor_at_end = false;
-        for (std::size_t row = 0; row < backing_.lines.size(); ++row) {
-            const auto &line = backing_.lines[row];
+        const auto logical_cursor = logical_copy_position(rows_, content_rows_, state_.cursor);
+        for (std::size_t row = 0; row < content_rows_; ++row) {
+            const auto &line = rows_[row];
             if (row == 0 || !line.continuation) {
                 logical_lines.push_back({{}, row == 0 && line.continuation});
             }
             auto &logical = logical_lines.back().cells;
-            if (row == state_.cursor.row) {
-                cursor_line = logical_lines.size() - 1;
-                cursor_offset = logical.size() + state_.cursor.column;
-                cursor_at_end = state_.cursor.column >= line.used_columns;
-            }
             logical.insert(logical.end(), line.cells.begin(),
                            line.cells.begin() + line.used_columns);
         }
         for (std::size_t logical_index = 0; logical_index < logical_lines.size(); ++logical_index) {
             const auto &logical = logical_lines[logical_index];
-            const auto first_row = rows.size();
             rows.push_back({{}, logical.continuation, 0});
             for (std::size_t column = 0; column < logical.cells.size(); ++column) {
                 const auto &cell = logical.cells[column];
@@ -439,35 +567,22 @@ Result<CopyMode> CopyMode::resized(terminal::CellSize size, WindowModeKeys keys)
                 }
                 rows.back().used_columns += cell.width;
             }
-            if (logical_index == cursor_line) {
-                if (cursor_at_end) {
-                    mapped_cursor = {static_cast<std::uint32_t>(rows.size() - 1),
-                                     rows.back().used_columns};
-                } else {
-                    auto remaining = cursor_offset;
-                    auto row = first_row;
-                    while (row + 1 < rows.size() && remaining >= rows[row].used_columns) {
-                        remaining -= rows[row].used_columns;
-                        ++row;
-                    }
-                    mapped_cursor = {static_cast<std::uint32_t>(row),
-                                     static_cast<std::uint32_t>(remaining)};
-                }
-            }
         }
+        mapped_cursor =
+            physical_copy_position(rows, static_cast<std::uint32_t>(rows.size()), logical_cursor);
     }
     if (rows.size() > maximum_backing_rows) {
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                          "copy-mode reflow exceeds retained-row capacity"});
     }
+    candidate.content_rows_ = static_cast<std::uint32_t>(rows.size());
     while (rows.size() < size.rows) {
         rows.push_back({{}, false, 0});
     }
-    candidate.backing_.lines = std::move(rows);
-    candidate.backing_.size = size;
+    candidate.rows_ = std::move(rows);
     candidate.state_.size = size;
     candidate.state_.cursor = mapped_cursor;
-    candidate.state_.retained_rows = static_cast<std::uint32_t>(candidate.backing_.lines.size());
+    candidate.state_.retained_rows = static_cast<std::uint32_t>(candidate.rows_.size());
     candidate.state_.viewport_top =
         std::min(mapped_cursor.row, candidate.state_.retained_rows - size.rows);
     candidate.state_.selection_anchor.reset();
@@ -484,14 +599,16 @@ PaneScreenSnapshot CopyMode::screen_snapshot() const {
          static_cast<std::uint16_t>(
              std::min<std::uint32_t>(state_.cursor.column, state_.size.columns - 1))},
         true,
-        state_.complete,
+        std::visit(
+            /** @brief Read completeness from the chosen copy source. */
+            [](const auto &source) { return source.complete; }, state_.source),
         state_.revision,
         {}};
     snapshot.cells.reserve(static_cast<std::size_t>(state_.size.rows) * state_.size.columns);
     const auto blank = blank_copy_cell();
     for (std::uint32_t visual_row = 0; visual_row < state_.size.rows; ++visual_row) {
         const auto backing_row = state_.viewport_top + visual_row;
-        const auto &line = backing_.lines[backing_row];
+        const auto &line = rows_[backing_row];
         for (std::uint32_t column = 0; column < state_.size.columns; ++column) {
             auto cell = column < line.cells.size() ? line.cells[column] : blank;
             if (cell.width == 2 && column + 2 > state_.size.columns) {

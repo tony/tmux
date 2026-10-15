@@ -1,4 +1,10 @@
-from tmux_cxx import AsyncServerConnection, PaneSplitOrientation, ServerConnection
+from tmux_cxx import (
+    AsyncServerConnection,
+    CopyModeSource,
+    PaneSplitOrientation,
+    ProgramHistorySource,
+    ServerConnection,
+)
 
 
 def consumer(client: ServerConnection) -> None:
@@ -90,3 +96,14 @@ async def async_consumer(client: AsyncServerConnection) -> None:
     wrong_zoom: str = await client.window_zoom(1)
     client.absent_export()
     print(wrong, wrong_zoom, wrong_window_layout, wrong_pane_status, wrong_selection, wrong_wait)
+
+
+def copy_source(source: CopyModeSource) -> None:
+    """Reject cross-source evidence and mutable or narrowed revision fields."""
+    wrong_revision: str = source.revision
+    source.revision = 1
+    if isinstance(source, ProgramHistorySource):
+        print(source.prefix_discarded)
+    else:
+        print(source.history_lines, source.alternate_screen, source.history_gap)
+    print(wrong_revision)

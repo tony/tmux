@@ -151,7 +151,8 @@ def test_attached_copy_keys_resize_and_resume_program(server: str, fixture: str)
             frozen = observer.copy_mode(session.pane)
             assert frozen.display_revision == selected.display_revision
             assert frozen.mode is not None and frozen.mode.lines == selected.mode.lines
-            assert observer.read_pane_text(session.pane).revision > frozen.mode.source_revision
+            assert isinstance(frozen.mode.source, tmux_cxx.ProgramHistorySource)
+            assert observer.read_pane_text(session.pane).revision > frozen.mode.source.revision
             assert b"hidden-copy-output" not in drain_copy_terminal(master)
             assert b"hidden-copy-output" not in drain_copy_terminal(other_master)
             assert client.poll() is None and len(observer.clients()) == 2
@@ -178,7 +179,8 @@ def test_attached_copy_keys_resize_and_resume_program(server: str, fixture: str)
             vi_selection = read_copy_view(master, observer, session.pane, column=1, selected=True)
             assert vi_selection.mode is not None and vi_selection.mode.selection is not None
             assert vi_selection.mode.selection.end.column == 1
-            source_revision = vi_selection.mode.source_revision
+            assert isinstance(vi_selection.mode.source, tmux_cxx.ProgramHistorySource)
+            source_revision = vi_selection.mode.source.revision
             os.write(other_master, b"\x02d")
             other_client.wait(timeout=0.7)
             assert other_client.returncode == 0
@@ -190,7 +192,8 @@ def test_attached_copy_keys_resize_and_resume_program(server: str, fixture: str)
             resized = read_copy_view(master, observer, session.pane, selected=False, size=(8, 30))
             assert resized.mode is not None and resized.mode.selection is None
             assert (resized.mode.rows, resized.mode.columns) == (8, 30)
-            assert resized.mode.source_revision == source_revision
+            assert isinstance(resized.mode.source, tmux_cxx.ProgramHistorySource)
+            assert resized.mode.source.revision == source_revision
             assert resized.display_revision > vi_selection.display_revision
             observer.begin_copy_selection(session.pane)
             read_copy_view(master, observer, session.pane, selected=True)

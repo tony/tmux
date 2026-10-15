@@ -36,7 +36,8 @@ Server::State::resize_pane_terminals(std::span<const PaneGeometry> geometries,
             return std::unexpected(
                 TmuxError{TmuxErrorCode::protocol, "pane terminal state is incomplete"});
         }
-        if (pane->second->copy_mode && pane->second->copy_mode->state().size != geometry.size) {
+        if (pane->second->copy_mode &&
+            pane->second->copy_mode->view.state().size != geometry.size) {
             const auto window = windows.find(pane->second->window);
             if (window == windows.end()) {
                 return std::unexpected(
@@ -47,7 +48,7 @@ Server::State::resize_pane_terminals(std::span<const PaneGeometry> geometries,
             if (!keys) {
                 return std::unexpected(keys.error());
             }
-            auto candidate = pane->second->copy_mode->resized(geometry.size, *keys);
+            auto candidate = pane->second->copy_mode->view.resized(geometry.size, *keys);
             if (!candidate) {
                 return std::unexpected(candidate.error());
             }
@@ -70,12 +71,11 @@ Server::State::resize_pane_terminals(std::span<const PaneGeometry> geometries,
 }
 
 void Server::State::commit_pane_copy_resizes(std::span<PendingPaneCopyResize> candidates) noexcept {
-    static_assert(std::is_nothrow_move_assignable_v<std::optional<CopyMode>>);
-    static_assert(std::is_nothrow_constructible_v<std::optional<CopyMode>, CopyMode &&>);
+    static_assert(std::is_nothrow_move_assignable_v<CopyMode>);
     // Candidates address panes retained throughout one serialized geometry mutation.
     for (auto &candidate : candidates) {
         auto &pane = *panes.at(candidate.pane);
-        pane.copy_mode = std::move(candidate.mode);
+        pane.copy_mode->view = std::move(candidate.mode);
         pane.touch_copy_display();
     }
 }

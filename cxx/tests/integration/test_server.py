@@ -223,10 +223,12 @@ def test_copy_mode_freezes_shared_display_and_copies_cells(server: str) -> None:
         creator.wait_pane_output(session.pane, b"behind-copy-mode\r\n")
         retained = observer.copy_mode(session.pane)
         assert retained.mode is not None
-        assert retained.mode.source_revision == selected.mode.source_revision
+        assert isinstance(retained.mode.source, tmux_cxx.ProgramHistorySource)
+        assert isinstance(selected.mode.source, tmux_cxx.ProgramHistorySource)
+        assert retained.mode.source.revision == selected.mode.source.revision
         assert retained.mode.lines == selected.mode.lines
         assert retained.display_revision == selected.display_revision
-        assert observer.read_pane_text(session.pane).revision > retained.mode.source_revision
+        assert observer.read_pane_text(session.pane).revision > retained.mode.source.revision
         creator.set_window_option(session.window, "mode-keys", "vi")
         changed_keys = observer.copy_mode(session.pane)
         assert changed_keys.mode is not None
@@ -654,7 +656,9 @@ def test_layout_cycles_keep_shared_window_intent_and_frozen_display(server: str)
         assert retained.mode is not None and retained.mode.selection is not None
         assert retained.display_revision == frozen.display_revision
         assert retained.mode.lines == frozen.mode.lines
-        assert retained.mode.source_revision == frozen.mode.source_revision
+        assert isinstance(retained.mode.source, tmux_cxx.ProgramHistorySource)
+        assert isinstance(frozen.mode.source, tmux_cxx.ProgramHistorySource)
+        assert retained.mode.source.revision == frozen.mode.source.revision
         assert retained.mode.selection.anchor.column == frozen.mode.selection.anchor.column
         assert retained.mode.selection.end.column == frozen.mode.selection.end.column
         assert [value.window for value in observer.sessions()] == [session.window, session.window]

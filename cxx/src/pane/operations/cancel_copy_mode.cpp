@@ -12,10 +12,7 @@ Result<void> Server::cancel_copy_mode(PaneId pane_id) {
         return std::unexpected(target.error());
     }
     auto &pane = **target;
-    if (pane.copy_mode) {
-        pane.copy_mode.reset();
-        pane.touch_copy_display();
-    }
+    pane.cancel_copy_mode();
     return {};
 }
 

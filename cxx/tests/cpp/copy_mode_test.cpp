@@ -17,7 +17,150 @@ std::u32string screen_text(const PaneScreenSnapshot &screen) {
     }
     return text;
 }
+/** @brief Capture actual command parser rows without borrowing cells or program provenance. */
+CopyModeBacking command_backing(const terminal::TerminalState &parser) {
+    auto snapshot = parser.history_snapshot(); ///< Raw physical rows at the parser's entry width.
+    return {snapshot.size,
+            {0, 0},
+            0,
+            std::move(snapshot.lines),
+            CommandOutputSource{snapshot.revision, snapshot.complete, snapshot.history_gap}};
+}
 } // namespace
+
+/** @brief Preserve source cells when one evicted parser row occupies only part of a view row. */
+TEST(CopyMode, CommandRefreshMapsReflowedPhysicalRows) {
+    terminal::TerminalState parser({2, 4}, 1); ///< Keep three physical rows before prefix loss.
+    ASSERT_TRUE(parser.ingest_program_output("abcdefghIJ"));
+    auto mode = CopyMode::capture(command_backing(parser), WindowModeKeys::emacs);
+    ASSERT_TRUE(mode);
+    EXPECT_EQ(mode->state().cursor, (CopyPosition{0, 0}));
+    auto wide = mode->resized({2, 6}, WindowModeKeys::emacs);
+    ASSERT_TRUE(wide);
+    ASSERT_TRUE(wide->move(CopyCursorDirection::right, 5, WindowModeKeys::emacs));
+    EXPECT_TRUE(wide->begin_selection());
+    ASSERT_TRUE(wide->move(CopyCursorDirection::down, 1, WindowModeKeys::emacs));
+    ASSERT_TRUE(wide->move(CopyCursorDirection::left, 3, WindowModeKeys::emacs));
+    EXPECT_EQ(wide->state().cursor, (CopyPosition{1, 1}));
+    ASSERT_TRUE(parser.ingest_program_output("\r\nKL"));
+    ASSERT_TRUE(
+        wide->refresh_command_output(command_backing(parser), 1, false, WindowModeKeys::emacs));
+    EXPECT_EQ(wide->state().cursor, (CopyPosition{0, 3}));
+    EXPECT_EQ(wide->state().selection_anchor, (CopyPosition{0, 1}));
+    EXPECT_EQ(wide->state().viewport_top, 0U);
+    EXPECT_EQ(wide->selected_text(WindowModeKeys::emacs, 256), "fg");
+    EXPECT_EQ(screen_text(wide->screen_snapshot()), U"efghIJKL    ");
+}
+
+/** @brief Map partial softwrapped prefixes using occupied cells instead of width division. */
+TEST(CopyMode, CommandRefreshPreservesWideCellsAndPartialPrefixes) {
+    terminal::TerminalState parser({2, 4}, 0); ///< Evict the row containing a whole wide glyph.
+    ASSERT_TRUE(parser.ingest_program_output("a\u754cbCD"));
+    auto mode = CopyMode::capture(command_backing(parser), WindowModeKeys::emacs);
+    ASSERT_TRUE(mode);
+    auto narrow = mode->resized({2, 2}, WindowModeKeys::emacs);
+    ASSERT_TRUE(narrow);
+    ASSERT_TRUE(narrow->move(CopyCursorDirection::down, 2, WindowModeKeys::emacs));
+    ASSERT_TRUE(narrow->move(CopyCursorDirection::right, 1, WindowModeKeys::emacs));
+    EXPECT_EQ(narrow->state().cursor, (CopyPosition{2, 1}));
+    EXPECT_TRUE(narrow->begin_selection());
+    ASSERT_TRUE(narrow->move(CopyCursorDirection::right, 2, WindowModeKeys::emacs));
+    ASSERT_TRUE(parser.ingest_program_output("\r\nE"));
+    ASSERT_TRUE(
+        narrow->refresh_command_output(command_backing(parser), 1, false, WindowModeKeys::emacs));
+    EXPECT_EQ(narrow->state().selection_anchor, (CopyPosition{0, 0}));
+    EXPECT_EQ(narrow->state().cursor, (CopyPosition{0, 1}));
+    EXPECT_EQ(narrow->selected_text(WindowModeKeys::emacs, 256), "C");
+}
+
+/** @brief Distinguish a preceding softwrap endpoint from the following source row's start. */
+TEST(CopyMode, CommandRefreshRetainsBoundaryAffinity) {
+    terminal::TerminalState parser({2, 4},
+                                   0); ///< The first source row disappears on the next line.
+    ASSERT_TRUE(parser.ingest_program_output("abcdef"));
+    auto preceding = CopyMode::capture(command_backing(parser), WindowModeKeys::emacs);
+    ASSERT_TRUE(preceding);
+    ASSERT_TRUE(preceding->move(CopyCursorDirection::right, 4, WindowModeKeys::emacs));
+    EXPECT_TRUE(preceding->begin_selection());
+    const auto repacked = preceding->resized({2, 3}, WindowModeKeys::emacs);
+    ASSERT_TRUE(repacked);
+    EXPECT_EQ(repacked->state().cursor, (CopyPosition{1, 1}));
+    EXPECT_FALSE(repacked->state().selection_anchor);
+    auto following = *preceding; ///< Keep a distinct endpoint at the following row's first cell.
+    ASSERT_TRUE(following.clear_selection(WindowModeKeys::emacs));
+    ASSERT_TRUE(following.move(CopyCursorDirection::right, 1, WindowModeKeys::emacs));
+    EXPECT_TRUE(following.begin_selection());
+    ASSERT_TRUE(preceding->refresh_command_output(command_backing(parser), 0, false,
+                                                  WindowModeKeys::emacs));
+    EXPECT_EQ(preceding->state().cursor, (CopyPosition{0, 4}));
+    EXPECT_EQ(preceding->state().selection_anchor, (CopyPosition{0, 4}));
+    ASSERT_TRUE(parser.ingest_program_output("\r\nG"));
+    ASSERT_TRUE(preceding->refresh_command_output(command_backing(parser), 1, false,
+                                                  WindowModeKeys::emacs));
+    ASSERT_TRUE(
+        following.refresh_command_output(command_backing(parser), 1, false, WindowModeKeys::emacs));
+    EXPECT_FALSE(preceding->state().selection_anchor);
+    EXPECT_EQ(following.state().selection_anchor, (CopyPosition{0, 0}));
+    EXPECT_EQ(following.state().cursor, (CopyPosition{0, 0}));
+}
+
+/** @brief Preserve physical positions through boundary rewrites and reject unannounced geometry
+ * replacement. */
+TEST(CopyMode, CommandRefreshUsesNewShapesForRewritesAndReset) {
+    terminal::TerminalState parser({3, 4}, 2); ///< Rewrite a visible hard/soft boundary in place.
+    ASSERT_TRUE(parser.ingest_program_output("abcdef\r\nGH"));
+    auto mode = CopyMode::capture(command_backing(parser), WindowModeKeys::emacs);
+    ASSERT_TRUE(mode);
+    auto narrow = mode->resized({3, 3}, WindowModeKeys::emacs);
+    ASSERT_TRUE(narrow);
+    ASSERT_TRUE(narrow->move(CopyCursorDirection::down, 1, WindowModeKeys::emacs));
+    ASSERT_TRUE(narrow->move(CopyCursorDirection::right, 2, WindowModeKeys::emacs));
+    EXPECT_TRUE(narrow->begin_selection());
+    ASSERT_TRUE(parser.ingest_program_output("\x1b[1;1H\x1b[2KQ"));
+    ASSERT_TRUE(
+        narrow->refresh_command_output(command_backing(parser), 0, false, WindowModeKeys::emacs));
+    EXPECT_EQ(narrow->state().cursor, (CopyPosition{1, 1}));
+    EXPECT_EQ(narrow->state().selection_anchor, (CopyPosition{1, 1}));
+    ASSERT_TRUE(parser.ingest_program_output("\x1b[2;1H\x1b[2Ke"));
+    ASSERT_TRUE(
+        narrow->refresh_command_output(command_backing(parser), 0, false, WindowModeKeys::emacs));
+    EXPECT_EQ(narrow->state().cursor, (CopyPosition{1, 1}));
+    EXPECT_EQ(narrow->state().selection_anchor, (CopyPosition{1, 1}));
+    terminal::TerminalState replacement(
+        {2, 5}); ///< Replacement requires an explicit backing reset.
+    ASSERT_TRUE(replacement.ingest_program_output("new"));
+    const auto before = narrow->state(); ///< Rejection must preserve all published mode metadata.
+    EXPECT_FALSE(narrow->refresh_command_output(command_backing(replacement), 0, false,
+                                                WindowModeKeys::emacs));
+    EXPECT_EQ(narrow->state(), before);
+    ASSERT_TRUE(narrow->refresh_command_output(command_backing(replacement), 0, true,
+                                               WindowModeKeys::emacs));
+    EXPECT_FALSE(narrow->state().selection_anchor);
+    EXPECT_EQ(narrow->state().cursor, (CopyPosition{0, 0}));
+    EXPECT_EQ(narrow->state().size, (terminal::CellSize{3, 3}));
+}
+
+/** @brief Keep synthetic view padding separate from real empty parser rows and one-column glyphs.
+ */
+TEST(CopyMode, CommandRefreshDoesNotInventSourceRowsForPadding) {
+    terminal::TerminalState parser(
+        {2, 4}); ///< Real parser geometry stays fixed through view changes.
+    ASSERT_TRUE(parser.ingest_program_output("\u754c"));
+    auto mode = CopyMode::capture(command_backing(parser), WindowModeKeys::emacs);
+    ASSERT_TRUE(mode);
+    auto narrow = mode->resized({5, 1}, WindowModeKeys::emacs);
+    ASSERT_TRUE(narrow);
+    ASSERT_TRUE(narrow->move_to(CopyCursorDestination::history_end, WindowModeKeys::emacs));
+    ASSERT_TRUE(
+        narrow->refresh_command_output(command_backing(parser), 0, false, WindowModeKeys::emacs));
+    EXPECT_EQ(narrow->state().retained_rows, 5U);
+    EXPECT_EQ(narrow->state().cursor.row, 1U);
+    auto wide = narrow->resized({2, 4}, WindowModeKeys::emacs);
+    ASSERT_TRUE(wide);
+    EXPECT_EQ(wide->state().retained_rows, 2U);
+    EXPECT_EQ(screen_text(wide->screen_snapshot()), U"\u754c      ");
+    EXPECT_FALSE(wide->state().selection_anchor);
+}
 
 /** @brief Frozen history supports bounded navigation and reverse selection independently of later
  * parser output. */
@@ -30,8 +173,8 @@ TEST(CopyMode, FrozenBackingNavigationAndSelection) {
     EXPECT_EQ(mode->state().cursor, (CopyPosition{3, 2}));
     EXPECT_EQ(mode->state().viewport_top, 2U);
     EXPECT_EQ(mode->state().retained_rows, 4U);
-    EXPECT_EQ(mode->state().source_history_lines, 2U);
-    EXPECT_EQ(mode->state().source_revision, source.revision);
+    EXPECT_EQ(std::get<ProgramHistorySource>(mode->state().source).history_lines, 2U);
+    EXPECT_EQ(std::get<ProgramHistorySource>(mode->state().source).revision, source.revision);
     ASSERT_TRUE(mode->move_to(CopyCursorDestination::history_start, WindowModeKeys::emacs));
     EXPECT_TRUE(mode->begin_selection());
     ASSERT_TRUE(mode->move_to(CopyCursorDestination::history_end, WindowModeKeys::emacs));
@@ -57,7 +200,7 @@ TEST(CopyMode, FrozenBackingNavigationAndSelection) {
     const auto display = mode->screen_snapshot();
     ASSERT_TRUE(terminal.ingest_program_output("\r\nnew parser rows"));
     EXPECT_EQ(mode->screen_snapshot().cells, display.cells);
-    EXPECT_EQ(mode->state().source_revision, source.revision);
+    EXPECT_EQ(std::get<ProgramHistorySource>(mode->state().source).revision, source.revision);
 
     terminal::TerminalState scrolling({5, 8}, 8);
     ASSERT_TRUE(scrolling.ingest_program_output(
@@ -151,7 +294,7 @@ TEST(CopyMode, SelectionEndpointsPreserveWholeUnicodeCells) {
     ASSERT_TRUE(evicted.ingest_program_output("abcdEF\r\nGH\r\nIJ"));
     auto gap = CopyMode::capture(evicted.history_snapshot(), WindowModeKeys::emacs);
     ASSERT_TRUE(gap);
-    EXPECT_TRUE(gap->state().history_gap);
+    EXPECT_TRUE(std::get<ProgramHistorySource>(gap->state().source).history_gap);
     ASSERT_TRUE(gap->move_to(CopyCursorDestination::history_start, WindowModeKeys::emacs));
     EXPECT_TRUE(gap->begin_selection());
     ASSERT_TRUE(gap->move_to(CopyCursorDestination::history_end, WindowModeKeys::emacs));
@@ -159,9 +302,9 @@ TEST(CopyMode, SelectionEndpointsPreserveWholeUnicodeCells) {
     ASSERT_TRUE(evicted.ingest_program_output("\x1b[?1049hUV"));
     const auto alternate = CopyMode::capture(evicted.history_snapshot(), WindowModeKeys::emacs);
     ASSERT_TRUE(alternate);
-    EXPECT_TRUE(alternate->state().alternate_screen);
-    EXPECT_FALSE(alternate->state().history_gap);
-    EXPECT_EQ(alternate->state().source_history_lines, 0U);
+    EXPECT_TRUE(std::get<ProgramHistorySource>(alternate->state().source).alternate_screen);
+    EXPECT_FALSE(std::get<ProgramHistorySource>(alternate->state().source).history_gap);
+    EXPECT_EQ(std::get<ProgramHistorySource>(alternate->state().source).history_lines, 0U);
 }
 
 /** @brief Independent resize candidates preserve occupied spaces and glyphs while clearing
@@ -187,7 +330,7 @@ TEST(CopyMode, ResizeCandidatesReflowWithoutChangingOriginal) {
     ASSERT_TRUE(larger);
     EXPECT_EQ(larger->state().cursor, (CopyPosition{0, 6}));
     EXPECT_EQ(screen_text(larger->screen_snapshot()), U"ab  CD      ");
-    EXPECT_EQ(larger->state().source_revision, before.source_revision);
+    EXPECT_EQ(larger->state().source, before.source);
     EXPECT_EQ(terminal.snapshot().size, (terminal::CellSize{2, 4}));
 
     terminal::TerminalState wide({2, 4});
@@ -230,6 +373,6 @@ TEST(CopyMode, ResizeCandidatesReflowWithoutChangingOriginal) {
     auto taller = historical->resized({3, 4}, WindowModeKeys::emacs);
     ASSERT_TRUE(taller);
     EXPECT_EQ(taller->state().retained_rows, historical->state().retained_rows);
-    EXPECT_EQ(taller->state().source_history_lines, 2U);
+    EXPECT_EQ(std::get<ProgramHistorySource>(taller->state().source).history_lines, 2U);
 }
 } // namespace tmux_cxx

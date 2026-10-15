@@ -73,7 +73,7 @@ def copy_mode_metadata(
     pane: int = 1,
     dimensions: tuple[int, int, int, int] = (1, 3, 1, 0),
     cursor: tuple[int, int] = (0, 0),
-    flags: int = 2,
+    source: bytes | None = None,
     keys: tuple[int, int] = (0, 0),
     selection: bytes = b"\0\0",
     line: bytes = b"abc",
@@ -82,7 +82,9 @@ def copy_mode_metadata(
     return (
         native_bytes(owner)
         + struct.pack("<QQH", pane, 1, 1)
-        + struct.pack("<6IQIH2I", *dimensions, *cursor, 0, 0, flags, *keys)
+        + struct.pack("<6I", *dimensions, *cursor)
+        + (struct.pack("<HQI3H", 0, 0, 0, 0, 1, 0) if source is None else source)
+        + struct.pack("<2I", *keys)
         + selection
         + native_bytes(line)
     )
@@ -99,7 +101,7 @@ def read_native_frame(peer: socket.socket) -> tuple[int, bytes]:
         request.extend(fragment)
         if len(request) == 12:
             magic, version, operation, length = struct.unpack("<4sHHI", request)
-            assert (magic, version) == (b"TMXD", 1)
+            assert (magic, version) == (b"TMXD", 2)
             assert length <= 1048576
             total += length
     return operation, bytes(request[12:])
@@ -115,7 +117,7 @@ def test_optional_zoom_flags_reject_peers_without_capability(
     capability = 512
     description = struct.pack("<H", operation) + native_bytes(identity.encode())
     description += struct.pack("<HQ", 1, capability)
-    handshake = struct.pack("<HIQI", 1, 1048576, capability, 1) + description
+    handshake = struct.pack("<HIQI", 2, 1048576, capability, 1) + description
     envelope = native_bytes(owner) + struct.pack("<HI", 0, 0) + handshake
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         listener.settimeout(0.7)
@@ -127,8 +129,8 @@ def test_optional_zoom_flags_reject_peers_without_capability(
             with listener.accept()[0] as peer:
                 peer.settimeout(0.7)
                 selected, request = read_native_frame(peer)
-                assert (selected, request) == (0, native_bytes(b"") + struct.pack("<H", 1))
-                peer.sendall(struct.pack("<4sHHI", b"TMXD", 1, 0, len(envelope)) + envelope)
+                assert (selected, request) == (0, native_bytes(b"") + struct.pack("<H", 2))
+                peer.sendall(struct.pack("<4sHHI", b"TMXD", 2, 0, len(envelope)) + envelope)
 
         with ThreadPoolExecutor(max_workers=1) as worker:
             response = worker.submit(respond)
@@ -160,12 +162,12 @@ def test_native_invalid_name_rejected_before_effects(server: str) -> None:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
             peer.settimeout(0.7)
             peer.connect(server + ".native")
-            peer.sendall(struct.pack("<4sHHI", b"TMXD", 1, operation, len(arguments)) + arguments)
+            peer.sendall(struct.pack("<4sHHI", b"TMXD", 2, operation, len(arguments)) + arguments)
             selected, reply = read_native_frame(peer)
             assert selected == operation
             return reply
 
-    negotiated = request(0, native_bytes(b"") + struct.pack("<H", 1))
+    negotiated = request(0, native_bytes(b"") + struct.pack("<H", 2))
     length = struct.unpack_from("<I", negotiated)[0]
     owner = negotiated[4 : 4 + length]
     assert length == 32
@@ -218,8 +220,8 @@ def test_native_reply_rejects_untrusted_envelope(
             with listener.accept()[0] as peer:
                 peer.settimeout(0.7)
                 operation, request = read_native_frame(peer)
-                assert (operation, request) == (0, b"\0" * 4 + struct.pack("<H", 1))
-                peer.sendall(struct.pack("<4sHHI", b"TMXD", 1, operation, len(envelope)) + envelope)
+                assert (operation, request) == (0, b"\0" * 4 + struct.pack("<H", 2))
+                peer.sendall(struct.pack("<4sHHI", b"TMXD", 2, operation, len(envelope)) + envelope)
 
         with ThreadPoolExecutor(max_workers=1) as worker:
             response = worker.submit(respond, payload)
@@ -415,7 +417,13 @@ def test_native_reply_rejects_untrusted_envelope(
             65536,
             copy_mode_metadata(dimensions=(1, 3, 2, 0), cursor=(1, 0)),
         ),
-        (49, "pane.copy_mode", 0, 65536, copy_mode_metadata(flags=8)),
+        (
+            49,
+            "pane.copy_mode",
+            0,
+            65536,
+            copy_mode_metadata(source=struct.pack("<HQI3H", 0, 0, 0, 0, 2, 0)),
+        ),
         (49, "pane.copy_mode", 0, 65536, copy_mode_metadata(keys=(2, 0))),
         (49, "pane.copy_mode", 0, 65536, copy_mode_metadata(keys=(0, 2))),
         (49, "pane.copy_mode", 0, 65536, copy_mode_metadata(selection=struct.pack("<H", 2))),
@@ -499,7 +507,7 @@ def test_native_reply_rejects_untrusted_envelope(
         "copy-mode-invalid-viewport",
         "copy-mode-invalid-cursor",
         "copy-mode-cursor-outside-viewport",
-        "copy-mode-unknown-flags",
+        "copy-mode-invalid-source-boolean",
         "copy-mode-unknown-live-keys",
         "copy-mode-unknown-highlight-keys",
         "copy-mode-invalid-selection-optional",
@@ -538,7 +546,7 @@ def test_native_success_payload_rejection_retains_context(
         + native_bytes(identity.encode())
         + struct.pack("<HQ", effect, capability)
     )
-    handshake = struct.pack("<HIQI", 1, 1048576, capability, 1) + description
+    handshake = struct.pack("<HIQI", 2, 1048576, capability, 1) + description
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         listener.settimeout(0.7)
         listener.bind(str(endpoint) + ".native")
@@ -552,12 +560,12 @@ def test_native_success_payload_rejection_retains_context(
                     received, arguments = read_native_frame(peer)
                     assert received == selected
                     if selected == 0:
-                        assert arguments == b"\0" * 4 + struct.pack("<H", 1)
+                        assert arguments == b"\0" * 4 + struct.pack("<H", 2)
                     else:
                         assert arguments.startswith(native_bytes(owner))
                     envelope = native_bytes(owner) + struct.pack("<HI", 0, 0) + payload
                     peer.sendall(
-                        struct.pack("<4sHHI", b"TMXD", 1, selected, len(envelope)) + envelope
+                        struct.pack("<4sHHI", b"TMXD", 2, selected, len(envelope)) + envelope
                     )
 
         with ThreadPoolExecutor(max_workers=1) as worker:
@@ -665,3 +673,65 @@ def test_native_global_window_options_reject_window_target(
         window_options_metadata(b"2" * 32),
         window_target=None,
     )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        struct.pack("<HQI3H", 0, 2**63 + 17, 0, 0, 1, 0),
+        struct.pack("<HQ2H", 1, 2**63 + 17, 1, 1),
+    ],
+    ids=["program-history", "command-output"],
+)
+def test_copy_mode_source_values_remain_typed_and_exact(
+    tmp_path_factory: pytest.TempPathFactory, source: bytes
+) -> None:
+    """Decode both native source alternatives without fabricated fields or narrowed revisions."""
+    endpoint = tmp_path_factory.mktemp("copy_source") / "sock"
+    owner = b"2" * 32
+    description = (
+        struct.pack("<H", 49) + native_bytes(b"pane.copy_mode") + struct.pack("<HQ", 0, 65536)
+    )
+    handshake = struct.pack("<HIQI", 2, 1048576, 65536, 1) + description
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        listener.settimeout(0.7)
+        listener.bind(str(endpoint) + ".native")
+        listener.listen(1)
+
+        def respond() -> None:
+            """Negotiate the actual copy operation and deliver its source-qualified snapshot."""
+            for operation, payload in ((0, handshake), (49, copy_mode_metadata(source=source))):
+                with listener.accept()[0] as peer:
+                    peer.settimeout(0.7)
+                    received, arguments = read_native_frame(peer)
+                    expected = (
+                        native_bytes(b"") + struct.pack("<H", 2)
+                        if operation == 0
+                        else native_bytes(owner) + struct.pack("<Q", 1)
+                    )
+                    assert (received, arguments) == (operation, expected)
+                    envelope = native_bytes(owner) + struct.pack("<HI", 0, 0) + payload
+                    peer.sendall(
+                        struct.pack("<4sHHI", b"TMXD", 2, operation, len(envelope)) + envelope
+                    )
+
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            response = worker.submit(respond)
+            with tmux_cxx.ServerConnection(str(endpoint)) as connection:
+                snapshot = connection.copy_mode(1)
+                assert snapshot.mode is not None
+                observed = snapshot.mode.source
+                assert observed.revision == 2**63 + 17 and observed.complete
+                assert not hasattr(snapshot.mode, "source_revision")
+                if struct.unpack_from("<H", source)[0] == 0:
+                    assert isinstance(observed, tmux_cxx.ProgramHistorySource)
+                    assert observed.history_lines == 0
+                    assert not observed.alternate_screen and not observed.history_gap
+                    assert not hasattr(observed, "prefix_discarded")
+                else:
+                    assert isinstance(observed, tmux_cxx.CommandOutputSource)
+                    assert observed.prefix_discarded
+                    assert not hasattr(observed, "history_lines")
+                    assert not hasattr(observed, "alternate_screen")
+                    assert not hasattr(observed, "history_gap")
+            response.result(timeout=0.7)

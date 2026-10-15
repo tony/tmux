@@ -1,4 +1,4 @@
-import { ServerConnection, type TmuxError } from "tmux-cxx";
+import { ServerConnection, type CopyModeSource, type TmuxError } from "tmux-cxx";
 
 /** Require argument, return-assignment, and missing-export diagnostics. */
 async function consumer(client: ServerConnection): Promise<void> {
@@ -88,3 +88,16 @@ function effects(error: TmuxError): void {
   void unsupported;
 }
 void effects;
+
+/** Reject cross-source evidence and narrowed or reassigned revision fields. */
+function copySource(source: CopyModeSource): void {
+  const wrongRevision: number = source.revision;
+  source.revision = 1n;
+  if (source.kind === "program_history") {
+    console.log(source.prefixDiscarded);
+  } else {
+    console.log(source.historyLines, source.alternateScreen, source.historyGap);
+  }
+  void wrongRevision;
+}
+void copySource;

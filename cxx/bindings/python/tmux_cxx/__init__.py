@@ -1,6 +1,7 @@
 """Native control of the persistent C++ tmux server. Importing this module has no server effects."""
 
 from ._native import ClientSnapshot as ClientSnapshot
+from ._native import CommandOutputSource as CommandOutputSource
 from ._native import CopyCursorDestination as CopyCursorDestination
 from ._native import CopyCursorDirection as CopyCursorDirection
 from ._native import CopyModeSnapshot as CopyModeSnapshot
@@ -17,6 +18,7 @@ from ._native import PaneSplitOrientation as PaneSplitOrientation
 from ._native import PaneStatusSnapshot as PaneStatusSnapshot
 from ._native import PaneTextSnapshot as PaneTextSnapshot
 from ._native import PasteBufferSnapshot as PasteBufferSnapshot
+from ._native import ProgramHistorySource as ProgramHistorySource
 from ._native import SessionClosedEvent as SessionClosedEvent
 from ._native import SessionCreatedEvent as SessionCreatedEvent
 from ._native import SessionEventBatch as SessionEventBatch
@@ -45,13 +47,17 @@ from .server_connection import ServerConnection as ServerConnection
 from .session_event_stream import AsyncSessionEventStream as AsyncSessionEventStream
 from .session_event_stream import SessionEventStreamItem as SessionEventStreamItem
 
+type CopyModeSource = ProgramHistorySource | CommandOutputSource
+
 __all__ = [
     "AsyncServerConnection",
     "AsyncSessionEventStream",
     "ClientSnapshot",
+    "CommandOutputSource",
     "CopyCursorDestination",
     "CopyCursorDirection",
     "CopyModeSnapshot",
+    "CopyModeSource",
     "CopyModeStateSnapshot",
     "CopyPosition",
     "CopyScrollMotion",
@@ -65,6 +71,7 @@ __all__ = [
     "PaneStatusSnapshot",
     "PaneTextSnapshot",
     "PasteBufferSnapshot",
+    "ProgramHistorySource",
     "RequestCancelledError",
     "ServerConnection",
     "SessionClosedEvent",

@@ -434,6 +434,15 @@ async function serverOperations(): Promise<void> {
   const frozenCopy = await client.copyMode(copySession.pane);
   expect(frozenCopy.serverInstance).toBe(initialOptions.serverInstance);
   if (frozenCopy.mode === null) throw new Error("copy mode entry returned inactive state");
+  if (frozenCopy.mode.source.kind !== "program_history")
+    throw new Error("copy entry lost program provenance");
+  expect(frozenCopy.mode.source).toMatchObject({
+    complete: true,
+    alternateScreen: false,
+    historyGap: false,
+  });
+  expect(typeof frozenCopy.mode.source.revision).toBe("bigint");
+  expect(frozenCopy.mode.source).not.toHaveProperty("prefixDiscarded");
   expect(frozenCopy.mode.lines[0]).toMatch(/^abc/);
   await client.moveCopyCursorTo(copySession.pane, "history_start");
   await client.moveCopyCursorTo(copySession.pane, "line_start");
@@ -461,8 +470,10 @@ async function serverOperations(): Promise<void> {
   await client.waitPaneOutput(copySession.pane, Buffer.from("node-hidden-output\r\n"));
   const retainedCopy = await client.copyMode(copySession.pane);
   expect(retainedCopy).toEqual(selectedCopy);
+  if (retainedCopy.mode === null || retainedCopy.mode.source.kind !== "program_history")
+    throw new Error("frozen view lost program provenance");
   expect((await client.readPaneText(copySession.pane)).revision).toBeGreaterThan(
-    retainedCopy.mode?.sourceRevision ?? 0n,
+    retainedCopy.mode.source.revision,
   );
   await client.setWindowOption(copySession.window, "mode-keys", "vi");
   const liveKeysCopy = await client.copyMode(copySession.pane);

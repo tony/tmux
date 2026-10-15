@@ -23,7 +23,7 @@ Result<void> Server::enter_copy_mode(PaneId pane_id) {
     if (!mode) {
         return std::unexpected(mode.error());
     }
-    pane.copy_mode = std::move(*mode);
+    pane.copy_mode = PaneCopyMode{std::move(*mode), nullptr};
     pane.touch_copy_display();
     return {};
 }

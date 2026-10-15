@@ -648,8 +648,52 @@ class CopySelectionSnapshot:
         Current cursor endpoint; extraction inclusion follows the live window key convention.
         """
 
+class ProgramHistorySource:
+    """
+    Retain program parser and primary-history evidence captured when copy mode began.
+    """
+
+    @property
+    def revision(self) -> int:
+        """Captured program-parser revision, independent of view changes."""
+
+    @property
+    def history_lines(self) -> int:
+        """Captured primary-history rows before copy-owned reflow."""
+
+    @property
+    def alternate_screen(self) -> bool:
+        """Alternate capture excludes hidden primary history."""
+
+    @property
+    def complete(self) -> bool:
+        """Captured program state had no contained parser failure."""
+
+    @property
+    def history_gap(self) -> bool:
+        """A primary-history prefix was discarded before capture."""
+
+class CommandOutputSource:
+    """
+    Describe retained printed command backing without claiming program-history evidence.
+    """
+
+    @property
+    def revision(self) -> int:
+        """Command backing revision, independent of the pane program parser."""
+
+    @property
+    def complete(self) -> bool:
+        """Command backing had no contained parser failure."""
+
+    @property
+    def prefix_discarded(self) -> bool:
+        """Earlier command rows were discarded from this bounded backing."""
+
 class CopyModeStateSnapshot:
-    """Own the visible copy viewport, selection, and frozen-source evidence."""
+    """
+    Own the copy viewport, selection, and explicit program or command source evidence.
+    """
 
     @property
     def rows(self) -> int:
@@ -678,30 +722,10 @@ class CopyModeStateSnapshot:
         """Explicit character selection, absent until selection begins."""
 
     @property
-    def source_revision(self) -> int:
+    def source(self) -> ProgramHistorySource | CommandOutputSource:
         """
-        Program parser revision captured on entry; later output does not change it.
+        Retained source evidence, qualified independently of copy navigation and geometry.
         """
-
-    @property
-    def source_history_lines(self) -> int:
-        """
-        Primary terminal-history rows captured on entry, before any copy-owned reflow.
-        """
-
-    @property
-    def alternate_screen(self) -> bool:
-        """Entry captured the alternate screen without hidden primary history."""
-
-    @property
-    def complete(self) -> bool:
-        """
-        The captured terminal state completed without a contained parser failure.
-        """
-
-    @property
-    def history_gap(self) -> bool:
-        """A history prefix had already been discarded before entry."""
 
     @property
     def mode_keys(self) -> WindowModeKeys:
@@ -738,7 +762,9 @@ class CopyModeSnapshot:
 
     @property
     def mode(self) -> CopyModeStateSnapshot | None:
-        """Frozen mode state, absent while the pane displays its program screen."""
+        """
+        Copy or command-output mode, absent while the pane displays its program screen.
+        """
 
 class ClientSnapshot:
     """

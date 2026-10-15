@@ -346,6 +346,8 @@ add_library(tmux_cxx_server STATIC
   src/pane/spawn_pane.cpp
   src/pane/terminal_geometry.cpp
   src/pane/pane_screen.cpp
+  src/pane/command_output.cpp
+  src/pane/pane_copy_mode.cpp
   src/pane/copy_mode.cpp
   src/pane/operations/enter_copy_mode.cpp
   src/pane/operations/move_copy_cursor.cpp
@@ -463,6 +465,7 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
       include/tmux_cxx/pane/pane_status_snapshot.hpp
       include/tmux_cxx/pane/pane_text_snapshot.hpp
       include/tmux_cxx/pane/copy_mode_snapshot.hpp
+      include/tmux_cxx/pane/copy_mode_source.hpp
       include/tmux_cxx/pane/copy_position.hpp
       include/tmux_cxx/pane/copy_cursor_direction.hpp
       include/tmux_cxx/pane/copy_cursor_destination.hpp
@@ -497,6 +500,7 @@ if(TMUX_CXX_BUILD_NODE_BINDING)
       include/tmux_cxx/pane/pane_status_snapshot.hpp
       include/tmux_cxx/pane/pane_text_snapshot.hpp
       include/tmux_cxx/pane/copy_mode_snapshot.hpp
+      include/tmux_cxx/pane/copy_mode_source.hpp
       include/tmux_cxx/pane/copy_position.hpp
       include/tmux_cxx/pane/copy_cursor_direction.hpp
       include/tmux_cxx/pane/copy_cursor_destination.hpp

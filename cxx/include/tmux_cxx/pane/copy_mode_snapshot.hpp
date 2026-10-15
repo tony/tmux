@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tmux_cxx/identity.hpp>
+#include <tmux_cxx/pane/copy_mode_source.hpp>
 #include <tmux_cxx/pane/copy_position.hpp>
 #include <tmux_cxx/window/mode_keys.hpp>
 
@@ -18,7 +19,7 @@ struct CopySelectionSnapshot {
     CopyPosition end;
 };
 
-/** @brief Own the visible copy viewport, selection, and frozen-source evidence. */
+/** @brief Own the copy viewport, selection, and explicit program or command source evidence. */
 struct CopyModeStateSnapshot {
     /** @brief Current copy viewport height in character cells. */
     std::uint32_t rows;
@@ -32,16 +33,8 @@ struct CopyModeStateSnapshot {
     CopyPosition cursor;
     /** @brief Explicit character selection, absent until selection begins. */
     std::optional<CopySelectionSnapshot> selection;
-    /** @brief Program parser revision captured on entry; later output does not change it. */
-    std::uint64_t source_revision;
-    /** @brief Primary terminal-history rows captured on entry, before any copy-owned reflow. */
-    std::uint32_t source_history_lines;
-    /** @brief Entry captured the alternate screen without hidden primary history. */
-    bool alternate_screen;
-    /** @brief The captured terminal state completed without a contained parser failure. */
-    bool complete;
-    /** @brief A history prefix had already been discarded before entry. */
-    bool history_gap;
+    /** @brief Retained source evidence, qualified independently of copy navigation and geometry. */
+    CopyModeSource source;
     /** @brief Live inherited window convention for input, movement, and extraction. */
     WindowModeKeys mode_keys;
     /** @brief Selection-highlight convention captured when this mode was entered. */
@@ -58,7 +51,7 @@ struct CopyModeSnapshot {
     PaneId pane;
     /** @brief Freshness of the pane's chosen display, independent of program-parser revisions. */
     std::uint64_t display_revision;
-    /** @brief Frozen mode state, absent while the pane displays its program screen. */
+    /** @brief Copy or command-output mode, absent while the pane displays its program screen. */
     std::optional<CopyModeStateSnapshot> mode;
 };
 } // namespace tmux_cxx

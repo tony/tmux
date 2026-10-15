@@ -2,9 +2,11 @@ from tmux_cxx import (
     AsyncServerConnection,
     AsyncSessionEventStream,
     ClientSnapshot,
+    CommandOutputSource,
     CopyCursorDestination,
     CopyCursorDirection,
     CopyModeSnapshot,
+    CopyModeSource,
     CopyModeStateSnapshot,
     CopyPosition,
     CopyScrollMotion,
@@ -17,6 +19,7 @@ from tmux_cxx import (
     PaneStatusSnapshot,
     PaneTextSnapshot,
     PasteBufferSnapshot,
+    ProgramHistorySource,
     RequestCancelledError,
     ServerConnection,
     SessionEventBatch,
@@ -137,6 +140,22 @@ def consumer(client: ServerConnection) -> SessionSnapshot:
         cursor: CopyPosition = copy_mode.cursor
         selection: CopySelectionSnapshot | None = copy_mode.selection
         display_revision: int = copy_snapshot.display_revision
+        source: CopyModeSource = copy_mode.source
+        source_revision: int = source.revision
+        source_complete: bool = source.complete
+        if isinstance(source, ProgramHistorySource):
+            program: ProgramHistorySource = source
+            history_lines: int = program.history_lines
+            alternate: bool = program.alternate_screen
+            history_gap: bool = program.history_gap
+            assert (
+                history_lines >= 0 and isinstance(alternate, bool) and isinstance(history_gap, bool)
+            )
+        else:
+            command: CommandOutputSource = source
+            discarded: bool = command.prefix_discarded
+            assert isinstance(discarded, bool)
+        assert source_revision >= 0 and isinstance(source_complete, bool)
         assert cursor.column >= 0 and display_revision > 0
         if selection is not None:
             anchor: CopyPosition = selection.anchor
@@ -248,6 +267,22 @@ async def async_consumer(client: AsyncServerConnection) -> SessionSnapshot:
         cursor: CopyPosition = copy_mode.cursor
         selection: CopySelectionSnapshot | None = copy_mode.selection
         display_revision: int = copy_snapshot.display_revision
+        source: CopyModeSource = copy_mode.source
+        source_revision: int = source.revision
+        source_complete: bool = source.complete
+        if isinstance(source, ProgramHistorySource):
+            program: ProgramHistorySource = source
+            history_lines: int = program.history_lines
+            alternate: bool = program.alternate_screen
+            history_gap: bool = program.history_gap
+            assert (
+                history_lines >= 0 and isinstance(alternate, bool) and isinstance(history_gap, bool)
+            )
+        else:
+            command: CommandOutputSource = source
+            discarded: bool = command.prefix_discarded
+            assert isinstance(discarded, bool)
+        assert source_revision >= 0 and isinstance(source_complete, bool)
         assert cursor.column >= 0 and display_revision > 0
         if selection is not None:
             anchor: CopyPosition = selection.anchor

@@ -34,8 +34,7 @@ Server::copy_selection(PaneId pane_id, CopySelectionDisposition disposition) {
         return std::unexpected(stored.error());
     }
     if (disposition == CopySelectionDisposition::cancel_mode) {
-        pane.copy_mode.reset();
-        pane.touch_copy_display();
+        pane.cancel_copy_mode();
     } else if (disposition == CopySelectionDisposition::clear_selection) {
         auto changed = (*mode)->clear_selection(*keys);
         if (!changed) {

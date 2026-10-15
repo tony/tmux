@@ -21,15 +21,13 @@ Result<CopyModeSnapshot> Server::copy_mode(PaneId pane_id) const {
     if (!keys) {
         return std::unexpected(keys.error());
     }
-    const auto &mode = pane.copy_mode->state();
+    const auto &mode = pane.copy_mode->view.state();
     const auto screen = pane.screen_snapshot();
-    CopyModeStateSnapshot observed{mode.size.rows,        mode.size.columns,
-                                   mode.retained_rows,    mode.viewport_top,
-                                   mode.cursor,           std::nullopt,
-                                   mode.source_revision,  mode.source_history_lines,
-                                   mode.alternate_screen, mode.complete,
-                                   mode.history_gap,      *keys,
-                                   mode.highlight_keys,   {}};
+    CopyModeStateSnapshot observed{mode.size.rows,      mode.size.columns,
+                                   mode.retained_rows,  mode.viewport_top,
+                                   mode.cursor,         std::nullopt,
+                                   mode.source,         *keys,
+                                   mode.highlight_keys, {}};
     if (mode.selection_anchor) {
         observed.selection = CopySelectionSnapshot{*mode.selection_anchor, mode.cursor};
     }

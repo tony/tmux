@@ -407,6 +407,30 @@ Napi::Object copy_position_object(Napi::Env env, tmux_cxx::CopyPosition position
     object.Set("column", position.column);
     return object;
 }
+/** @brief Expose only the captured source alternative and retain its full revision width. */
+Napi::Object copy_mode_source_object(Napi::Env env, const tmux_cxx::CopyModeSource &source) {
+    return std::visit(
+        /** @brief Copy one concrete source on the JavaScript thread without inventing absent
+           fields. */
+        [env](const auto &value) {
+            using Source = std::remove_cvref_t<decltype(value)>;
+            auto object = Napi::Object::New(env);
+            object.Set("revision", Napi::BigInt::New(env, value.revision));
+            object.Set("complete", value.complete);
+            if constexpr (std::same_as<Source, tmux_cxx::ProgramHistorySource>) {
+                object.Set("kind", "program_history");
+                object.Set("historyLines", value.history_lines);
+                object.Set("alternateScreen", value.alternate_screen);
+                object.Set("historyGap", value.history_gap);
+            } else {
+                static_assert(std::same_as<Source, tmux_cxx::CommandOutputSource>);
+                object.Set("kind", "command_output");
+                object.Set("prefixDiscarded", value.prefix_discarded);
+            }
+            return object;
+        },
+        source);
+}
 /** @brief Materialize copied frozen state with exact owner and display revisions. */
 Napi::Object copy_mode_object(Napi::Env env, const tmux_cxx::CopyModeSnapshot &snapshot) {
     auto object = Napi::Object::New(env);
@@ -439,11 +463,7 @@ Napi::Object copy_mode_object(Napi::Env env, const tmux_cxx::CopyModeSnapshot &s
     } else {
         state.Set("selection", env.Null());
     }
-    state.Set("sourceRevision", Napi::BigInt::New(env, mode.source_revision));
-    state.Set("sourceHistoryLines", mode.source_history_lines);
-    state.Set("alternateScreen", mode.alternate_screen);
-    state.Set("complete", mode.complete);
-    state.Set("historyGap", mode.history_gap);
+    state.Set("source", copy_mode_source_object(env, mode.source));
     state.Set("modeKeys", std::string(keys->name));
     state.Set("highlightKeys", std::string(highlight->name));
     auto lines = Napi::Array::New(env, mode.lines.size());

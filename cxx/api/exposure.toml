@@ -825,10 +825,30 @@ prefix = "copy_selection"
 fields = [{ name = "anchor", kind = "copy_position" }, { name = "end", kind = "copy_position" }]
 
 [[snapshots]]
+type = "ProgramHistorySource"
+header = "pane/copy_mode_source.hpp"
+prefix = "program_history_source"
+fields = [{ name = "revision", kind = "revision" }, { name = "history_lines", node = "historyLines", kind = "count" }, { name = "alternate_screen", node = "alternateScreen", kind = "boolean" }, { name = "complete", kind = "boolean" }, { name = "history_gap", node = "historyGap", kind = "boolean" }]
+
+[[snapshots]]
+type = "CommandOutputSource"
+header = "pane/copy_mode_source.hpp"
+prefix = "command_output_source"
+fields = [{ name = "revision", kind = "revision" }, { name = "complete", kind = "boolean" }, { name = "prefix_discarded", node = "prefixDiscarded", kind = "boolean" }]
+
+[[variants]]
+type = "CopyModeSource"
+header = "pane/copy_mode_source.hpp"
+alternatives = [
+  { type = "ProgramHistorySource", kind = "program_history" },
+  { type = "CommandOutputSource", kind = "command_output" },
+]
+
+[[snapshots]]
 type = "CopyModeStateSnapshot"
 header = "pane/copy_mode_snapshot.hpp"
 prefix = "copy_mode_state"
-fields = [{ name = "rows", kind = "count" }, { name = "columns", kind = "count" }, { name = "backing_lines", node = "backingLines", kind = "count" }, { name = "viewport_top", node = "viewportTop", kind = "count" }, { name = "cursor", kind = "copy_position" }, { name = "selection", kind = "optional_copy_selection" }, { name = "source_revision", node = "sourceRevision", kind = "revision" }, { name = "source_history_lines", node = "sourceHistoryLines", kind = "count" }, { name = "alternate_screen", node = "alternateScreen", kind = "boolean" }, { name = "complete", kind = "boolean" }, { name = "history_gap", node = "historyGap", kind = "boolean" }, { name = "mode_keys", node = "modeKeys", kind = "window_mode_keys" }, { name = "highlight_keys", node = "highlightKeys", kind = "window_mode_keys" }, { name = "lines", kind = "text_lines" }]
+fields = [{ name = "rows", kind = "count" }, { name = "columns", kind = "count" }, { name = "backing_lines", node = "backingLines", kind = "count" }, { name = "viewport_top", node = "viewportTop", kind = "count" }, { name = "cursor", kind = "copy_position" }, { name = "selection", kind = "optional_copy_selection" }, { name = "source", kind = "copy_mode_source" }, { name = "mode_keys", node = "modeKeys", kind = "window_mode_keys" }, { name = "highlight_keys", node = "highlightKeys", kind = "window_mode_keys" }, { name = "lines", kind = "text_lines" }]
 
 [[snapshots]]
 type = "CopyModeSnapshot"

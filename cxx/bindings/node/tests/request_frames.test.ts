@@ -80,7 +80,7 @@ function sessionCatalog(): Buffer {
     { operation: 27, name: "session.wait_events", effect: 0, capability: 2048n },
   ];
   const header = Buffer.alloc(18);
-  header.writeUInt16LE(1);
+  header.writeUInt16LE(2);
   header.writeUInt32LE(1048576, 2);
   header.writeBigUInt64LE(2051n, 6);
   header.writeUInt32LE(descriptions.length, 14);
@@ -96,17 +96,17 @@ function sessionCatalog(): Buffer {
   return Buffer.concat(bytes);
 }
 
-/** Encode one bounded version-one native packet for a request or response. */
+/** Encode one bounded version-two native packet for a request or response. */
 function nativePacket(operation: number, payload: Buffer): Buffer {
   const header = Buffer.alloc(12);
   header.write("TMXD");
-  header.writeUInt16LE(1, 4);
+  header.writeUInt16LE(2, 4);
   header.writeUInt16LE(operation, 6);
   header.writeUInt32LE(payload.length, 8);
   return Buffer.concat([header, payload]);
 }
 
-/** Return a successful owner-qualified reply using the established version-one envelope. */
+/** Return a successful owner-qualified reply using the established version-two envelope. */
 function sendReply(frame: NativeFrame, result: Buffer): void {
   const envelope = Buffer.concat([nativeString(owner), Buffer.alloc(6), result]);
   frame.socket.end(nativePacket(frame.operation, envelope));
@@ -140,7 +140,7 @@ function readFrame(socket: Socket): Promise<NativeFrame> {
           bytes = Buffer.concat([bytes, fragment]);
           if (bytes.length < 12) return;
           expect(bytes.subarray(0, 4).toString()).toBe("TMXD");
-          expect(bytes.readUInt16LE(4)).toBe(1);
+          expect(bytes.readUInt16LE(4)).toBe(2);
           const length = bytes.readUInt32LE(8);
           expect(length).toBeLessThanOrEqual(1048576);
           if (bytes.length < 12 + length) return;
@@ -227,7 +227,7 @@ async function queuedCancellation(): Promise<void> {
     /** Answer negotiation and the warm query, then retain the occupying query's full frame. */
     (frame) => {
       if (frame.operation === 0) {
-        if (!frame.payload.equals(Buffer.concat([nativeString(""), Buffer.from([1, 0])]))) {
+        if (!frame.payload.equals(Buffer.concat([nativeString(""), Buffer.from([2, 0])]))) {
           throw new Error("invalid native handshake request");
         }
         sendReply(frame, sessionCatalog());
@@ -420,7 +420,7 @@ async function workerTermination(): Promise<void> {
     /** Complete catalog and sibling queries while retaining the worker's actual wait request. */
     (frame) => {
       if (frame.operation === 0) {
-        if (!frame.payload.equals(Buffer.concat([nativeString(""), Buffer.from([1, 0])]))) {
+        if (!frame.payload.equals(Buffer.concat([nativeString(""), Buffer.from([2, 0])]))) {
           throw new Error("invalid worker native handshake request");
         }
         sendReply(frame, sessionCatalog());
@@ -1006,3 +1006,91 @@ main().catch(failed);
 }
 
 test("temporary connection survives GC through native query delivery", temporaryConnectionGc);
+
+/** Advertise only the native copy query exercised by source-alternative delivery. */
+function copyModeCatalog(): Buffer {
+  const header = Buffer.alloc(18);
+  header.writeUInt16LE(2);
+  header.writeUInt32LE(1048576, 2);
+  header.writeBigUInt64LE(65536n, 6);
+  header.writeUInt32LE(1, 14);
+  const operation = Buffer.alloc(2);
+  operation.writeUInt16LE(49);
+  const attributes = Buffer.alloc(10);
+  attributes.writeBigUInt64LE(65536n, 2);
+  return Buffer.concat([header, operation, nativeString("pane.copy_mode"), attributes]);
+}
+
+/** Retain source tags and exact revisions inside a complete bounded native copy snapshot. */
+function copyModePayload(source: Buffer): Buffer {
+  const identity = Buffer.alloc(18);
+  identity.writeBigUInt64LE(1n);
+  identity.writeBigUInt64LE(1n, 8);
+  identity.writeUInt16LE(1, 16);
+  const geometry = Buffer.alloc(24);
+  geometry.writeUInt32LE(1);
+  geometry.writeUInt32LE(3, 4);
+  geometry.writeUInt32LE(1, 8);
+  return Buffer.concat([
+    nativeString(owner),
+    identity,
+    geometry,
+    source,
+    Buffer.alloc(10),
+    nativeString("abc"),
+  ]);
+}
+
+/** Deliver one concrete source through the actual addon without losing revision bits. */
+async function copyModeSourceAlternative(
+  kind: "program_history" | "command_output",
+): Promise<void> {
+  const revision = (1n << 63n) + 17n;
+  const source = Buffer.alloc(kind === "program_history" ? 20 : 14);
+  source.writeUInt16LE(kind === "program_history" ? 0 : 1);
+  source.writeBigUInt64LE(revision, 2);
+  if (kind === "program_history") source.writeUInt16LE(1, 16);
+  else {
+    source.writeUInt16LE(1, 10);
+    source.writeUInt16LE(1, 12);
+  }
+  const peer = await startPeer(
+    /** Return the declared native catalog and the source-qualified copy query result. */
+    (frame) => {
+      if (frame.operation === 0) {
+        sendReply(frame, copyModeCatalog());
+        return;
+      }
+      expect(frame.operation).toBe(49);
+      const pane = Buffer.alloc(8);
+      pane.writeBigUInt64LE(1n);
+      expect(frame.payload).toEqual(Buffer.concat([nativeString(owner), pane]));
+      sendReply(frame, copyModePayload(source));
+    },
+  );
+  const connection = new ServerConnection(peer.endpoint);
+  try {
+    const snapshot = await connection.copyMode(1n);
+    if (snapshot.mode === null) throw new Error("native copy source lost its mode");
+    expect(snapshot.mode).not.toHaveProperty("sourceRevision");
+    expect(snapshot.mode.source).toEqual(
+      kind === "program_history"
+        ? {
+            kind,
+            revision,
+            historyLines: 0,
+            alternateScreen: false,
+            complete: true,
+            historyGap: false,
+          }
+        : { kind, revision, complete: true, prefixDiscarded: true },
+    );
+  } finally {
+    await connection.closeAsync();
+  }
+}
+
+test.each(["program_history", "command_output"] as const)(
+  "copy source %s retains its closed shape and exact revision",
+  copyModeSourceAlternative,
+);

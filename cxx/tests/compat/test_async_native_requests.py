@@ -38,13 +38,13 @@ def session_catalog() -> bytes:
         + native_bytes(b"session.rename")
         + struct.pack("<HQ", 1, 2)
     )
-    return struct.pack("<HIQI", 1, 1048576, 3, 2) + descriptions
+    return struct.pack("<HIQI", 2, 1048576, 3, 2) + descriptions
 
 
 def send_reply(peer: socket.socket, operation: int, result: bytes) -> None:
-    """Return a version-one success envelope without extending its established wire shape."""
+    """Return a version-two success envelope without extending its established wire shape."""
     envelope = native_bytes(OWNER) + struct.pack("<HI", 0, 0) + result
-    peer.sendall(struct.pack("<4sHHI", b"TMXD", 1, operation, len(envelope)) + envelope)
+    peer.sendall(struct.pack("<4sHHI", b"TMXD", 2, operation, len(envelope)) + envelope)
 
 
 def accept_frame(listener: socket.socket) -> tuple[socket.socket, int, bytes]:
@@ -67,7 +67,7 @@ def answer_initial_query(listener: socket.socket, traffic: list[int]) -> None:
             owner = b"" if expected == 0 else OWNER
             expected_arguments = native_bytes(owner)
             if expected == 0:
-                expected_arguments += struct.pack("<H", 1)
+                expected_arguments += struct.pack("<H", 2)
             assert (operation, arguments) == (expected, expected_arguments)
             traffic.append(operation)
             send_reply(peer, operation, result)
@@ -103,13 +103,13 @@ def test_cancelled_handshake_owner_releases_sibling_negotiation(
                 """Require handshake closure before accepting the sibling's new attempt."""
                 peer, operation, arguments = accept_frame(listener)
                 with peer:
-                    assert (operation, arguments) == (0, native_bytes(b"") + struct.pack("<H", 1))
+                    assert (operation, arguments) == (0, native_bytes(b"") + struct.pack("<H", 2))
                     traffic.append(operation)
                     loop.call_soon_threadsafe(admitted.set)
                     assert peer.recv(1) == b"", "cancelled negotiation retained its socket"
                 peer, operation, arguments = accept_frame(listener)
                 with peer:
-                    assert (operation, arguments) == (0, native_bytes(b"") + struct.pack("<H", 1))
+                    assert (operation, arguments) == (0, native_bytes(b"") + struct.pack("<H", 2))
                     traffic.append(operation)
                     assert release_sibling.wait(0.7), "cancelled owner did not finish draining"
                     send_reply(peer, operation, session_catalog())
@@ -317,7 +317,7 @@ def test_cancelled_lost_mutation_reply_reports_possible_effects_without_retry(
                             backend.settimeout(0.7)
                             backend.connect(server + ".native")
                             backend.sendall(
-                                struct.pack("<4sHHI", b"TMXD", 1, operation, len(arguments))
+                                struct.pack("<4sHHI", b"TMXD", 2, operation, len(arguments))
                                 + arguments
                             )
                             forwarded.append(operation)
@@ -326,7 +326,7 @@ def test_cancelled_lost_mutation_reply_reports_possible_effects_without_retry(
                             assert reply.startswith(native_bytes(owner) + struct.pack("<HI", 0, 0))
                             if operation == 0:
                                 peer.sendall(
-                                    struct.pack("<4sHHI", b"TMXD", 1, operation, len(reply)) + reply
+                                    struct.pack("<4sHHI", b"TMXD", 2, operation, len(reply)) + reply
                                 )
                             else:
                                 loop.call_soon_threadsafe(committed.set)

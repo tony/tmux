@@ -1,5 +1,7 @@
 #pragma once
 
+#include "pane/copy_mode_backing.hpp"
+
 #include <tmux_cxx/pane/copy_cursor_destination.hpp>
 #include <tmux_cxx/pane/copy_cursor_direction.hpp>
 #include <tmux_cxx/pane/copy_position.hpp>
@@ -36,13 +38,9 @@ struct CopyModeState {
     std::uint32_t viewport_top;                   ///< Absolute first visible backing row.
     std::optional<CopyPosition> selection_anchor; ///< Anchor whose endpoint is the current cursor.
     std::uint32_t retained_rows;                  ///< Current backing row count after any reflow.
-    std::uint32_t source_history_lines;           ///< Retained primary-history rows at entry.
-    std::uint64_t source_revision;                ///< Program parser revision captured on entry.
-    std::uint64_t revision;                       ///< Mode display sequence independent of parsing.
+    CopyModeSource source;  ///< Source-qualified capture evidence, separate from view freshness.
+    std::uint64_t revision; ///< Mode display sequence independent of parsing.
     WindowModeKeys highlight_keys; ///< Selection-highlight convention captured on entry.
-    bool complete;                 ///< Completeness of the captured parser state.
-    bool history_gap;              ///< Captured evidence of a discarded history prefix.
-    bool alternate_screen;         ///< Whether entry captured the active alternate screen.
     /** @brief Compare copied mode metadata without retaining backing-row references. */
     bool operator==(const CopyModeState &) const = default;
 };
@@ -54,6 +52,12 @@ class CopyMode {
     /** @brief Validate and own chronological backing while caching entry-time highlight keys. */
     static Result<CopyMode> capture(terminal::TerminalHistorySnapshot backing,
                                     WindowModeKeys highlight_keys);
+    /** @brief Validate source-qualified rows without inventing program-history evidence. */
+    static Result<CopyMode> capture(CopyModeBacking backing, WindowModeKeys highlight_keys);
+    /** @brief Reflow raw command rows to the current view, preserving surviving source positions;
+     * resets clear navigation and selection. */
+    Result<bool> refresh_command_output(CopyModeBacking backing, std::uint64_t discarded_rows,
+                                        bool reset_backing, WindowModeKeys keys);
     /** @brief Move a counted relative cursor using the current window's key convention. */
     Result<bool> move(CopyCursorDirection direction, std::uint32_t count, WindowModeKeys keys);
     /** @brief Move directly to an uncounted logical-line or history boundary. */
@@ -74,8 +78,13 @@ class CopyMode {
     const CopyModeState &state() const { return state_; }
 
   private:
+    /** @brief Retain physical command-row boundaries without duplicating captured cells. */
+    struct CommandSourceRow {
+        std::uint32_t used_columns; ///< Written cell extent at the fixed parser geometry.
+        bool continuation;          ///< This physical row continues its predecessor.
+    };
     /** @brief Initialize owned backing after capture has validated its dimensions and cells. */
-    CopyMode(terminal::TerminalHistorySnapshot backing, WindowModeKeys highlight_keys);
+    CopyMode(CopyModeBacking backing, WindowModeKeys highlight_keys);
     /** @brief Measure the visible row extent after source-defined trailing-space trimming. */
     std::uint32_t line_length(std::uint32_t row) const;
     /** @brief Resolve the current key-style cursor limit for one backing row. */
@@ -84,8 +93,12 @@ class CopyMode {
     void reveal_cursor();
     /** @brief Record a visible state change while preserving the captured source revision. */
     bool record_change(const CopyModeState &previous);
-    terminal::TerminalHistorySnapshot backing_; ///< Owned original-width chronological rows.
-    CopyModeState state_;                ///< Cursor, selection, viewport, and source evidence.
+    std::vector<terminal::TerminalLine> rows_; ///< Owned chronological cells at retained widths.
+    std::vector<CommandSourceRow>
+        command_source_rows_; ///< Previous raw command capture used to rebase source positions.
+    terminal::CellSize source_size_; ///< Entry parser geometry, independent of the resized view.
+    std::uint32_t content_rows_;     ///< Repacked source rows, excluding synthetic display padding.
+    CopyModeState state_;            ///< Cursor, selection, viewport, and source evidence.
     std::uint32_t preferred_column_ = 0; ///< Horizontal goal retained across vertical movement.
     std::uint32_t previous_line_length_ =
         0; ///< Prior row extent used by tmux's end-of-line affinity.

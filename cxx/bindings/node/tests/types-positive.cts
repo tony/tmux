@@ -2,6 +2,9 @@ import {
   ServerConnection,
   type ConnectionOptions,
   type CopyModeSnapshot,
+  type CopyModeSource,
+  type ProgramHistorySource,
+  type CommandOutputSource,
   type CopyModeStateSnapshot,
   type CopyPosition,
   type CopySelectionSnapshot,
@@ -141,6 +144,21 @@ async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
     const cursor: CopyPosition = copyMode.cursor;
     const selection: CopySelectionSnapshot | null = copyMode.selection;
     const displayRevision: bigint = copySnapshot.displayRevision;
+    const source: CopyModeSource = copyMode.source;
+    const sourceRevision: bigint = source.revision;
+    const sourceComplete: boolean = source.complete;
+    if (source.kind === "program_history") {
+      const program: ProgramHistorySource = source;
+      const historyLines: number = program.historyLines;
+      const alternate: boolean = program.alternateScreen;
+      const historyGap: boolean = program.historyGap;
+      void [historyLines, alternate, historyGap];
+    } else {
+      const command: CommandOutputSource = source;
+      const discarded: boolean = command.prefixDiscarded;
+      void discarded;
+    }
+    void [sourceRevision, sourceComplete];
     void cursor;
     void selection;
     void displayRevision;

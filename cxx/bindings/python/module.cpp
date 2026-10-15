@@ -51,6 +51,7 @@ NB_MODULE(_native, module) {
     namespace docs = tmux_cxx::binding_documentation;
     using tmux_cxx::ClientId;
     using tmux_cxx::ClientSnapshot;
+    using tmux_cxx::CommandOutputSource;
     using tmux_cxx::CopyCursorDestination;
     using tmux_cxx::CopyCursorDirection;
     using tmux_cxx::CopyModeSnapshot;
@@ -68,6 +69,7 @@ NB_MODULE(_native, module) {
     using tmux_cxx::PaneStatusSnapshot;
     using tmux_cxx::PaneTextSnapshot;
     using tmux_cxx::PasteBufferSnapshot;
+    using tmux_cxx::ProgramHistorySource;
     using tmux_cxx::ServerConnection;
     using tmux_cxx::SessionClosedEvent;
     using tmux_cxx::SessionCreatedEvent;
@@ -410,6 +412,21 @@ NB_MODULE(_native, module) {
     nb::class_<CopySelectionSnapshot>(module, "CopySelectionSnapshot", docs::copy_selection_type)
         .def_ro("anchor", &CopySelectionSnapshot::anchor, docs::copy_selection_anchor)
         .def_ro("end", &CopySelectionSnapshot::end, docs::copy_selection_end);
+    nb::class_<ProgramHistorySource>(module, "ProgramHistorySource",
+                                     docs::program_history_source_type)
+        .def_ro("revision", &ProgramHistorySource::revision, docs::program_history_source_revision)
+        .def_ro("history_lines", &ProgramHistorySource::history_lines,
+                docs::program_history_source_history_lines)
+        .def_ro("alternate_screen", &ProgramHistorySource::alternate_screen,
+                docs::program_history_source_alternate_screen)
+        .def_ro("complete", &ProgramHistorySource::complete, docs::program_history_source_complete)
+        .def_ro("history_gap", &ProgramHistorySource::history_gap,
+                docs::program_history_source_history_gap);
+    nb::class_<CommandOutputSource>(module, "CommandOutputSource", docs::command_output_source_type)
+        .def_ro("revision", &CommandOutputSource::revision, docs::command_output_source_revision)
+        .def_ro("complete", &CommandOutputSource::complete, docs::command_output_source_complete)
+        .def_ro("prefix_discarded", &CommandOutputSource::prefix_discarded,
+                docs::command_output_source_prefix_discarded);
     nb::class_<CopyModeStateSnapshot>(module, "CopyModeStateSnapshot", docs::copy_mode_state_type)
         .def_ro("rows", &CopyModeStateSnapshot::rows, docs::copy_mode_state_rows)
         .def_ro("columns", &CopyModeStateSnapshot::columns, docs::copy_mode_state_columns)
@@ -419,15 +436,7 @@ NB_MODULE(_native, module) {
                 docs::copy_mode_state_viewport_top)
         .def_ro("cursor", &CopyModeStateSnapshot::cursor, docs::copy_mode_state_cursor)
         .def_ro("selection", &CopyModeStateSnapshot::selection, docs::copy_mode_state_selection)
-        .def_ro("source_revision", &CopyModeStateSnapshot::source_revision,
-                docs::copy_mode_state_source_revision)
-        .def_ro("source_history_lines", &CopyModeStateSnapshot::source_history_lines,
-                docs::copy_mode_state_source_history_lines)
-        .def_ro("alternate_screen", &CopyModeStateSnapshot::alternate_screen,
-                docs::copy_mode_state_alternate_screen)
-        .def_ro("complete", &CopyModeStateSnapshot::complete, docs::copy_mode_state_complete)
-        .def_ro("history_gap", &CopyModeStateSnapshot::history_gap,
-                docs::copy_mode_state_history_gap)
+        .def_ro("source", &CopyModeStateSnapshot::source, docs::copy_mode_state_source)
         .def_ro("mode_keys", &CopyModeStateSnapshot::mode_keys, docs::copy_mode_state_mode_keys)
         .def_ro("highlight_keys", &CopyModeStateSnapshot::highlight_keys,
                 docs::copy_mode_state_highlight_keys)

@@ -50,7 +50,7 @@ void expect_mode_unchanged(const CopyModeSnapshot &before, const CopyModeSnapsho
     EXPECT_EQ(after.mode->backing_lines, before.mode->backing_lines);
     EXPECT_EQ(after.mode->cursor, before.mode->cursor);
     EXPECT_EQ(after.mode->viewport_top, before.mode->viewport_top);
-    EXPECT_EQ(after.mode->source_revision, before.mode->source_revision);
+    EXPECT_EQ(after.mode->source, before.mode->source);
     ASSERT_EQ(after.mode->selection.has_value(), before.mode->selection.has_value());
     if (before.mode->selection) {
         EXPECT_EQ(after.mode->selection->anchor, before.mode->selection->anchor);
@@ -213,14 +213,14 @@ TEST(PaneCopyResize, ProgramEofPreservesCopyEntryResizeAndCancel) {
     const auto entered = server.copy_mode(session->pane);
     ASSERT_TRUE(entered);
     ASSERT_TRUE(entered->mode);
-    EXPECT_EQ(entered->mode->source_revision, retained->revision);
+    EXPECT_EQ(std::get<ProgramHistorySource>(entered->mode->source).revision, retained->revision);
     ASSERT_TRUE(LatestClientWindowSize::apply(server, session->id, {12, 40}));
     const auto resized = server.copy_mode(session->pane);
     ASSERT_TRUE(resized);
     ASSERT_TRUE(resized->mode);
     EXPECT_EQ(resized->mode->rows, 12U);
     EXPECT_EQ(resized->mode->columns, 40U);
-    EXPECT_EQ(resized->mode->source_revision, entered->mode->source_revision);
+    EXPECT_EQ(resized->mode->source, entered->mode->source);
     EXPECT_GT(resized->display_revision, entered->display_revision);
     // Copy resize retains all backing rows and puts this history cursor at the viewport top.
     EXPECT_EQ(resized->mode->backing_lines, 24U);

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "pane/copy_mode.hpp"
+#include "pane/pane_copy_mode.hpp"
 #include "pane/pane_output_buffer.hpp"
 #include "pane/pane_program_input.hpp"
 #include "platform/posix/owned_fd.hpp"
@@ -38,9 +38,17 @@ struct Pane {
     /** @brief Copy the pane's displayed cells and cursor without exposing parser or program facts.
      */
     PaneScreenSnapshot screen_snapshot() const;
+    /** @brief Append printed command bytes without changing program parsing or input; empty output
+     * preserves the current view.
+     *
+     * Invalid keys or oversized text preserve the view. Parser failure exposes incomplete command
+     * backing and returns the original error after any parsing effects. */
+    Result<bool> append_command_output(std::string_view bytes, WindowModeKeys keys);
+    /** @brief Release the pane view and its command parser, restoring the live program display. */
+    bool cancel_copy_mode() noexcept;
     /** @brief Advance pane display freshness after a committed copy-mode change. */
     void touch_copy_display() noexcept;
-    /** @brief Combine the selected source revision with committed copy-display changes. */
+    /** @brief Read pane-owned freshness, observing only the currently displayed source. */
     std::uint64_t display_revision() const noexcept;
     PaneId id;               ///< Stable server-local pane identity.
     WindowId window;         ///< Shared window that exclusively owns this pane.
@@ -48,7 +56,7 @@ struct Pane {
     PaneOutputBuffer output; ///< Bounded raw PTY stream with absolute observation cursors.
     terminal::TerminalState
         terminal; ///< Retained parser, screen, and history independent of raw retention.
-    std::optional<CopyMode>
+    std::optional<PaneCopyMode>
         copy_mode;                  ///< Pane-owned frozen display retained through client disposal.
     PaneProgramInput program_input; ///< Ordered input awaiting nonblocking PTY delivery.
     bool exit_drained = false;    ///< Completed child's final output is retained until publication.
@@ -56,7 +64,8 @@ struct Pane {
                                   ///< output is parsed.
 
   private:
-    std::uint64_t copy_display_changes_ =
-        0; ///< Committed mode changes accumulated across entry and exit.
+    mutable std::uint64_t display_revision_ = 0; ///< Pane-owned display sequence across sources.
+    mutable std::uint64_t displayed_source_revision_ = 0; ///< Last observed chosen-source revision.
+    mutable bool displayed_copy_mode_ = false;            ///< Last observed display owner.
 };
 } // namespace tmux_cxx

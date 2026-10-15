@@ -4,7 +4,7 @@
 
 namespace tmux_cxx::protocol::native {
 constexpr std::uint16_t protocol_version =
-    1; ///< Native protocol revision, separate from stock tmux.
+    2; ///< Native protocol revision, separate from stock tmux.
 constexpr OperationDescription handshake_description{
     OperationId{0}, "connection.handshake",
     OperationEffect::query}; ///< Reserved negotiation frame.
@@ -21,7 +21,7 @@ constexpr std::uint64_t known_capabilities =
     capability_mask(Capability::window_names) | capability_mask(Capability::window_options) |
     capability_mask(Capability::copy_mode) | capability_mask(Capability::pane_zoom) |
     capability_mask(Capability::wait_channels) | capability_mask(Capability::startup_configuration);
-///< Declared native capability bits in version one.
+///< Declared native capability bits in version two.
 
 /** @brief Own a server-advertised operation without retaining received traffic. */
 struct AdvertisedOperation {

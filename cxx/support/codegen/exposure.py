@@ -89,6 +89,7 @@ KINDS = {
         "std::optional<CopyModeStateSnapshot>",
         "CopyModeStateSnapshot | null",
     ),
+    "copy_mode_source": ("CopyModeSource", "CopyModeSource"),
     "copy_mode": ("CopyModeSnapshot", "CopyModeSnapshot"),
     "pane": ("PaneSnapshot", "PaneSnapshot"),
     "panes": ("std::vector<PaneSnapshot>", "PaneSnapshot[]"),
@@ -499,6 +500,9 @@ def compiled_contract(exposure: Exposure) -> str:
             for index, name in enumerate(mode_names)
         ]
     for variant in exposure.variants:
+        lines.append(
+            f"static_assert(std::variant_size_v<{variant.type}> == {len(variant.alternatives)});"
+        )
         for index, alternative in enumerate(variant.alternatives):
             lines.append(
                 f"static_assert(std::is_same_v<std::variant_alternative_t<{index}, "

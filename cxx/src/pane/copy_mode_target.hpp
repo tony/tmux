@@ -26,7 +26,7 @@ inline Result<CopyMode *> active_copy_mode(Pane &pane) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "pane is not in copy mode"});
     }
-    return &*pane.copy_mode;
+    return &pane.copy_mode->view;
 }
 /** @brief Reject unknown copy-choice wire representations before invoking their typed operation. */
 template <class Choice>

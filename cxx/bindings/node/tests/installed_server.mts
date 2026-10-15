@@ -85,6 +85,7 @@ async function exerciseInstalledServer(): Promise<void> {
     assert.equal(previousCopy.serverInstance, owner);
     assert.equal(previousCopy.pane, pane);
     assert(previousCopy.mode && previousCopy.mode.selection, "installed copy state was lost");
+    assert(previousCopy.mode.source.kind === "program_history");
     assert.equal(previousCopy.mode.selection.end.column, 2);
     const defaults = await connection.windowOptions(null);
     assert.equal(defaults.window, null);
@@ -189,7 +190,8 @@ async function exerciseInstalledServer(): Promise<void> {
     );
     const arrangedCopy = await connection.copyMode(pane);
     assert(arrangedCopy.mode, "layout resize removed the shared copy mode");
-    assert.equal(arrangedCopy.mode.sourceRevision, previousCopy.mode.sourceRevision);
+    assert(arrangedCopy.mode.source.kind === "program_history");
+    assert.equal(arrangedCopy.mode.source.revision, previousCopy.mode.source.revision);
     assert.equal(arrangedCopy.mode.selection, null);
     assert.equal(arrangedCopy.mode.modeKeys, firstRuntime ? "vi" : "emacs");
     assert.equal(arrangedCopy.mode.highlightKeys, "emacs");

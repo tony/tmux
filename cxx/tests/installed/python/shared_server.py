@@ -217,10 +217,12 @@ def observe_session(socket: str, record: Path) -> None:
         )
         retained = observer.copy_mode(pane_id)
         assert retained.mode is not None
-        assert retained.mode.source_revision == copied.mode.source_revision
+        assert isinstance(retained.mode.source, tmux_cxx.ProgramHistorySource)
+        assert isinstance(copied.mode.source, tmux_cxx.ProgramHistorySource)
+        assert retained.mode.source.revision == copied.mode.source.revision
         assert retained.mode.lines == copied.mode.lines
         assert retained.display_revision == copied.display_revision
-        assert observer.read_pane_text(pane_id).revision > copied.mode.source_revision
+        assert observer.read_pane_text(pane_id).revision > copied.mode.source.revision
         observer.cancel_copy_mode(pane_id)
         assert observer.copy_mode(pane_id).mode is None
 
