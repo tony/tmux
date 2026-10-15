@@ -685,6 +685,67 @@ def test_stock_control_attachment_streams_new_pane_output(server: str, fixture: 
                 client.wait(timeout=0.15)
 
 
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_stock_control_drains_large_final_output_before_natural_exit(
+    server: str, fixture: str
+) -> None:
+    """Publish every final program byte before closing the attached control channel and session."""
+    with tmux_cxx.ServerConnection(server) as observer:
+        session = observer.create_session(
+            "control-exit",
+            "stty -echo; printf 'bulk-ready\\n'; IFS= read -r gate; "
+            "printf '%098304d%s\\n' 0 FINAL-OUTPUT; exit 7",
+        )
+        observer.wait_pane_output(session.pane, b"bulk-ready", 500)
+        cursor = observer.observe_sessions().next_event
+        client = subprocess.Popen(
+            [
+                os.environ[fixture],
+                "-N",
+                "-f",
+                "/dev/null",
+                "-S",
+                server,
+                "-C",
+                "attach-session",
+                "-t",
+                session.name,
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=stock_fixture_environment(os.environ[fixture]),
+        )
+        assert client.stdin is not None and client.stdout is not None and client.stderr is not None
+        try:
+            read_control_until(
+                client.stdout.fileno(), f"%session-changed ${session.id} {session.name}".encode()
+            )
+            observer.send_pane_input(session.pane, b"go\n")
+            output = read_control_until(client.stdout.fileno(), b"%exit")
+            prefix = f"%output %{session.pane} ".encode()
+            payload = b"".join(
+                line.removeprefix(prefix) for line in output.splitlines() if line.startswith(prefix)
+            )
+            assert payload == b"0" * 98304 + b"FINAL-OUTPUT\\015\\012"
+            assert output.rindex(prefix) < output.index(b"%sessions-changed\n")
+            assert output.index(b"%sessions-changed\n") < output.index(b"%exit")
+            assert client.wait(timeout=0.7) == 0, client.stderr.read()
+            changes = observer.wait_session_events(cursor, 500)
+            assert len(changes.records) == 1
+            closed = changes.records[0].event
+            assert isinstance(closed, tmux_cxx.SessionClosedEvent)
+            assert closed.session == session.id and closed.name == session.name
+            assert observer.sessions() == [] and observer.clients() == []
+        finally:
+            if client.poll() is None:
+                client.kill()
+                client.wait(timeout=0.15)
+            client.stdin.close()
+            client.stdout.close()
+            client.stderr.close()
+
+
 def test_stock_command_before_identification_has_no_effects(server: str) -> None:
     """An unprofiled command closes conservatively before creating a session."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:

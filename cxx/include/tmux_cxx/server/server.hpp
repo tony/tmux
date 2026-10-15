@@ -254,6 +254,7 @@ class Server {
     friend class ClientViewRefresh;
     friend class LatestClientWindowSize;
     friend class PaneOutputReader;
+    friend class PaneExit;
     friend class SessionEventReader;
     friend class SessionSelection;
     friend class SessionActivity;

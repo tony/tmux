@@ -13,6 +13,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 
 import pytest
+import tmux_cxx
 
 from tests.compat.test_stock_clients import discard_terminal_output, read_terminal_until
 from tests.compat.test_stock_reads import owned_read_reference
@@ -49,7 +50,7 @@ def terminal_server(
 
 @contextmanager
 def terminal_client(
-    socket: str, profile: str | None, target: str
+    socket: str, profile: str | None, target: str, *, stock_binary: str | None = None
 ) -> Generator[tuple[int, int, subprocess.Popen[bytes]]]:
     """Own a real terminal attachment and verify complete terminal restoration after its exit."""
     master, slave = os.openpty()
@@ -58,11 +59,15 @@ def terminal_client(
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 8, 60, 0, 0))
         original_mode = termios.tcgetattr(inspection)
         original_flags = fcntl.fcntl(inspection, fcntl.F_GETFL)
-        arguments = [os.environ["TMUX_CXX_DAEMON"], "--socket", socket]
-        if profile is not None:
-            arguments.extend(["--profile", profile])
+        if stock_binary is None:
+            arguments = [os.environ["TMUX_CXX_DAEMON"], "--socket", socket]
+            if profile is not None:
+                arguments.extend(["--profile", profile])
+            environment = fixture_environment()
+        else:
+            arguments = [stock_binary, "-N", "-f", "/dev/null", "-S", socket]
+            environment = stock_fixture_environment(stock_binary)
         arguments.extend(["attach", "-t", target])
-        environment = fixture_environment()
         environment["TERM"] = "xterm-256color"
         with subprocess.Popen(
             arguments,
@@ -98,6 +103,42 @@ def client_marker(master: int, client: subprocess.Popen[bytes], marker: bytes) -
             raise
         assert client.stderr is not None
         raise AssertionError(f"{failure}; client stderr: {client.stderr.read()!r}") from None
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    [None, "TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"],
+    ids=["cxx", "3.4", "3.7"],
+)
+def test_terminal_clients_exit_when_last_shell_exits(
+    tmp_path_factory: pytest.TempPathFactory, fixture: str | None
+) -> None:
+    """Exit the last shell, close its session once, and restore each real terminal client."""
+    socket = tmp_path_factory.mktemp("terminal-exit") / "socket"
+    with terminal_server(socket, "cxx"), tmux_cxx.ServerConnection(str(socket)) as observer:
+        session = observer.create_session(
+            "exiting", "stty -echo; printf 'exit-ready\\n'; exec /bin/sh"
+        )
+        cursor = observer.observe_sessions().next_event
+        binary = os.environ[fixture] if fixture is not None else None
+        with terminal_client(str(socket), None, "exiting", stock_binary=binary) as (
+            master,
+            _,
+            client,
+        ):
+            client_marker(master, client, b"exit-ready")
+            os.write(master, b"exit 7\r")
+            assert client.wait(timeout=0.75) == 0
+            client_marker(master, client, b"[exited]")
+            changes = observer.wait_session_events(cursor, 500)
+            assert len(changes.records) == 1
+            closed = changes.records[0].event
+            assert isinstance(closed, tmux_cxx.SessionClosedEvent)
+            assert closed.session == session.id and closed.name == "exiting"
+            assert observer.sessions() == []
+            with pytest.raises(tmux_cxx.TmuxError) as stale:
+                observer.pane_status(session.pane)
+            assert stale.value.code == "not_found"
 
 
 @pytest.mark.parametrize("target", ["cxx", "3.4", "3.7"])

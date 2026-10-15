@@ -15,11 +15,16 @@
 namespace tmux_cxx {
 /** @brief Own a pane's PTY and retained output independently of program termination and reaping. */
 struct Pane {
+    /** @brief Distinguish input-reply ordering, an empty kernel stream, budget exhaustion, and PTY
+     * closure. */
+    enum class PtyReadProgress { blocked, empty, exhausted, closed };
     /** @brief Bind a newly allocated pane to one owning window and initial terminal geometry. */
     Pane(PaneId identity, WindowId owner, terminal::CellSize size)
         : id(identity), window(owner), terminal(size) {}
-    /** @brief Advance queued input and available output within separate 64-KiB byte budgets. */
-    void advance_pty_io();
+    /** @brief Advance queued input and available output within separate 64-KiB byte budgets.
+     *
+     * Output IO failures can follow delivered input or retained output bytes. */
+    Result<PtyReadProgress> advance_pty_io();
     /** @brief Admit user bytes after earlier terminal replies; reject insufficient queue capacity
      * without admitting user bytes. */
     Result<void> admit_program_input(std::string_view bytes);
@@ -46,8 +51,9 @@ struct Pane {
     std::optional<CopyMode>
         copy_mode;                  ///< Pane-owned frozen display retained through client disposal.
     PaneProgramInput program_input; ///< Ordered input awaiting nonblocking PTY delivery.
-    std::string terminal_replies;   ///< Earlier query replies awaiting input capacity before later
-                                    ///< output is parsed.
+    bool exit_drained = false;    ///< Completed child's final output is retained until publication.
+    std::string terminal_replies; ///< Earlier query replies awaiting input capacity before later
+                                  ///< output is parsed.
 
   private:
     std::uint64_t copy_display_changes_ =

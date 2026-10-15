@@ -6,6 +6,7 @@
 #include "configuration/server_source_files.hpp"
 #include "configuration/server_startup_configuration.hpp"
 #include "connection/server_socket_lock.hpp"
+#include "pane/pane_exit.hpp"
 #include "platform/posix/errno_error.hpp"
 #include "platform/posix/owned_fd.hpp"
 #include "protocol/native/framing.hpp"
@@ -387,6 +388,26 @@ void advance_stock_client_protocols(Server &server, std::vector<AcceptedConnecti
             connection, client_protocol->advance_server_driven_output(server, *client_snapshot));
     }
 }
+/** @brief Resume admitted native requests against current output, closure, and committed session
+ * facts. */
+void resume_native_replies(Server &server, std::vector<AcceptedConnection> &connections) {
+    for (auto &connection : connections) {
+        if (auto *native_request = std::get_if<NativeRequestState>(&connection.protocol_state);
+            connection.closure != ConnectionClosure::immediate && native_request &&
+            native_request->pending_reply) {
+            auto completed = native_request->pending_reply->resume(server);
+            if (!completed) {
+                queue_native_reply(connection, server, native_request->request_operation,
+                                   std::unexpected(completed.error()));
+                native_request->pending_reply.reset();
+            } else if (*completed) {
+                queue_native_reply(connection, server, native_request->request_operation,
+                                   std::move(**completed));
+                native_request->pending_reply.reset();
+            }
+        }
+    }
+}
 } // namespace
 
 int run_server(const std::string &stock_socket_path, int readiness_descriptor,
@@ -458,9 +479,15 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
         readiness_signal.reset();
     }
     bool running = true;
+    std::optional<TmuxError> pane_exit_failure;
     while (running) {
         source_files.advance();
         server.reap_pane_programs();
+        const auto completed_panes = PaneExit::collect_ready(server);
+        if (!completed_panes) {
+            pane_exit_failure = completed_panes.error();
+            break;
+        }
         const auto now = Clock::now();
         dispose_closed_connections(server, connections, now);
         if (startup_configuration.started()) {
@@ -491,6 +518,8 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
                        .count()));
         }
         if (server_commands.has_runnable_work())
+            poll_timeout_ms = 0;
+        if (PaneExit::has_runnable_work(server))
             poll_timeout_ms = 0;
         if (const auto program_deadline = server.next_pane_program_deadline()) {
             const auto program_timeout_ms = static_cast<int>(std::max<std::int64_t>(
@@ -540,6 +569,11 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
             }
         }
         auto pane_pty_routes = server.pane_pty_descriptors();
+        std::erase_if(
+            pane_pty_routes,
+            /** @brief Reserve completed panes for the collector's single bounded drain this turn.
+             */
+            [&](const auto &route) { return PaneExit::collecting_output(server, route.first); });
         for (const auto &[pane_id, pty_descriptor] : pane_pty_routes) {
             const short pane_events = (server.pane_pty_read_blocked(pane_id) ? 0 : POLLIN) |
                                       (server.pane_pty_write_pending(pane_id) ? POLLOUT : 0);
@@ -675,22 +709,32 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
                                                                   api_catalogs->stock_commands,
                                                                   control_command_sequence));
         }
-        for (auto &connection : connections) {
-            if (auto *native_request = std::get_if<NativeRequestState>(&connection.protocol_state);
-                connection.closure != ConnectionClosure::immediate && native_request &&
-                native_request->pending_reply) {
-                auto completed = native_request->pending_reply->resume(server);
-                if (!completed) {
-                    queue_native_reply(connection, server, native_request->request_operation,
-                                       std::unexpected(completed.error()));
-                    native_request->pending_reply.reset();
-                } else if (*completed) {
-                    queue_native_reply(connection, server, native_request->request_operation,
-                                       std::move(**completed));
-                    native_request->pending_reply.reset();
-                }
+        resume_native_replies(server, connections);
+        dispose_closed_connections(server, connections, Clock::now());
+        bool pane_graph_changed = false;
+        for (const auto &tail : *completed_panes) {
+            const bool published = std::ranges::all_of(
+                connections,
+                /** @brief Require final subscribed raw bytes in bounded channels before graph
+                   retirement. */
+                [&](const AcceptedConnection &connection) {
+                    const auto *protocol =
+                        std::get_if<tmux_wire::AcceptedClientProtocol>(&connection.protocol_state);
+                    return connection.closure == ConnectionClosure::immediate || !protocol ||
+                           protocol->pane_output_queued(tail);
+                });
+            if (!published)
+                continue;
+            const auto removed = PaneExit::commit_ready(server, tail);
+            if (!removed && removed.error().code != TmuxErrorCode::not_found) {
+                pane_exit_failure = removed.error();
+                running = false;
+                break;
             }
+            pane_graph_changed = pane_graph_changed || removed.has_value();
         }
+        if (pane_graph_changed)
+            resume_native_replies(server, connections);
         if ((poll_descriptors[0].revents & POLLIN) != 0) {
             accept_connection(stock_listener.descriptor(), AcceptedProtocol::stock_tmux, server,
                               connections);
@@ -704,6 +748,8 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
     if (!stopped) {
         std::cerr << stopped.error().message << '\n';
     }
-    return stopped ? 0 : 1;
+    if (pane_exit_failure)
+        std::cerr << pane_exit_failure->message << '\n';
+    return stopped && !pane_exit_failure ? 0 : 1;
 }
 } // namespace tmux_cxx

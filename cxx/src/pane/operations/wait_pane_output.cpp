@@ -1,5 +1,6 @@
 #include <tmux_cxx/pane/operations/wait_pane_output.hpp>
 
+#include "pane/pane_exit.hpp"
 #include "protocol/native/framing.hpp"
 #include <tmux_cxx/server/server.hpp>
 
@@ -24,6 +25,9 @@ Result<WaitPaneOutput::Response> WaitPaneOutput::execute(Server &server, Request
         reply.string(*raw_output);
         return native::OperationReply{std::move(reply.bytes)};
     }
+    if (PaneExit::output_drained(server, request.pane))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::closed, "pane output ended before the requested match"});
     const auto wait_deadline = native::Clock::now() + std::chrono::milliseconds(request.timeout_ms);
     /** @brief Resume from retained pane output; complete only on a match, failure, or the owned
      * deadline. */
@@ -38,6 +42,9 @@ Result<WaitPaneOutput::Response> WaitPaneOutput::execute(Server &server, Request
             reply.string(*raw_output);
             return std::optional<native::Bytes>{std::move(reply.bytes)};
         }
+        if (PaneExit::output_drained(current_server, request.pane))
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::closed, "pane output ended before the requested match"});
         if (native::Clock::now() >= wait_deadline) {
             return std::unexpected(
                 TmuxError{TmuxErrorCode::timeout, "pane output deadline expired"});

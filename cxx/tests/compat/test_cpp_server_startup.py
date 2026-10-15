@@ -196,6 +196,41 @@ def test_bare_startup_and_new_keep_numeric_sessions_on_one_server(
     assert (workspace.root / "stock-unused/socket").read_bytes() == b"stock namespace sentinel"
 
 
+def test_last_shell_exit_retires_launched_daemon_after_final_connection(
+    startup_workspace: StartupWorkspace,
+) -> None:
+    """Restore the client on shell exit and retire its daemon after the final connection closes."""
+    workspace = startup_workspace
+    with startup_terminal(workspace) as (master, client):
+        os.write(master, b"stty -echo; printf '%s-%s\\n' EMPTY READY\n")
+        client_marker(master, client, b"EMPTY-READY")
+        daemon_pid = workspace.remember()
+        assert daemon_pid is not None
+        descriptor, endpoint = workspace.daemons[daemon_pid]
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as final_observer:
+            final_observer.settimeout(0.75)
+            final_observer.connect(str(endpoint) + ".native")
+            with tmux_cxx.ServerConnection(str(endpoint)) as observer:
+                sessions = observer.sessions()
+                assert len(sessions) == 1 and sessions[0].name == "0"
+                session = sessions[0]
+                cursor = observer.observe_sessions().next_event
+                os.write(master, b"exit 7\r")
+                assert client.wait(timeout=0.75) == 0
+                client_marker(master, client, b"[exited]")
+                changes = observer.wait_session_events(cursor, 500)
+                assert len(changes.records) == 1
+                closed = changes.records[0].event
+                assert isinstance(closed, tmux_cxx.SessionClosedEvent)
+                assert closed.session == session.id and closed.name == "0"
+                assert observer.sessions() == []
+        with selectors.DefaultSelector() as exited:
+            exited.register(descriptor, selectors.EVENT_READ)
+            assert exited.select(timeout=0.75), "empty launched daemon did not retire"
+        assert not endpoint.exists()
+        assert not Path(str(endpoint) + ".native").exists()
+
+
 def test_detached_new_and_rejected_admission_preserve_server_state(
     startup_workspace: StartupWorkspace,
 ) -> None:

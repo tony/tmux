@@ -1,5 +1,6 @@
 #include "pane/pane.hpp"
 
+#include "platform/posix/errno_error.hpp"
 #include "server/state.hpp"
 
 #include <algorithm>
@@ -12,11 +13,13 @@ namespace {
 constexpr std::size_t pty_io_byte_budget = 65536; ///< Per-direction work bound per turn.
 } // namespace
 
-void Pane::advance_pty_io() {
+Result<Pane::PtyReadProgress> Pane::advance_pty_io() {
+    if (pty.get() < 0)
+        return PtyReadProgress::closed;
     std::size_t remaining_input_bytes = pty_io_byte_budget;
     (void)flush_program_input(remaining_input_bytes);
     if (!terminal_replies.empty()) {
-        return;
+        return PtyReadProgress::blocked;
     }
     std::array<char, 8192> pty_output_chunk{};
     std::size_t output_bytes_read = 0;
@@ -33,19 +36,22 @@ void Pane::advance_pty_io() {
                 std::string_view(pty_output_chunk.data(), static_cast<std::size_t>(read_bytes)));
             (void)flush_program_input(remaining_input_bytes);
             if (!terminal_replies.empty()) {
-                return;
+                return PtyReadProgress::blocked;
             }
         } else if (read_bytes == 0 || (read_bytes < 0 && errno == EIO)) {
             pty.reset();
             program_input.close_admission();
             terminal_replies.clear();
-            return;
+            return PtyReadProgress::closed;
         } else if (read_bytes < 0 && errno == EINTR) {
             continue;
+        } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            return PtyReadProgress::empty;
         } else {
-            return;
+            return std::unexpected(posix::errno_error("pane PTY output"));
         }
     }
+    return PtyReadProgress::exhausted;
 }
 
 Result<void> Pane::admit_program_input(std::string_view bytes) {
@@ -102,7 +108,7 @@ std::vector<std::pair<PaneId, int>> Server::pane_pty_descriptors() const {
 void Server::advance_pane_pty_io(PaneId pane_id) {
     const auto pane_entry = state_->panes.find(pane_id);
     if (pane_entry != state_->panes.end()) {
-        pane_entry->second->advance_pty_io();
+        (void)pane_entry->second->advance_pty_io();
     }
 }
 

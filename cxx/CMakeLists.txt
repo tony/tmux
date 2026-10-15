@@ -341,7 +341,7 @@ add_library(tmux_cxx_server STATIC
   src/pane/operations/select_pane_command.cpp src/pane/pane_target.cpp
   src/pane/operations/resize_pane_command.cpp
   src/pane/program.cpp src/pane/pane_output_buffer.cpp src/pane/pane_output_reader.cpp
-  src/pane/pane_program_input.cpp src/pane/pty_io.cpp src/pane/terminal_resize.cpp
+  src/pane/pane_program_input.cpp src/pane/pty_io.cpp src/pane/pane_exit.cpp src/pane/terminal_resize.cpp
   src/pane/spawn_pane.cpp
   src/pane/terminal_geometry.cpp
   src/pane/pane_screen.cpp
@@ -581,6 +581,7 @@ if(TMUX_CXX_BUILD_NODE_BINDING)
 endif()
 
 if(BUILD_TESTING)
+  file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test_tmp")
   if(NOT EXISTS "${CMAKE_SOURCE_DIR}/_build/tools/googletest/CMakeLists.txt")
     message(FATAL_ERROR "Locked GoogleTest sources are required; run bootstrap --provision")
   endif()
@@ -608,6 +609,8 @@ if(BUILD_TESTING)
     tests/cpp/window_defaults_test.cpp tests/cpp/window_name_test.cpp
     tests/cpp/session_window_selection_test.cpp
     tests/cpp/read_layout_status_test.cpp
+    tests/cpp/pane_exit_test.cpp
+    tests/cpp/pane_exit_descendant_test.cpp
     tests/cpp/tmux_format_test.cpp
     tests/cpp/session_commands_test.cpp
     tests/cpp/control_channel_test.cpp
@@ -631,6 +634,8 @@ if(BUILD_TESTING)
   target_link_libraries(server_test PRIVATE tmux_cxx_server tmux_cxx_cli GTest::gtest_main)
   set_property(SOURCE tests/cpp/source_file_reader_test.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS TMUX_CXX_TEST_DAEMON="$<TARGET_FILE:tmux-cxx>")
+  set_property(SOURCE tests/cpp/pane_exit_descendant_test.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS TMUX_CXX_TEST_DIRECTORY="${CMAKE_CURRENT_BINARY_DIR}/test_tmp")
   # Source-reader tests execute the daemon; their compilation only needs its path.
   set_property(TARGET server_test APPEND PROPERTY LINK_DEPENDS "$<TARGET_FILE:tmux-cxx>")
   target_include_directories(server_test PRIVATE src)
@@ -663,7 +668,6 @@ if(BUILD_TESTING)
       "TMUX_CXX_STOCK_SERVER_CLIENT=$<TARGET_FILE:stock_server_client_test>"
       "TMUX_CXX_ADDON=$<TARGET_FILE:tmux_cxx_node>"
       "TMPDIR=${CMAKE_BINARY_DIR}/test_tmp" ${sanitizer_environment} ${sanitizer_binding_environment})
-    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test_tmp")
     add_test(NAME python-server COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-server"
       "${CMAKE_SOURCE_DIR}/tests/integration/test_server.py")
