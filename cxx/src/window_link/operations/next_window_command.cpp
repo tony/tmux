@@ -16,10 +16,19 @@ Result<commands::CommandOutcome> NextWindowCommand::execute(commands::CommandInv
     if (!session) {
         return std::unexpected(session.error());
     }
+    const auto links = ListWindowLinks::execute(invocation.server, {*session});
+    if (!links) {
+        return std::unexpected(links.error());
+    }
+    if (links->size() < 2) {
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "no next window"});
+    }
     const auto selected = NextWindow::execute(invocation.server, {*session});
     if (!selected) {
         return std::unexpected(selected.error());
     }
+    invocation.context.current =
+        commands::CommandTarget{selected->id, selected->link, selected->window, selected->pane};
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

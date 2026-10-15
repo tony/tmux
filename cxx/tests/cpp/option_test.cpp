@@ -299,7 +299,8 @@ TEST(CommandRegistry, SetOptionChangesInteractivePrefixThroughTypedSessionOperat
     ASSERT_TRUE(session);
     const auto client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(client);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
 
     std::vector<std::string> set_prefix{"set-option", "-g", "prefix", "C-a"};
     ASSERT_TRUE(command_catalog->invoke(invocation, set_prefix));
@@ -364,7 +365,8 @@ TEST(CommandRegistry, SetOptionTargetsOneSessionWithoutChangingInheritedPeers) {
     ASSERT_TRUE(inherited);
     const auto client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(client);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
 
     std::vector<std::string> set_global{"set-option", "-g", "prefix", "C-a"};
     ASSERT_TRUE(command_catalog->invoke(invocation, set_global));

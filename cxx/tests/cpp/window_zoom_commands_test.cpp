@@ -84,7 +84,8 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
     ASSERT_TRUE(client);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
     const std::string first_target = "%" + std::to_string(session->pane.value);
     const std::string second_target = "%" + std::to_string(second->id.value);
     const std::vector<std::string> zoom_first{"resizep", "-Z", "-t", first_target};

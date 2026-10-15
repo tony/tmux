@@ -40,6 +40,27 @@ const WindowLinkSnapshot *window_membership(const FormatSessionTarget &session, 
     const auto found = std::ranges::find(session.links, window, &WindowLinkSnapshot::window);
     return found == session.links.end() ? nullptr : &*found;
 }
+/** @brief Validate a stored default's live session, exact membership, shared window, and pane
+ * relationship. */
+Result<bool> valid_current_target(const FormatTargets &targets, const CommandTarget &current) {
+    for (const auto &session : targets.sessions) {
+        if (session.values.session.id != current.session)
+            continue;
+        const auto link =
+            std::ranges::find(session.links, current.window_link, &WindowLinkSnapshot::id);
+        if (link == session.links.end() || link->session != current.session ||
+            link->window != current.window)
+            return false;
+        auto panes = ListPanes::execute(targets.server, {current.window});
+        if (!panes) {
+            if (panes.error().code == TmuxErrorCode::not_found)
+                return false;
+            return std::unexpected(panes.error());
+        }
+        return std::ranges::find(*panes, current.pane, &PaneSnapshot::id) != panes->end();
+    }
+    return false;
+}
 /** @brief Resolve an identity through the attached session or its sole owning session context. */
 Result<FormatWindowTarget> resolve_window_identity(const FormatTargets &targets, WindowId window) {
     if (targets.attached) {
@@ -86,8 +107,12 @@ Result<FormatTargets> capture_format_targets(CommandInvocation &invocation) {
     }
     std::ranges::sort(*sessions, {}, &SessionSnapshot::name);
     FormatTargets captured{invocation.server, {}, std::nullopt};
-    const auto client = std::ranges::find(*clients, invocation.client, &ClientSnapshot::id);
-    if (client != clients->end()) {
+    if (invocation.context.client) {
+        const auto client =
+            std::ranges::find(*clients, *invocation.context.client, &ClientSnapshot::id);
+        if (client == clients->end())
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::not_found, "invoking client no longer exists"});
         captured.attached = client->session;
     }
     captured.sessions.reserve(sessions->size());
@@ -108,6 +133,13 @@ Result<FormatTargets> capture_format_targets(CommandInvocation &invocation) {
         captured.sessions.push_back({std::move(values), std::move(*links), selection->current_link,
                                      selection->previous_link});
     }
+    if (invocation.context.current) {
+        const auto valid = valid_current_target(captured, *invocation.context.current);
+        if (!valid)
+            return std::unexpected(valid.error());
+        if (*valid)
+            captured.current = invocation.context.current;
+    }
     return captured;
 }
 
@@ -127,6 +159,12 @@ Result<const FormatSessionTarget *> resolve_format_session(const FormatTargets &
             TmuxError{TmuxErrorCode::not_found, "target session no longer exists"});
     }
     if (!target) {
+        if (targets.current) {
+            for (const auto &session : targets.sessions) {
+                if (session.values.session.id == targets.current->session)
+                    return &session;
+            }
+        }
         if (targets.attached) {
             for (const auto &session : targets.sessions) {
                 if (session.values.session.id == *targets.attached) {
@@ -254,7 +292,14 @@ Result<FormatWindowTarget> resolve_format_target(const FormatTargets &targets,
         return std::unexpected(session.error());
     const WindowLinkSnapshot *membership = nullptr;
     std::optional<std::uint32_t> pane_index;
-    if (separator == std::string_view::npos) {
+    std::optional<PaneId> selected_pane;
+    if (!target && targets.current) {
+        const auto current = std::ranges::find((*session)->links, targets.current->window_link,
+                                               &WindowLinkSnapshot::id);
+        if (current != (*session)->links.end())
+            membership = &*current;
+        selected_pane = targets.current->pane;
+    } else if (separator == std::string_view::npos) {
         const auto current =
             std::ranges::find((*session)->links, (*session)->current, &WindowLinkSnapshot::id);
         if (current != (*session)->links.end())
@@ -287,7 +332,10 @@ Result<FormatWindowTarget> resolve_format_target(const FormatTargets &targets,
             return std::unexpected(
                 TmuxError{TmuxErrorCode::not_found, "pane index no longer exists in this window"});
         }
-        auto selected = select_format_pane(targets, *captured, captured->panes[*pane_index].id);
+        selected_pane = captured->panes[*pane_index].id;
+    }
+    if (selected_pane) {
+        auto selected = select_format_pane(targets, *captured, *selected_pane);
         if (!selected)
             return std::unexpected(selected.error());
     }

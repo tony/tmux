@@ -1,0 +1,446 @@
+#include "client/stock_client_lifecycle.hpp"
+#include "commands/command_list.hpp"
+#include "commands/command_queue.hpp"
+#include "commands/format_target.hpp"
+#include "commands/tmux_format.hpp"
+#include "pane/operations/select_pane_command.hpp"
+#include "protocol/native/operation_registry.hpp"
+#include "server/api_catalogs.hpp"
+#include "window_link/operations/next_window_command.hpp"
+#include "window_link/operations/select_window_command.hpp"
+
+#include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
+#include <tmux_cxx/server/server.hpp>
+
+#include <algorithm>
+#include <array>
+#include <gtest/gtest.h>
+#include <string>
+#include <utility>
+
+namespace tmux_cxx {
+namespace {
+/** @brief Attach one identified control client without allocating a terminal fixture. */
+Result<ClientId> attached_control_client(Server &server, SessionId session) {
+    const auto client = StockClientLifecycle::accept(server);
+    if (!client)
+        return std::unexpected(client.error());
+    auto compatibility = protocol::tmux::TmuxCompatibilityPolicy{}.assess(
+        protocol::tmux::legacy_profile,
+        protocol::tmux::ProtocolDirection::stock_client_to_cxx_server,
+        protocol::tmux::ConnectionMode::control);
+    const auto identified =
+        StockClientLifecycle::identify_command(server, *client, std::move(compatibility));
+    if (!identified)
+        return std::unexpected(identified.error());
+    const auto attached = server.attach_client(*client, session);
+    if (!attached)
+        return std::unexpected(attached.error());
+    return *client;
+}
+} // namespace
+
+/** @brief Current command targets select exact memberships and inactive panes without changing
+ * observed entity selections. */
+TEST(CommandTarget, CurrentPreservesMembershipAndPaneSelectionFacts) {
+    Server server;
+    const auto source = server.create_session("target-source", "/bin/cat");
+    const auto other = server.create_session("target-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto shared = server.link_window(source->window, other->id, 7);
+    const auto split =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    ASSERT_TRUE(shared && split);
+    const auto client = attached_control_client(server, source->id);
+    ASSERT_TRUE(client);
+    commands::CommandContext context{
+        *client, commands::CommandTarget{other->id, shared->id, source->window, source->pane}};
+    commands::CommandInvocation invocation{server, context};
+    const auto targets = commands::capture_format_targets(invocation);
+    ASSERT_TRUE(targets);
+    const auto session = commands::resolve_format_session(*targets, std::nullopt);
+    ASSERT_TRUE(session);
+    EXPECT_EQ((*session)->values.session.id, other->id);
+    const auto target = commands::resolve_format_target(*targets, std::nullopt);
+    ASSERT_TRUE(target);
+    const auto format = commands::TmuxFormat::compile(
+        "#{session_id}:#{window_index}:#{pane_id}:#{window_active}:#{pane_active}");
+    ASSERT_TRUE(format);
+    const auto rendered = format->expand(target->context);
+    ASSERT_TRUE(rendered);
+    EXPECT_EQ(*rendered, "$" + std::to_string(other->id.value) + ":7:%" +
+                             std::to_string(source->pane.value) + ":0:0");
+    const auto explicit_source = commands::resolve_format_target(*targets, "target-source:0");
+    ASSERT_TRUE(explicit_source);
+    EXPECT_EQ(explicit_source->context.session->session.id, source->id);
+    EXPECT_EQ(explicit_source->context.pane->pane.id, split->id);
+    EXPECT_EQ(server.session_window_selection(other->id)->current_link, other->link);
+    EXPECT_EQ(server.window(source->window)->pane, split->id);
+}
+
+/** @brief Invalid default relationships fall back to attachment, including unlinked memberships
+ * whose shared window remains alive. */
+TEST(CommandTarget, InvalidCurrentUsesLiveAttachmentFallback) {
+    Server server;
+    const auto source = server.create_session("fallback-source", "/bin/cat");
+    const auto other = server.create_session("fallback-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto shared = server.link_window(source->window, other->id, 7);
+    ASSERT_TRUE(shared);
+    const auto client = attached_control_client(server, source->id);
+    ASSERT_TRUE(client);
+    const commands::CommandTarget current{other->id, shared->id, source->window, source->pane};
+    commands::CommandContext context{*client, current};
+    commands::CommandInvocation invocation{server, context};
+    const auto valid_targets = commands::capture_format_targets(invocation);
+    ASSERT_TRUE(valid_targets);
+    const auto valid = commands::resolve_format_target(*valid_targets, std::nullopt);
+    ASSERT_TRUE(valid);
+    EXPECT_EQ(valid->context.window_link->link.id, shared->id);
+    const std::array mismatched{
+        commands::CommandTarget{source->id, shared->id, source->window, source->pane},
+        commands::CommandTarget{other->id, source->link, source->window, source->pane},
+        commands::CommandTarget{other->id, shared->id, other->window, other->pane},
+        commands::CommandTarget{other->id, shared->id, source->window, other->pane}};
+    for (const auto &candidate : mismatched) {
+        context.current = candidate;
+        const auto targets = commands::capture_format_targets(invocation);
+        ASSERT_TRUE(targets);
+        const auto fallback = commands::resolve_format_target(*targets, std::nullopt);
+        ASSERT_TRUE(fallback);
+        EXPECT_EQ(fallback->context.window_link->link.id, source->link);
+        EXPECT_EQ(fallback->context.pane->pane.id, source->pane);
+    }
+    context.current = current;
+    ASSERT_TRUE(server.unlink_window(shared->id));
+    ASSERT_TRUE(server.window(source->window));
+    const auto targets = commands::capture_format_targets(invocation);
+    ASSERT_TRUE(targets);
+    const auto fallback = commands::resolve_format_target(*targets, std::nullopt);
+    ASSERT_TRUE(fallback);
+    EXPECT_EQ(fallback->context.window_link->link.id, source->link);
+    const auto explicit_stale = commands::resolve_format_target(*targets, "fallback-other:7");
+    ASSERT_FALSE(explicit_stale);
+    EXPECT_EQ(explicit_stale.error().code, TmuxErrorCode::not_found);
+}
+
+/** @brief Clientless targeting permits sole-session defaults while explicit and stale client
+ * identities retain their failures. */
+TEST(CommandTarget, ClientAbsenceDiffersFromStaleIdentity) {
+    Server server;
+    const auto session = server.create_session("clientless-target", "/bin/cat");
+    ASSERT_TRUE(session);
+    commands::CommandContext context{};
+    commands::CommandInvocation invocation{server, context};
+    const auto targets = commands::capture_format_targets(invocation);
+    ASSERT_TRUE(targets);
+    const auto default_target = commands::resolve_format_target(*targets, std::nullopt);
+    ASSERT_TRUE(default_target);
+    EXPECT_EQ(default_target->context.session->session.id, session->id);
+    const auto explicit_missing = commands::resolve_format_target(*targets, "missing-target:0");
+    ASSERT_FALSE(explicit_missing);
+    EXPECT_EQ(explicit_missing.error().code, TmuxErrorCode::not_found);
+    const auto client = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(client);
+    context.client = *client;
+    StockClientLifecycle::disconnect(server, *client);
+    const auto stale_client = commands::capture_format_targets(invocation);
+    ASSERT_FALSE(stale_client);
+    EXPECT_EQ(stale_client.error().code, TmuxErrorCode::not_found);
+}
+
+/** @brief Successful stock selection changes suffix defaults, including the exact session
+ * membership. */
+TEST(CommandTarget, SelectionUpdatesQueuedDefaults) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto source = server.create_session("selection-source", "/bin/cat");
+    const auto other = server.create_session("selection-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto shared = server.link_window(source->window, other->id, 7);
+    const auto split =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    ASSERT_TRUE(shared && split);
+    ASSERT_TRUE(server.select_pane(source->pane));
+    const auto client = attached_control_client(server, source->id);
+    ASSERT_TRUE(client);
+    const commands::CommandContext context{
+        *client, commands::CommandTarget{source->id, source->link, source->window, source->pane}};
+    const std::array selections{std::pair{"select-pane -t %" + std::to_string(split->id.value),
+                                          "$" + std::to_string(source->id.value) + ":0:%" +
+                                              std::to_string(split->id.value) + "\n"},
+                                std::pair{std::string{"select-window -t selection-other:7"},
+                                          "$" + std::to_string(other->id.value) + ":7:%" +
+                                              std::to_string(split->id.value) + "\n"}};
+    for (const auto &[selection, expected] : selections) {
+        const auto list = commands::CommandList::from_control_text(
+            catalogs->stock_commands,
+            selection + "; display-message -p '#{session_id}:#{window_index}:#{pane_id}'");
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*list, context, commands::CommandSource::submitted));
+        const auto selected = queue.advance_one(server);
+        ASSERT_TRUE(selected && selected->outcome);
+        EXPECT_FALSE(selected->list_finished);
+        const auto displayed = queue.advance_one(server);
+        ASSERT_TRUE(displayed && displayed->outcome);
+        EXPECT_EQ(displayed->outcome->output, expected);
+        EXPECT_TRUE(queue.empty());
+    }
+    EXPECT_EQ(server.window(source->window)->pane, split->id);
+    EXPECT_EQ(server.session_window_selection(other->id)->current_link, shared->id);
+}
+
+/** @brief Reusing a definition copies each admission's target independently of the caller's later
+ * changes. */
+TEST(CommandTarget, AdmissionsRetainIndependentDefaults) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto first = server.create_session("admission-first", "/bin/cat");
+    const auto second = server.create_session("admission-second", "/bin/cat");
+    ASSERT_TRUE(first && second);
+    const auto list = commands::CommandList::from_control_text(
+        catalogs->stock_commands, "display-message -p '#{session_id}:#{pane_id}'");
+    ASSERT_TRUE(list);
+    commands::CommandQueue queue;
+    commands::CommandContext context{
+        std::nullopt, commands::CommandTarget{first->id, first->link, first->window, first->pane}};
+    ASSERT_TRUE(queue.enqueue(*list, context, commands::CommandSource::submitted));
+    context.current =
+        commands::CommandTarget{second->id, second->link, second->window, second->pane};
+    ASSERT_TRUE(queue.enqueue(*list, context, commands::CommandSource::submitted));
+    context.current.reset();
+    for (const auto &session : {*first, *second}) {
+        const auto displayed = queue.advance_one(server);
+        ASSERT_TRUE(displayed && displayed->outcome);
+        EXPECT_EQ(displayed->outcome->output, "$" + std::to_string(session.id.value) + ":%" +
+                                                  std::to_string(session.pane.value) + "\n");
+    }
+    EXPECT_TRUE(queue.empty());
+}
+
+/** @brief Successful splitting makes the new pane the default for later commands in the same
+ * admission. */
+TEST(CommandTarget, SplitUpdatesQueuedDefault) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto session = server.create_session("split-current", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto list = commands::CommandList::from_control_text(
+        catalogs->stock_commands, "split-window -t %" + std::to_string(session->pane.value) +
+                                      " /bin/cat; display-message -p '#{pane_id}'");
+    ASSERT_TRUE(list);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(
+        queue.enqueue(*list,
+                      {std::nullopt, commands::CommandTarget{session->id, session->link,
+                                                             session->window, session->pane}},
+                      commands::CommandSource::submitted));
+    const auto split = queue.advance_one(server);
+    ASSERT_TRUE(split && split->outcome);
+    const auto window = server.window(session->window);
+    ASSERT_TRUE(window);
+    ASSERT_NE(window->pane, session->pane);
+    const auto displayed = queue.advance_one(server);
+    ASSERT_TRUE(displayed && displayed->outcome);
+    EXPECT_EQ(displayed->outcome->output, "%" + std::to_string(window->pane.value) + "\n");
+}
+
+/** @brief Window navigation and selected creation propagate their resulting memberships into suffix
+ * defaults. */
+TEST(CommandTarget, WindowNavigationAndCreationUpdateQueuedDefaults) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto first = server.create_session("window-current", "/bin/cat");
+    ASSERT_TRUE(first);
+    const auto second = server.create_window(first->id, 4, "second", "/bin/cat");
+    ASSERT_TRUE(second);
+    for (const std::string command :
+         {"next-window -t window-current", "previous-window -t window-current",
+          "new-window -t window-current:7 -n created /bin/cat"}) {
+        ASSERT_TRUE(server.select_window(first->link));
+        const auto list = commands::CommandList::from_control_text(
+            catalogs->stock_commands,
+            command + "; display-message -p '#{window_index}:#{pane_id}'");
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(
+            queue.enqueue(*list,
+                          {std::nullopt, commands::CommandTarget{first->id, first->link,
+                                                                 first->window, first->pane}},
+                          commands::CommandSource::submitted));
+        const auto selected = queue.advance_one(server);
+        ASSERT_TRUE(selected && selected->outcome);
+        const auto current = server.sessions().front();
+        const auto links = server.window_links(first->id);
+        ASSERT_TRUE(links);
+        const auto membership = std::ranges::find(*links, current.link, &WindowLinkSnapshot::id);
+        ASSERT_NE(membership, links->end());
+        const auto displayed = queue.advance_one(server);
+        ASSERT_TRUE(displayed && displayed->outcome);
+        EXPECT_EQ(displayed->outcome->output, std::to_string(membership->index) + ":%" +
+                                                  std::to_string(current.pane.value) + "\n");
+    }
+}
+
+/** @brief Already selected entities and detached creation preserve an admission's independent
+ * current target. */
+TEST(CommandTarget, NoopSelectionAndDetachedCreationPreserveDefaults) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto source = server.create_session("unchanged-source", "/bin/cat");
+    const auto other = server.create_session("unchanged-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto split =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    ASSERT_TRUE(split);
+    const auto client = attached_control_client(server, source->id);
+    ASSERT_TRUE(client);
+    for (const auto &command :
+         std::array{"select-pane -t %" + std::to_string(split->id.value),
+                    std::string{"select-window -t unchanged-other:0"},
+                    std::string{"new-window -d -t unchanged-other:8 -n detached /bin/cat"},
+                    std::string{"new-session -d -s detached-current /bin/cat"}}) {
+        const auto list = commands::CommandList::from_control_text(
+            catalogs->stock_commands, command + "; display-message -p '#{session_id}:#{pane_id}'");
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*list,
+                                  {*client, commands::CommandTarget{source->id, source->link,
+                                                                    source->window, source->pane}},
+                                  commands::CommandSource::submitted));
+        const auto selected = queue.advance_one(server);
+        ASSERT_TRUE(selected && selected->outcome);
+        const auto displayed = queue.advance_one(server);
+        ASSERT_TRUE(displayed && displayed->outcome);
+        EXPECT_EQ(displayed->outcome->output, "$" + std::to_string(source->id.value) + ":%" +
+                                                  std::to_string(source->pane.value) + "\n");
+    }
+}
+
+/** @brief Successful attachment replaces the old command target with the attached session's
+ * selected membership. */
+TEST(CommandTarget, AttachmentUpdatesQueuedDefault) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto source = server.create_session("attach-source", "/bin/cat");
+    const auto other = server.create_session("attach-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto client = attached_control_client(server, source->id);
+    ASSERT_TRUE(client);
+    const auto list = commands::CommandList::from_control_text(
+        catalogs->stock_commands,
+        "attach-session -t attach-other; display-message -p '#{session_id}:#{pane_id}'");
+    ASSERT_TRUE(list);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(
+        *list,
+        {*client, commands::CommandTarget{source->id, source->link, source->window, source->pane}},
+        commands::CommandSource::submitted));
+    const auto attached = queue.advance_one(server);
+    ASSERT_TRUE(attached && attached->outcome);
+    const auto displayed = queue.advance_one(server);
+    ASSERT_TRUE(displayed && displayed->outcome);
+    EXPECT_EQ(displayed->outcome->output, "$" + std::to_string(other->id.value) + ":%" +
+                                              std::to_string(other->pane.value) + "\n");
+}
+
+/** @brief Stock navigation rejects a session's sole membership without changing entity or command
+ * selection. */
+TEST(CommandTarget, LoneMembershipNavigationPreservesDefaultsOnError) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto first = server.create_session("lone-current", "/bin/cat");
+    const auto other = server.create_session("other-current", "/bin/cat");
+    ASSERT_TRUE(first && other);
+    commands::CommandContext context{
+        std::nullopt, commands::CommandTarget{other->id, other->link, other->window, other->pane}};
+    commands::CommandInvocation invocation{server, context};
+    for (const std::string command : {"next-window", "previous-window"}) {
+        const std::array arguments{command, std::string{"-t"}, std::string{"lone-current"}};
+        const auto rejected = catalogs->stock_commands.invoke(invocation, arguments);
+        ASSERT_FALSE(rejected);
+        EXPECT_EQ(rejected.error().code, TmuxErrorCode::not_found);
+        ASSERT_TRUE(context.current);
+        EXPECT_EQ(context.current->window_link, other->link);
+        EXPECT_EQ(server.sessions().front().revision, first->revision);
+    }
+}
+
+/** @brief Pane mutations preserve success for ambiguous links without fabricating membership from
+ * command defaults. */
+TEST(CommandTarget, PaneMembershipUsesAttachmentAndDeclaresAmbiguity) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto source = server.create_session("pane-source", "/bin/cat");
+    const auto other = server.create_session("pane-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto shared = server.link_window(source->window, other->id, 7);
+    const auto duplicate = server.link_window(source->window, other->id, 8);
+    const auto split =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    ASSERT_TRUE(shared && duplicate && split);
+    ASSERT_TRUE(server.select_pane(source->pane));
+    commands::CommandContext context{
+        std::nullopt, commands::CommandTarget{other->id, shared->id, source->window, source->pane}};
+    commands::CommandInvocation invocation{server, context};
+    const std::array select_split{std::string{"select-pane"}, std::string{"-t"},
+                                  "%" + std::to_string(split->id.value)};
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, select_split));
+    EXPECT_FALSE(context.current);
+    EXPECT_EQ(server.window(source->window)->pane, split->id);
+    ASSERT_TRUE(server.select_window(duplicate->id));
+    const auto client = attached_control_client(server, other->id);
+    ASSERT_TRUE(client);
+    context.client = *client;
+    const std::array select_original{std::string{"select-pane"}, std::string{"-t"},
+                                     "%" + std::to_string(source->pane.value)};
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, select_original));
+    ASSERT_TRUE(context.current);
+    EXPECT_EQ(context.current->session, other->id);
+    EXPECT_EQ(context.current->window_link, duplicate->id);
+    EXPECT_EQ(context.current->pane, source->pane);
+}
+
+/** @brief Startup rejects target-changing commands when their live client, selection, or membership
+ * queries are absent. */
+TEST(CommandTarget, LiveQueryDependenciesAreRequired) {
+    protocol::native::OperationRegistry pane_operations;
+    ASSERT_TRUE(pane_operations.add<SelectPane>());
+    ASSERT_TRUE(pane_operations.add<ListSessions>());
+    ASSERT_TRUE(pane_operations.add<ListWindowLinks>());
+    ASSERT_TRUE(pane_operations.add<ListPanes>());
+    const auto pane_native = std::move(pane_operations).freeze();
+    ASSERT_TRUE(pane_native);
+    commands::CommandRegistry pane_commands;
+    ASSERT_TRUE(pane_commands.add<SelectPaneCommand>());
+    EXPECT_FALSE(std::move(pane_commands).freeze(*pane_native));
+
+    protocol::native::OperationRegistry window_operations;
+    ASSERT_TRUE(window_operations.add<SelectWindow>());
+    ASSERT_TRUE(window_operations.add<ListSessions>());
+    ASSERT_TRUE(window_operations.add<ListWindowLinks>());
+    const auto window_native = std::move(window_operations).freeze();
+    ASSERT_TRUE(window_native);
+    commands::CommandRegistry window_commands;
+    ASSERT_TRUE(window_commands.add<SelectWindowCommand>());
+    EXPECT_FALSE(std::move(window_commands).freeze(*window_native));
+
+    protocol::native::OperationRegistry navigation_operations;
+    ASSERT_TRUE(navigation_operations.add<NextWindow>());
+    ASSERT_TRUE(navigation_operations.add<ListSessions>());
+    const auto navigation_native = std::move(navigation_operations).freeze();
+    ASSERT_TRUE(navigation_native);
+    commands::CommandRegistry navigation_commands;
+    ASSERT_TRUE(navigation_commands.add<NextWindowCommand>());
+    EXPECT_FALSE(std::move(navigation_commands).freeze(*navigation_native));
+}
+} // namespace tmux_cxx

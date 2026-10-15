@@ -565,6 +565,7 @@ if(BUILD_TESTING)
   include(GoogleTest)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
     tests/cpp/command_queue_test.cpp tests/cpp/wait_channel_test.cpp
+    tests/cpp/command_target_test.cpp tests/cpp/command_client_context_test.cpp
     tests/cpp/window_layout_test.cpp
     tests/cpp/window_layout_cycle_test.cpp
     tests/cpp/window_zoom_test.cpp

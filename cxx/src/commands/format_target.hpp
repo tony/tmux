@@ -36,16 +36,18 @@ struct FormatTargets {
     Server &server; ///< Server observed through declared typed operations.
     std::vector<FormatSessionTarget> sessions; ///< Session contexts ordered by name.
     std::optional<SessionId> attached; ///< Session attached to the invoking client, when present.
+    std::optional<CommandTarget> current = std::nullopt;
+    ///< Validated command default, separate from observed session and window selection.
 };
 /** @brief Retain one membership's format context and complete logical pane order. */
 struct FormatWindowTarget {
     TmuxFormatContext context; ///< Owned membership, shared window, and active-pane observations.
     std::vector<PaneSnapshot> panes; ///< Logical pane order including hidden panes.
 };
-/** @brief Capture declared topology queries and the invoking client's current attachment once. */
+/** @brief Capture live attachment and topology, retaining only valid stored command defaults. */
 Result<FormatTargets> capture_format_targets(CommandInvocation &invocation);
-/** @brief Resolve a target's session context or an unambiguous current attachment within captured
- * topology. */
+/** @brief Resolve an explicit session or stored default before attachment and sole-session
+ * fallback. */
 Result<const FormatSessionTarget *> resolve_format_session(const FormatTargets &targets,
                                                            std::optional<std::string_view> target);
 /** @brief Materialize one session membership's shared window and active-pane facts through typed
@@ -56,8 +58,8 @@ Result<FormatWindowTarget> capture_format_window(const FormatTargets &targets,
 /** @brief Replace only pane context with a live status query and its preserved logical ordinal. */
 Result<void> select_format_pane(const FormatTargets &targets, FormatWindowTarget &window,
                                 PaneId pane);
-/** @brief Resolve exact pane, window, or session targets while preserving the selected session
- * membership. */
+/** @brief Resolve explicit targets or validated command defaults while preserving exact session
+ * membership and pane identities. */
 Result<FormatWindowTarget> resolve_format_target(const FormatTargets &targets,
                                                  std::optional<std::string_view> target);
 } // namespace tmux_cxx::commands

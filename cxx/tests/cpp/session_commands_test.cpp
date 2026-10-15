@@ -42,7 +42,8 @@ TEST(SessionCommands, ExistenceUsesLiveExactTargets) {
     ASSERT_TRUE(session);
     const auto client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(client);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
     const auto before = SessionEventReader::observe_sessions(server);
     for (const std::string spelling : {"has-session", "has"}) {
         const std::vector<std::string> arguments{spelling, "-t", "queried"};
@@ -82,7 +83,8 @@ TEST(SessionCommands, DeletionPreservesOtherMemberships) {
     ASSERT_TRUE(shared);
     const auto client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(client);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
     const auto before = SessionEventReader::observe_sessions(server);
     for (const std::vector<std::string> &arguments :
          {std::vector<std::string>{"kill-session"},

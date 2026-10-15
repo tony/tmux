@@ -3,6 +3,7 @@
 #include "wait_channel/wait_channel_store.hpp"
 #include <tmux_cxx/server/server.hpp>
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -64,9 +65,15 @@ Result<commands::CommandReply> WaitForCommand::execute(commands::CommandInvocati
     if (request.action != Action::wait && request.action != Action::lock)
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "invalid wait-for action"});
-    if (invocation.client.value == 0)
+    const auto client = invocation.context.client;
+    if (!client || client->value == 0)
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "wait-for requires an invoking client"});
+    const auto clients = ListClients::execute(invocation.server, {});
+    if (!clients)
+        return std::unexpected(clients.error());
+    if (std::ranges::find(*clients, *client, &ClientSnapshot::id) == clients->end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
     auto waiting =
         request.action == Action::lock
             ? LockWaitChannel::execute(invocation.server,

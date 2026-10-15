@@ -93,7 +93,8 @@ TEST(WindowLayoutCommands, AliasesAndFlagsResolveSharedWindow) {
     ASSERT_TRUE(client);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
     const std::string target = "layout-other:7";
     /** @brief Pair one stock argument sequence with the arrangement it must select. */
     struct Case {

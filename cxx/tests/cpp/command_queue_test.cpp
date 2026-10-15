@@ -1,3 +1,4 @@
+#include "client/stock_client_lifecycle.hpp"
 #include "commands/command_list.hpp"
 #include "commands/command_queue.hpp"
 #include "commands/command_registry.hpp"
@@ -64,6 +65,35 @@ struct FailProbeCommand {
     }
 };
 
+/** @brief Observe execution context through an actual server-owned paste buffer. */
+struct ObserveContextCommand {
+    /** @brief Own the buffer receiving the current invoking-client identity. */
+    struct Request {
+        std::string buffer; ///< Buffer mutated when this command executes.
+    };
+    static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spelling.
+    static constexpr std::array operations{SetPasteBuffer::description.id}; ///< Real mutation.
+    static constexpr commands::CommandDescription description{"probe-context", aliases, operations};
+    ///< Observer registered through the normal typed catalog.
+    /** @brief Parse one owned buffer name without observing invocation state. */
+    static Result<Request> read(std::span<const std::string> arguments) {
+        if (arguments.size() != 1)
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "one buffer required"});
+        return Request{arguments[0]};
+    }
+    /** @brief Store the admission's client identity, or a clientless marker. */
+    static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
+                                                    Request request) {
+        const auto value =
+            invocation.context.client ? std::to_string(invocation.context.client->value) : "server";
+        const auto stored = invocation.server.set_paste_buffer(request.buffer, value);
+        if (!stored)
+            return std::unexpected(stored.error());
+        return commands::CommandOutcome{value, commands::ClientContinuation::unchanged};
+    }
+};
+
 /** @brief Own the readiness and retirement facts of one test-controlled suspension. */
 struct AwaitState {
     bool ready = false;       ///< Test-owned event that permits continuation completion.
@@ -71,7 +101,9 @@ struct AwaitState {
     unsigned resumes = 0;     ///< Continuation invocations across readiness turns.
     unsigned retirements = 0; ///< Destroyed continuation-owned leases.
     std::optional<commands::CommandClock::time_point> deadline; ///< Borrowed scheduling fact.
-    std::optional<TmuxError> failure; ///< Recoverable error delivered at test readiness.
+    std::optional<TmuxError> failure;     ///< Recoverable error delivered at test readiness.
+    std::optional<ClientId> fired_client; ///< Invoking identity observed during initial execution.
+    std::optional<ClientId> resumed_client; ///< Invoking identity observed during continuation.
 };
 /** @brief Prove queue cancellation destroys the continuation's owned resources. */
 struct AwaitLease {
@@ -98,15 +130,17 @@ struct AwaitProbeCommand {
         return current;
     }
     /** @brief Fire once and retain a distinct lease until readiness or queue cancellation. */
-    static Result<commands::CommandReply> execute(commands::CommandInvocation &, Request request) {
+    static Result<commands::CommandReply> execute(commands::CommandInvocation &invocation,
+                                                  Request request) {
         ++request->executions;
+        request->fired_client = invocation.context.client;
         const auto deadline = request->deadline;
         auto lease = std::make_unique<AwaitLease>(std::move(request));
         /** @brief Resume only this test-owned suspension without invoking its command again. */
-        auto resume =
-            [lease = std::move(lease)](
-                commands::CommandInvocation &) -> Result<std::optional<commands::CommandOutcome>> {
+        auto resume = [lease = std::move(lease)](commands::CommandInvocation &invocation)
+            -> Result<std::optional<commands::CommandOutcome>> {
             ++lease->state->resumes;
+            lease->state->resumed_client = invocation.context.client;
             if (!lease->state->ready)
                 return std::optional<commands::CommandOutcome>{};
             if (lease->state->failure)
@@ -133,6 +167,8 @@ Result<commands::CommandCatalog> probe_catalog() {
         return std::unexpected(added.error());
     if (const auto added = registry.add<AwaitProbeCommand>(); !added)
         return std::unexpected(added.error());
+    if (const auto added = registry.add<ObserveContextCommand>(); !added)
+        return std::unexpected(added.error());
     return std::move(registry).freeze(*operation_catalog);
 }
 } // namespace
@@ -143,7 +179,6 @@ TEST(CommandQueue, PreparationOwnsRequestsAndRejectsWholeMalformedGroups) {
     const auto catalog = probe_catalog();
     ASSERT_TRUE(catalog);
     Server server;
-    commands::CommandInvocation invocation{server, ClientId{1}};
     WriteProbeCommand::reads = 0;
     std::string input = R"(pw kept ';'; probe-write other escaped\;)";
     auto list = commands::CommandList::from_control_text(*catalog, input);
@@ -161,20 +196,20 @@ TEST(CommandQueue, PreparationOwnsRequestsAndRejectsWholeMalformedGroups) {
     EXPECT_FALSE(server.read_paste_buffer("never"));
     const auto preparations = WriteProbeCommand::reads;
     commands::CommandQueue queue;
-    ASSERT_TRUE(queue.enqueue(*list, commands::CommandSource::startup));
-    const auto first = queue.advance_one(invocation);
+    ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::startup));
+    const auto first = queue.advance_one(server);
     ASSERT_TRUE(first && first->outcome);
     EXPECT_EQ(first->source, commands::CommandSource::startup);
     EXPECT_EQ(first->kind, commands::CommandQueueEventKind::fired);
     EXPECT_FALSE(first->list_finished);
     EXPECT_EQ(*server.read_paste_buffer("kept"), ";");
-    const auto second = queue.advance_one(invocation);
+    const auto second = queue.advance_one(server);
     ASSERT_TRUE(second && second->outcome);
     EXPECT_TRUE(second->list_finished);
     EXPECT_EQ(*server.read_paste_buffer("other"), "escaped;");
     EXPECT_EQ(WriteProbeCommand::reads, preparations);
     EXPECT_TRUE(queue.empty());
-    EXPECT_FALSE(queue.advance_one(invocation));
+    EXPECT_FALSE(queue.advance_one(server));
 }
 
 /** @brief Reuse parsed definitions after execution and cancellation without consuming their typed
@@ -192,21 +227,20 @@ TEST(CommandQueue, DefinitionsSurviveExecutionAndCancellation) {
     }
     EXPECT_EQ(WriteProbeCommand::reads, 1U);
     Server server;
-    commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
-    ASSERT_TRUE(queue.enqueue(*list, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
     ASSERT_EQ(list->size(), 1U);
-    const auto first = queue.advance_one(invocation);
+    const auto first = queue.advance_one(server);
     ASSERT_TRUE(first && first->outcome);
     EXPECT_EQ(first->outcome->output, "payload");
     EXPECT_EQ(*server.read_paste_buffer("retained"), "payload");
     const auto retained = *list;
     list.reset();
-    ASSERT_TRUE(queue.enqueue(retained, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(retained, {}, commands::CommandSource::submitted));
     queue.clear();
     ASSERT_EQ(retained.size(), 1U);
-    ASSERT_TRUE(queue.enqueue(retained, commands::CommandSource::submitted));
-    const auto repeated = queue.advance_one(invocation);
+    ASSERT_TRUE(queue.enqueue(retained, {}, commands::CommandSource::submitted));
+    const auto repeated = queue.advance_one(server);
     ASSERT_TRUE(repeated && repeated->outcome);
     EXPECT_EQ(repeated->outcome->output, "payload");
     EXPECT_EQ(*server.read_paste_buffer("retained"), "payload");
@@ -248,7 +282,7 @@ TEST(CommandQueue, PackedArgumentsKeepTheirOwnSeparatorGrammar) {
         EXPECT_TRUE(no_op);
         if (no_op) {
             EXPECT_EQ(no_op->size(), 0U);
-            EXPECT_TRUE(no_op_queue.enqueue(*no_op, commands::CommandSource::submitted));
+            EXPECT_TRUE(no_op_queue.enqueue(*no_op, {}, commands::CommandSource::submitted));
         }
         EXPECT_TRUE(no_op_queue.empty());
         EXPECT_FALSE(no_op_queue.has_runnable_work());
@@ -259,11 +293,10 @@ TEST(CommandQueue, PackedArgumentsKeepTheirOwnSeparatorGrammar) {
     ASSERT_TRUE(list);
     ASSERT_EQ(list->size(), 2U);
     Server server;
-    commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
-    ASSERT_TRUE(queue.enqueue(*list, commands::CommandSource::startup));
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
     EXPECT_EQ(*server.read_paste_buffer("tail"), "one");
     EXPECT_EQ(*server.read_paste_buffer("literal"), "two;");
 }
@@ -281,12 +314,11 @@ TEST(CommandQueue, WaitingPreservesOtherQueuesAndFiresOnce) {
         commands::CommandList::from_control_text(*catalog, "probe-write sibling open");
     ASSERT_TRUE(held && independent);
     Server server;
-    commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
     commands::CommandQueue sibling;
-    ASSERT_TRUE(queue.enqueue(*held, commands::CommandSource::submitted));
-    ASSERT_TRUE(sibling.enqueue(*independent, commands::CommandSource::submitted));
-    const auto started = queue.advance_one(invocation);
+    ASSERT_TRUE(queue.enqueue(*held, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(sibling.enqueue(*independent, {}, commands::CommandSource::submitted));
+    const auto started = queue.advance_one(server);
     ASSERT_TRUE(started && started->outcome);
     EXPECT_EQ(started->kind, commands::CommandQueueEventKind::fired);
     EXPECT_TRUE(started->outcome->output.empty());
@@ -294,12 +326,12 @@ TEST(CommandQueue, WaitingPreservesOtherQueuesAndFiresOnce) {
     EXPECT_TRUE(queue.waiting());
     EXPECT_FALSE(queue.has_runnable_work());
     EXPECT_EQ(queue.next_deadline(), state->deadline);
-    EXPECT_FALSE(queue.advance_one(invocation));
-    ASSERT_TRUE(sibling.advance_one(invocation)->outcome);
+    EXPECT_FALSE(queue.advance_one(server));
+    ASSERT_TRUE(sibling.advance_one(server)->outcome);
     EXPECT_EQ(*server.read_paste_buffer("sibling"), "open");
     EXPECT_FALSE(server.read_paste_buffer("suffix"));
     state->ready = true;
-    const auto resumed = queue.advance_one(invocation);
+    const auto resumed = queue.advance_one(server);
     ASSERT_TRUE(resumed && resumed->outcome);
     EXPECT_EQ(resumed->kind, commands::CommandQueueEventKind::resumed);
     EXPECT_FALSE(resumed->list_finished);
@@ -309,7 +341,7 @@ TEST(CommandQueue, WaitingPreservesOtherQueuesAndFiresOnce) {
     EXPECT_FALSE(queue.waiting());
     EXPECT_TRUE(queue.has_runnable_work());
     EXPECT_FALSE(queue.next_deadline());
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
     EXPECT_EQ(*server.read_paste_buffer("suffix"), "done");
     EXPECT_TRUE(queue.empty());
 }
@@ -324,25 +356,24 @@ TEST(CommandQueue, ErrorsDropOneGroupAndPreserveLaterSubmissions) {
     auto later = commands::CommandList::from_control_text(*catalog, "probe-write later kept");
     ASSERT_TRUE(failed && later);
     Server server;
-    commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
-    ASSERT_TRUE(queue.enqueue(*failed, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.enqueue(*failed, {}, commands::CommandSource::startup));
     ASSERT_TRUE(queue.enqueue_error({TmuxErrorCode::invalid_argument, "parse rejected"},
                                     commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.enqueue(*later, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
-    const auto failed_event = queue.advance_one(invocation);
+    ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    const auto failed_event = queue.advance_one(server);
     ASSERT_TRUE(failed_event && !failed_event->outcome);
     EXPECT_EQ(failed_event->outcome.error().operation, "probe-fail");
     EXPECT_TRUE(failed_event->list_finished);
     EXPECT_EQ(*server.read_paste_buffer("prefix"), "kept");
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
-    const auto parse_error = queue.advance_one(invocation);
+    const auto parse_error = queue.advance_one(server);
     ASSERT_TRUE(parse_error && !parse_error->outcome);
     EXPECT_EQ(parse_error->source, commands::CommandSource::submitted);
     EXPECT_EQ(parse_error->outcome.error().message, "parse rejected");
     EXPECT_TRUE(parse_error->list_finished);
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
     EXPECT_EQ(*server.read_paste_buffer("later"), "kept");
     EXPECT_TRUE(queue.empty());
 }
@@ -360,35 +391,34 @@ TEST(CommandQueue, StoredFailureGroupsRemoveLaterUses) {
     ASSERT_TRUE(stored && later && separately_parsed);
     const auto retained = *stored;
     Server server;
-    commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
     commands::CommandQueue sibling;
-    ASSERT_TRUE(queue.enqueue(*stored, commands::CommandSource::startup));
-    ASSERT_TRUE(queue.enqueue(*later, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.enqueue(retained, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(*stored, {}, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(retained, {}, commands::CommandSource::submitted));
     ASSERT_TRUE(queue.enqueue_error({TmuxErrorCode::invalid_argument, "separate parse error"},
                                     commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.enqueue(*separately_parsed, commands::CommandSource::submitted));
-    ASSERT_TRUE(sibling.enqueue(retained, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
-    const auto failed = queue.advance_one(invocation);
+    ASSERT_TRUE(queue.enqueue(*separately_parsed, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(sibling.enqueue(retained, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    const auto failed = queue.advance_one(server);
     ASSERT_TRUE(failed && !failed->outcome);
     EXPECT_TRUE(failed->list_finished);
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
     EXPECT_EQ(*server.read_paste_buffer("later"), "kept");
-    const auto parse_error = queue.advance_one(invocation);
+    const auto parse_error = queue.advance_one(server);
     ASSERT_TRUE(parse_error);
     ASSERT_FALSE(parse_error->outcome);
     EXPECT_EQ(parse_error->outcome.error().message, "separate parse error");
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
-    const auto separate_failure = queue.advance_one(invocation);
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    const auto separate_failure = queue.advance_one(server);
     ASSERT_TRUE(separate_failure && !separate_failure->outcome);
     EXPECT_TRUE(queue.empty());
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
-    ASSERT_TRUE(sibling.advance_one(invocation)->outcome);
+    ASSERT_TRUE(sibling.advance_one(server)->outcome);
     EXPECT_EQ(*server.read_paste_buffer("prefix"), "kept");
-    ASSERT_TRUE(queue.enqueue(retained, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    ASSERT_TRUE(queue.enqueue(retained, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
 }
 
 /** @brief Cancel one repeated suspension independently and retain unrelated work after another
@@ -403,23 +433,22 @@ TEST(CommandQueue, RepeatedSuspensionsOwnTheirFailureAndCancellation) {
     const auto later = commands::CommandList::from_control_text(*catalog, "probe-write later kept");
     ASSERT_TRUE(held && later);
     Server server;
-    commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
     commands::CommandQueue sibling;
-    ASSERT_TRUE(queue.enqueue(*held, commands::CommandSource::startup));
-    ASSERT_TRUE(queue.enqueue(*held, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(*held, {}, commands::CommandSource::startup));
+    ASSERT_TRUE(queue.enqueue(*held, {}, commands::CommandSource::submitted));
     ASSERT_TRUE(queue.enqueue_error({TmuxErrorCode::invalid_argument, "retained diagnostic"},
                                     commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.enqueue(*later, commands::CommandSource::submitted));
-    ASSERT_TRUE(sibling.enqueue(*held, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
-    ASSERT_TRUE(sibling.advance_one(invocation)->outcome);
+    ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(sibling.enqueue(*held, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(sibling.advance_one(server)->outcome);
     sibling.clear();
     EXPECT_EQ(state->retirements, 1U);
     EXPECT_TRUE(queue.waiting());
     state->failure = TmuxError{TmuxErrorCode::invalid_argument, "continuation rejected"};
     state->ready = true;
-    const auto failed = queue.advance_one(invocation);
+    const auto failed = queue.advance_one(server);
     ASSERT_TRUE(failed && !failed->outcome);
     EXPECT_EQ(failed->kind, commands::CommandQueueEventKind::resumed);
     EXPECT_EQ(failed->outcome.error().operation, "probe-wait");
@@ -427,14 +456,53 @@ TEST(CommandQueue, RepeatedSuspensionsOwnTheirFailureAndCancellation) {
     EXPECT_EQ(state->executions, 2U);
     EXPECT_EQ(state->resumes, 1U);
     EXPECT_FALSE(queue.waiting());
-    const auto diagnostic = queue.advance_one(invocation);
+    const auto diagnostic = queue.advance_one(server);
     ASSERT_TRUE(diagnostic && !diagnostic->outcome);
     EXPECT_EQ(diagnostic->outcome.error().message, "retained diagnostic");
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
     EXPECT_EQ(*server.read_paste_buffer("later"), "kept");
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
     EXPECT_TRUE(queue.empty());
     EXPECT_TRUE(sibling.empty());
+}
+
+/** @brief Retain independent admitted contexts across initial execution, suspension, and suffixes.
+ */
+TEST(CommandQueue, AdmittedContextsSurviveCallerChangesAndSuspension) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    Server server;
+    const auto first = StockClientLifecycle::accept(server);
+    const auto second = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(first && second);
+    const auto state = std::make_shared<AwaitState>();
+    AwaitProbeCommand::current = state;
+    const auto held =
+        commands::CommandList::from_control_text(*catalog, "probe-wait; probe-context admission");
+    ASSERT_TRUE(held);
+    commands::CommandQueue queue;
+    commands::CommandContext source{*first};
+    ASSERT_TRUE(queue.enqueue(*held, source, commands::CommandSource::submitted));
+    source.client = *second;
+    ASSERT_TRUE(queue.enqueue(*held, source, commands::CommandSource::submitted));
+    source.client.reset();
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_EQ(state->fired_client, *first);
+    EXPECT_FALSE(queue.advance_one(server));
+    EXPECT_EQ(state->resumed_client, *first);
+    state->ready = true;
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    EXPECT_EQ(*server.read_paste_buffer("admission"), std::to_string(first->value));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    EXPECT_EQ(state->fired_client, *second);
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    EXPECT_EQ(state->resumed_client, *second);
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
+    EXPECT_EQ(*server.read_paste_buffer("admission"), std::to_string(second->value));
+    EXPECT_EQ(state->executions, 2U);
+    EXPECT_EQ(state->retirements, 2U);
+    EXPECT_TRUE(queue.empty());
 }
 
 /** @brief Queue cancellation retires pending ownership and bounded admission rejects before
@@ -448,10 +516,9 @@ TEST(CommandQueue, CancellationAndAdmissionPreserveEffects) {
         commands::CommandList::from_control_text(*catalog, "probe-wait; probe-write skipped never");
     ASSERT_TRUE(held);
     Server server;
-    commands::CommandInvocation invocation{server, ClientId{1}};
     commands::CommandQueue queue;
-    ASSERT_TRUE(queue.enqueue(*held, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(invocation)->outcome);
+    ASSERT_TRUE(queue.enqueue(*held, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.advance_one(server)->outcome);
     queue.clear();
     EXPECT_EQ(state->retirements, 1U);
     EXPECT_TRUE(queue.empty());
@@ -459,11 +526,11 @@ TEST(CommandQueue, CancellationAndAdmissionPreserveEffects) {
     for (unsigned index = 0; index < 256; ++index) {
         auto list = commands::CommandList::from_control_text(*catalog, "probe-write never value");
         ASSERT_TRUE(list);
-        ASSERT_TRUE(queue.enqueue(*list, commands::CommandSource::submitted));
+        ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
     }
     auto excess = commands::CommandList::from_control_text(*catalog, "probe-write never overflow");
     ASSERT_TRUE(excess);
-    const auto rejected = queue.enqueue(*excess, commands::CommandSource::submitted);
+    const auto rejected = queue.enqueue(*excess, {}, commands::CommandSource::submitted);
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, TmuxErrorCode::backpressure);
     EXPECT_FALSE(server.read_paste_buffer("never"));
@@ -472,11 +539,11 @@ TEST(CommandQueue, CancellationAndAdmissionPreserveEffects) {
     for (unsigned index = 0; index < 4; ++index) {
         auto list = commands::CommandList::from_arguments(*catalog, large);
         ASSERT_TRUE(list);
-        ASSERT_TRUE(queue.enqueue(*list, commands::CommandSource::submitted));
+        ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
     }
     auto oversized = commands::CommandList::from_arguments(*catalog, large);
     ASSERT_TRUE(oversized);
-    EXPECT_FALSE(queue.enqueue(*oversized, commands::CommandSource::submitted));
+    EXPECT_FALSE(queue.enqueue(*oversized, {}, commands::CommandSource::submitted));
     EXPECT_FALSE(server.read_paste_buffer("never"));
     EXPECT_FALSE(
         commands::CommandList::from_arguments(*catalog, std::vector<std::string>(1001, "x")));

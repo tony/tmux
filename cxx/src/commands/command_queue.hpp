@@ -29,7 +29,7 @@ struct CommandQueueEvent {
     bool list_finished; ///< This group completed or its remaining commands were discarded.
 };
 
-/** @brief Own bounded command groups and one suspended head for a single client. */
+/** @brief Own bounded command admissions, their contexts, and one suspended head. */
 class CommandQueue {
   public:
     /** @brief Start an empty client queue without external resource ownership. */
@@ -40,13 +40,15 @@ class CommandQueue {
     CommandQueue(const CommandQueue &) = delete;
     /** @brief Prevent assigning duplicate client queue ownership. */
     CommandQueue &operator=(const CommandQueue &) = delete;
-    /** @brief Prepare independent requests and admit them atomically within this client's bounds.
+    /** @brief Copy invocation context and prepare independent requests before atomic bounded
+     * admission.
      */
-    Result<void> enqueue(const CommandList &list, CommandSource source);
+    Result<void> enqueue(const CommandList &list, CommandContext context, CommandSource source);
     /** @brief Admit one ordered preparation error without discarding earlier submissions. */
     Result<void> enqueue_error(TmuxError error, CommandSource source);
-    /** @brief Advance one initial command or continuation without blocking another client queue. */
-    std::optional<CommandQueueEvent> advance_one(CommandInvocation &invocation);
+    /** @brief Execute or resume one head against its owned context without blocking other queues.
+     */
+    std::optional<CommandQueueEvent> advance_one(Server &server);
     /** @brief Cancel pending ownership and discard all unstarted commands without reversing
      * effects. */
     void clear() noexcept;
@@ -69,6 +71,7 @@ class CommandQueue {
         CommandSource source;        ///< Stable input origin for every event from this group.
         std::size_t remaining_bytes; ///< Argument or error bytes still owned by this group.
         CommandGroupId id;           ///< Parsed failure group; ordered preparation errors use zero.
+        CommandContext context; ///< Mutable execution state owned independently by this admission.
     };
     /** @brief Retire one completed command and remove its group only after the final item. */
     bool finish_command();

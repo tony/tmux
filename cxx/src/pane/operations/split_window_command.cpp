@@ -60,10 +60,16 @@ SplitWindowCommand::read(std::span<const std::string> arguments) {
 
 Result<commands::CommandOutcome>
 SplitWindowCommand::execute(commands::CommandInvocation &invocation, Request request) {
+    auto target = resolve_pane_target(invocation, request.pane);
+    if (!target)
+        return std::unexpected(target.error());
     auto split = SplitPane::execute(invocation.server, std::move(request));
     if (!split) {
         return std::unexpected(split.error());
     }
+    if (target->current)
+        target->current->pane = split->id;
+    invocation.context.current = target->current;
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

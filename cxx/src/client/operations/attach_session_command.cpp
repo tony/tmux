@@ -2,6 +2,8 @@
 
 #include "commands/session_target.hpp"
 
+#include <algorithm>
+
 namespace tmux_cxx {
 Result<AttachSessionCommand::Request>
 AttachSessionCommand::read(std::span<const std::string> arguments) {
@@ -14,14 +16,29 @@ AttachSessionCommand::read(std::span<const std::string> arguments) {
 
 Result<commands::CommandOutcome>
 AttachSessionCommand::execute(commands::CommandInvocation &invocation, Request request) {
+    if (!invocation.context.client) {
+        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                         "attach-session requires an invoking client"});
+    }
     auto session = commands::resolve_session_target(invocation.server, request.target);
     if (!session) {
         return std::unexpected(session.error());
     }
-    auto attached = AttachClient::execute(invocation.server, {invocation.client, *session});
+    const auto sessions = ListSessions::execute(invocation.server, {});
+    if (!sessions) {
+        return std::unexpected(sessions.error());
+    }
+    const auto target = std::ranges::find(*sessions, *session, &SessionSnapshot::id);
+    if (target == sessions->end()) {
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "session no longer exists"});
+    }
+    auto attached =
+        AttachClient::execute(invocation.server, {*invocation.context.client, *session});
     if (!attached) {
         return std::unexpected(attached.error());
     }
+    invocation.context.current =
+        commands::CommandTarget{target->id, target->link, target->window, target->pane};
     return commands::CommandOutcome{"", commands::ClientContinuation::attached};
 }
 } // namespace tmux_cxx

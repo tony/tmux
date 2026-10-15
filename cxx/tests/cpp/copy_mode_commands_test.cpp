@@ -16,7 +16,8 @@ TEST(CopyModeCommands, CatalogActionsRejectMalformedSyntaxBeforeEffects) {
     Server server;
     const auto session = server.create_session("copy-commands", "/bin/cat");
     ASSERT_TRUE(session);
-    commands::CommandInvocation invocation{server, ClientId{1}};
+    commands::CommandContext command_context{};
+    commands::CommandInvocation invocation{server, command_context};
     const auto target = "%" + std::to_string(session->pane.value);
     ASSERT_TRUE(catalogs->stock_commands.invoke(
         invocation, std::vector<std::string>{"copy-mode", "-t", target}));

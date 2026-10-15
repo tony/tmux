@@ -20,8 +20,17 @@ SelectWindowCommand::execute(commands::CommandInvocation &invocation, Request re
     if (!link) {
         return std::unexpected(link.error());
     }
-    if (auto selected = SelectWindow::execute(invocation.server, {link->id}); !selected) {
+    const auto previous = ReadSessionWindowSelection::execute(invocation.server, {link->session});
+    if (!previous) {
+        return std::unexpected(previous.error());
+    }
+    const auto selected = SelectWindow::execute(invocation.server, {link->id});
+    if (!selected) {
         return std::unexpected(selected.error());
+    }
+    if (previous->current_link != selected->link) {
+        invocation.context.current =
+            commands::CommandTarget{selected->id, selected->link, selected->window, selected->pane};
     }
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }

@@ -1,7 +1,11 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include <tmux_cxx/client/operations/list_clients.hpp>
+#include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/pane/operations/split_pane.hpp>
+#include <tmux_cxx/session/operations/list_sessions.hpp>
+#include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <array>
 
@@ -12,14 +16,18 @@ struct SplitWindowCommand {
     /** @brief Declared alternate stock spelling for this command. */
     static constexpr std::array<std::string_view, 1> aliases{"splitw"};
     static constexpr std::array operations{
-        SplitPane::description.id}; ///< Required native operation.
+        SplitPane::description.id, ListSessions::description.id, ListClients::description.id,
+        ListWindowLinks::description.id,
+        ListPanes::description.id}; ///< Required split and pre-mutation target observations.
     /** @brief Borrowed spellings and the required pane operation identity. */
     static constexpr commands::CommandDescription description{"split-window", aliases, operations};
     /** @brief Require an exact pane target, optional orientation and zoom, and one optional
      * command.
      */
     static Result<Request> read(std::span<const std::string> arguments);
-    /** @brief Execute the same layout and process mutation used by native clients. */
+    /** @brief Split through native behavior and retain the new pane as this command's default.
+     * @details Successful ambiguous membership clears the default without rejecting the split.
+     */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
                                                     Request request);
 };

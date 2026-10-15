@@ -130,7 +130,8 @@ TEST(CommandRegistry, OptionAssignmentFlagsPreserveOwnersAndRevisions) {
     ASSERT_TRUE(session);
     const auto client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(client);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
     const std::vector<std::string> combined{"set", "-gw", "mode-keys", "vi"};
     ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, combined));
     EXPECT_EQ(server.window_options(GlobalWindowOptions{})->mode_keys, WindowModeKeys::vi);
@@ -206,7 +207,8 @@ TEST(CommandRegistry, WindowCommandsSelectSessionMemberships) {
     ASSERT_TRUE(second);
     const auto client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(client);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
 
     const std::vector<std::string> create{"new-window", "-d",     "-t",      "first:7",
                                           "-n",         "shared", "/bin/cat"};
@@ -266,7 +268,8 @@ TEST(CommandRegistry, AliasesAndValidationShareServerOperations) {
     Server server;
     const auto client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(client);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
     std::vector<std::string> create{"new-session", "-d", "-s", "registered", "exec cat"};
     ASSERT_TRUE(command_catalog->invoke(invocation, create));
     std::vector<std::string> rename{"rename", "-t", "registered", "next"};
@@ -314,7 +317,8 @@ TEST(CommandRegistry, SplitWindowUsesTypedPaneOperation) {
     Server server;
     const auto client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(client);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
     std::vector<std::string> create{"new-session", "-d", "-s", "split", "/bin/cat"};
     ASSERT_TRUE(command_catalog->invoke(invocation, create));
     std::vector<std::string> split{"splitw", "-h", "-t", "%1", "/bin/cat"};
@@ -370,7 +374,8 @@ TEST(CommandRegistry, PasteBufferCommandsUseTypedOperations) {
     ASSERT_TRUE(session);
     const auto client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(client);
-    commands::CommandInvocation invocation{server, *client};
+    commands::CommandContext command_context{*client};
+    commands::CommandInvocation invocation{server, command_context};
 
     std::vector<std::string> set{"setb", "-b", "shared", "first\nsecond"};
     ASSERT_TRUE(command_catalog->invoke(invocation, set));

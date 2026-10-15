@@ -41,9 +41,14 @@ Result<SelectPaneCommand::Request> SelectPaneCommand::read(std::span<const std::
 
 Result<commands::CommandOutcome> SelectPaneCommand::execute(commands::CommandInvocation &invocation,
                                                             Request request) {
+    const auto target = resolve_pane_target(invocation, request.pane);
+    if (!target)
+        return std::unexpected(target.error());
     if (auto selected = SelectPane::execute(invocation.server, request); !selected) {
         return std::unexpected(selected.error());
     }
+    if (!target->pane.active)
+        invocation.context.current = target->current;
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

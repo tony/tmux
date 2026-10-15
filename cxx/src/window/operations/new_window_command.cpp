@@ -78,9 +78,12 @@ Result<commands::CommandOutcome> NewWindowCommand::execute(commands::CommandInvo
         return std::unexpected(created.error());
     }
     if (!request.detached) {
-        if (auto selected = SelectWindow::execute(invocation.server, {created->id}); !selected) {
+        const auto selected = SelectWindow::execute(invocation.server, {created->id});
+        if (!selected) {
             return std::unexpected(selected.error());
         }
+        invocation.context.current =
+            commands::CommandTarget{selected->id, selected->link, selected->window, selected->pane};
     }
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }

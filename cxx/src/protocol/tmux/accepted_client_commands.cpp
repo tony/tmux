@@ -18,9 +18,9 @@ namespace tmux_cxx::protocol::tmux {
 namespace {
 /** @brief Admit a prepared group or its ordered error without invoking command behavior. */
 void admit_command_list(commands::CommandQueue &queue, Result<commands::CommandList> list,
-                        commands::CommandSource source) {
-    auto admitted =
-        list ? queue.enqueue(*list, source) : queue.enqueue_error(std::move(list.error()), source);
+                        ClientId client, commands::CommandSource source) {
+    auto admitted = list ? queue.enqueue(*list, commands::CommandContext{client}, source)
+                         : queue.enqueue_error(std::move(list.error()), source);
     if (!admitted) {
         throw std::length_error(admitted.error().message);
     }
@@ -75,7 +75,6 @@ void AcceptedClientProtocol::advance_commands(Server &server,
     if (!queue) {
         throw std::runtime_error(queue.error().message);
     }
-    commands::CommandInvocation invocation{server, client_id_};
     for (std::size_t count = 0; count < control::maximum_commands_per_turn; ++count) {
         if (queue->get().empty() || command_output_waiting()) {
             break;
@@ -87,7 +86,7 @@ void AcceptedClientProtocol::advance_commands(Server &server,
                 sequence.next(control_mode->startup_complete ? control::CommandOrigin::control_input
                                                              : control::CommandOrigin::initial);
         }
-        auto event = queue->get().advance_one(invocation);
+        auto event = queue->get().advance_one(server);
         if (!event) {
             break;
         }
@@ -190,7 +189,8 @@ void AcceptedClientProtocol::invoke_client_command(Server &server,
         auto arguments = decode_command_arguments(admission.profile, payload);
         auto list = arguments ? commands::CommandList::from_arguments(catalog, *arguments)
                               : Result<commands::CommandList>(std::unexpected(arguments.error()));
-        admit_command_list(queue->get(), std::move(list), commands::CommandSource::startup);
+        admit_command_list(queue->get(), std::move(list), client_id_,
+                           commands::CommandSource::startup);
         phase_.emplace<ControlModePhase>(std::move(admission), std::move(channel),
                                          control::SessionNotificationFeed{std::move(cursor)});
     } else if (auto *awaiting = std::get_if<AwaitingOneShotCommandPhase>(&phase_)) {
@@ -203,7 +203,8 @@ void AcceptedClientProtocol::invoke_client_command(Server &server,
                 list = std::unexpected(delivery.error());
             }
         }
-        admit_command_list(queue->get(), std::move(list), commands::CommandSource::startup);
+        admit_command_list(queue->get(), std::move(list), client_id_,
+                           commands::CommandSource::startup);
         phase_.emplace<RunningCommandListPhase>(std::move(admission));
     } else {
         throw std::invalid_argument("stock command is invalid in the current client phase");
@@ -225,7 +226,8 @@ void AcceptedClientProtocol::invoke_control_command(Server &server,
     if (!list) {
         list.error().message.insert(0, "parse error: ");
     }
-    admit_command_list(queue->get(), std::move(list), commands::CommandSource::submitted);
+    admit_command_list(queue->get(), std::move(list), client_id_,
+                       commands::CommandSource::submitted);
 }
 
 void AcceptedClientProtocol::continue_command_output(std::span<const std::uint8_t> payload) {

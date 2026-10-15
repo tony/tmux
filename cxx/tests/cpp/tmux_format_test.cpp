@@ -12,7 +12,8 @@ namespace tmux_cxx {
 /** @brief Malformed formats fail even when the listing has no rows to expand. */
 TEST(TmuxFormat, EmptyListingsStillValidateGrammar) {
     Server server;
-    commands::CommandInvocation invocation{server, ClientId{}};
+    commands::CommandContext command_context{};
+    commands::CommandInvocation invocation{server, command_context};
     const std::array<std::string, 2> arguments{"-F", "#{unterminated"};
     auto request = ListSessionsCommand::read(arguments);
     if (!request) {

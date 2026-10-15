@@ -1,7 +1,8 @@
 #include "commands/command_queue.hpp"
 
 namespace tmux_cxx::commands {
-Result<void> CommandQueue::enqueue(const CommandList &list, CommandSource source) {
+Result<void> CommandQueue::enqueue(const CommandList &list, CommandContext context,
+                                   CommandSource source) {
     if (list.size() == 0)
         return {};
     if (list.size() > command_queue_item_limit - item_count_ ||
@@ -13,7 +14,8 @@ Result<void> CommandQueue::enqueue(const CommandList &list, CommandSource source
     std::deque<PreparedCommand> commands;
     for (const auto &definition : list.definitions_->commands)
         commands.push_back(definition.prepare());
-    groups_.push_back({std::move(commands), std::nullopt, source, bytes, list.group_id()});
+    groups_.push_back(
+        {std::move(commands), std::nullopt, source, bytes, list.group_id(), std::move(context)});
     item_count_ += items;
     argument_bytes_ += bytes;
     return {};
@@ -32,7 +34,7 @@ Result<void> CommandQueue::enqueue_error(TmuxError error, CommandSource source) 
         bytes > command_queue_byte_limit - argument_bytes_)
         return std::unexpected(
             TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
-    groups_.push_back({{}, std::move(error), source, bytes, {}});
+    groups_.push_back({{}, std::move(error), source, bytes, {}, {}});
     ++item_count_;
     argument_bytes_ += bytes;
     return {};
@@ -71,10 +73,11 @@ bool CommandQueue::finish_command() {
     return true;
 }
 
-std::optional<CommandQueueEvent> CommandQueue::advance_one(CommandInvocation &invocation) {
+std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server) {
     if (groups_.empty())
         return std::nullopt;
     auto &group = groups_.front();
+    CommandInvocation invocation{server, group.context};
     const auto source = group.source;
     if (group.error) {
         auto error = std::move(*group.error);
