@@ -2721,3 +2721,545 @@ gates. Registered opening, attached command scheduling, output/message delivery,
 and real-client prompt acceptance remain P2-P4 work. `C-b :` is not usable yet.
 The complete objective remains active. All 48 pre-existing research files remain
 excluded from commits. Nothing has been pushed.
+
+
+## Registered command prompt checkpoint
+
+`C-b :` now opens the default `command-prompt`, submits registered commands,
+and displays printed results through pane view mode. `ClientStatus` owns
+editing and recoverable feedback; `PromptEdit` owns one completion lease without
+retaining its client. Typed client-action prerequisites and canonical command
+prerequisites validate before the catalogs freeze. No operation-specific
+transport or event-loop dispatch was added.
+
+`CommandCompletion` observes the exact admission root through inserted
+children and caller commands. Opening, editing, and command retirement have
+separate lifetimes. Retained suffix keys wait through file acquisition and
+nested waits; unrelated queues and PTYs continue. Decoder deadlines remain
+separate from command ownership and the retained input bound.
+
+Parse feedback stays on the editing terminal and preserves an external caller,
+including at queue capacity. Runtime command errors retain their existing
+failure-group semantics. Losing an ordinary attachment stops command execution
+before further effects or output; the existing departure handler cancels its
+queue and performs the normal exit/detach handshake. An external invoking queue
+receives editor closure independently of the editing terminal's departure.
+
+Focused native and real-client checks cover queue capacity, exact root identity,
+waiting descendants, captured targets, startup groups, independent editors,
+same-read pane selection and input, sourced waits, and terminal restoration.
+Four failing departure cases reproduced the reviewed lifecycle defect before
+its correction; all twelve C++/tmux 3.4/3.7 departure cases then passed. A
+controlled early-input mutation also fails the root-ownership contracts.
+Independent integration review and its corrective recheck found no remaining
+material or minor finding.
+
+| Configured gate | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, generation | PASS | 18.69 s |
+| Strict documentation and controlled failures | PASS | 165.66 s |
+| Configured analysis and fatal probe | PASS | 273.65 s |
+| Instrumented native and binding suites | PASS | 137.10 s |
+| Protocol, terminal, and format fuzzing | PASS | 5.38 s |
+| Installed native, Python, and Node products | PASS | 61.86 s |
+| Independent build and install | PASS | 102.24 s |
+| Clang C++23, GCC C++23, Clang C++26 | PASS | 188.85 s |
+
+All eight gates passed against unchanged source in
+`_build/client-prompt-integration/final-checks/`. Each compiler passed all
+400 CTest entries. Documentation inventoried 2,452 native callables; analysis
+verified all 397 expected translation units. Introduced-line diagnostics were
+reviewed under the unchanged nonfatal policy. Each configured gate met its
+budget; several outer checks remain above stretch targets.
+
+Only checkpoint/status prose in `GOAL.md`, this record, and the implementation
+plan changed after the gates. Native, binding, test, generation, and callable
+inputs remain identical to the verified source. The docs preview still runs in
+the background and serves the regenerated API documentation.
+
+This completes prompt integration P2-P4. The complete objective remains active:
+configuration grammar and hooks, broader compatibility and observation recovery,
+platform coverage, discovery, benchmarks, and the final architectural audit
+remain open. All 48 pre-existing acquisition research files remain untouched.
+Nothing has been committed or pushed for this integration.
+
+
+## Hook catalog and ownership checkpoint
+
+`HookCatalog` combines immutable session, window, and pane declarations.
+`HookTable` owns bounded local command arrays on those entities, with global
+session and window defaults. `ServerHookTables` resolves live identities and
+linked memberships without parent pointers. Empty local arrays hide inherited
+members; selected definitions survive owner removal. Delivery, commands, and
+binding APIs remain H2-H5 work.
+
+The queue now admits several separately parsed lists atomically with one
+mutable context and their original failure groups. Later members retain target
+changes across waits and failure; the caller keeps its separate target.
+Admission bounds include existing and staged work. Empty members, independent
+completion, and cancellation preserve their ownership boundaries.
+
+Thirty-five focused native tests passed: twenty queue tests and fifteen hook
+storage, catalog, and owner tests. The new target-sharing and capacity tests
+first detected stale member context and partial admission. Existing controlled
+assignment, scope-validation, and analyzer failures remain covered. Independent
+review found no issue in the admission change. Nonfatal analysis findings were
+reviewed without adding suppressions.
+
+The reference study records 26 cases on real tmux 3.4/3.7 binaries, including
+shared member targets after failure and separate caller context. Its check
+returned `ok: true` for 22 sources and nine findings; six research items remain
+open. C++ hook delivery remains unimplemented.
+
+| Configured gate | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, generation | PASS | 16.85 s |
+| Strict documentation and controlled failures | PASS | 161.62 s |
+| Configured analysis and fatal probe | PASS | 224.46 s |
+| Instrumented native and binding suites | PASS | 162.25 s |
+| Protocol, terminal, and format fuzzing | PASS | 5.22 s |
+| Installed native, Python, and Node products | PASS | 70.50 s |
+| Independent build and install | PASS | 106.31 s |
+| Clang C++23, GCC C++23, Clang C++26 | PASS | 145.13 s |
+
+All eight gates passed. Mid evidence is retained in
+`_build/hook-runtime/member-admission/final-focused.json`; the remaining gates
+ran against unchanged source in that directory's `checks/`. Each compiler and
+the sanitizer suite passed 417 CTest entries. Analysis verified all 403 expected
+units; documentation covered 2497 authored callables and its controlled failures.
+Every gate met its existing budget.
+
+All 154 observed wheel-staging paths stayed inside the disposable project
+workspace. The detached documentation server still serves the current HTML.
+Only this checkpoint and `GOAL.md` status/next-step prose changed after the gates.
+
+Next, connect committed events, live target and assignment lookup, suppression,
+and bounded diagnostics. Server work must progress independently of startup
+configuration.
+Native completion remains the primary effect, independently of later hooks.
+The complete objective stays active. All 48 pre-existing acquisition research
+files remain untouched. Nothing has been committed or pushed.
+
+## Domain reference checkpoint
+
+The default Doxygen site presents Server, Sessions, Window links, Windows,
+Panes, Clients, and related concepts. Each group explains ownership and links
+its public types and operations. Operation summaries reuse canonical contracts.
+Anonymous namespaces remain in the separate internal reference and complete
+coverage inventory; they are absent from public navigation and search.
+
+The reader layout provides light and dark colors, one navigation sidebar, and
+a stacked narrow layout. Browser checks verified search, operation links,
+internal-reference access, and a 390-pixel layout without horizontal overflow
+or header overlap. Independent review found no remaining material issue.
+
+Native changes in this slice contain only comments and whitespace. The binding
+generator now excludes trailing Doxygen commands from brief prose; its focused
+regression failed before the fix and passes afterward. Generated Python and
+Node declarations match their starting contents.
+
+| Check | Result | Whole command |
+|---|---|---:|
+| Incremental native and binding build | PASS | 4.18 s |
+| Native, bindings, types, lint, formatting, generation, integration | PASS | 17.86 s |
+| Documentation and controlled failures; 2497 native callables | PASS | 148.37 s |
+| Installed native, Python, and Node products | PASS | 109.05 s |
+
+Both Doxygen warning logs are empty. Controlled reader probes reject anonymous
+search entries, missing session operations, and missing search initialization.
+Evidence and screenshots are retained under `_build/docs-redesign/`. The
+detached preview server continues serving the public and internal references.
+
+Analysis, sanitizers, fuzzing, standalone, and the compiler matrix were not
+rerun for this documentation and generator slice. Their earlier checkpoint is
+separate evidence. Hook delivery H2-H5 and the complete objective remain open.
+Pre-existing research and unrelated edits remain intact. Nothing was committed
+or pushed.
+
+## Session hook event delivery checkpoint
+
+Session creation, rename, and closure now capture committed subject facts and
+enter the server command queue independently of the triggering operation and
+startup completion. Delivery revalidates the candidate target, selects current
+assignments, and atomically admits the selected members. Waiting members keep
+their original definitions and shared context. Suppression belongs to the
+currently executing server-queue hook; an outside mutation during suspension
+can still produce an event.
+
+Bounded hook diagnostics retain admission, selection, command, and sourced-file
+failures without reversing the primary mutation. Fresh independent review found
+lost sourced-file diagnostics and early release of the captured-text charge.
+Both regressions failed before the fixes and passed afterward. Real helper
+processes exercise missing-file and malformed-configuration failures; later
+hook work still completes. Capacity checks retain captured text through normal
+completion or cancellation. All 51 focused tests passed in 0.054 seconds.
+
+| Check | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, formatting, generation, integration | PASS | 16.82 s |
+| Documentation, callable coverage, and controlled failures | PASS | 131.78 s |
+| Static analysis and controlled rejection | PASS | 214.69 s |
+| Sanitized native/binding suites and controlled failures | PASS | 198.50 s |
+| Protocol and terminal fuzzing | PASS | 4.98 s |
+| Installed native, Python, and Node products | PASS | 60.87 s |
+| Independent standalone build and consumers | PASS | 103.04 s |
+| Development, GCC, and newer-standard configure/build/test matrix | PASS | 219.52 s |
+
+Each compiler preset passed 430 CTest entries. Analysis completed all 407
+expected translation units. Documentation covered 2,527 authored C++ callables;
+both Doxygen warning logs are empty. Every gate met its unchanged budget.
+Verification inputs remained unchanged through the run. Reports and controlled
+failures are retained under `_build/hook-runtime/event-delivery/`.
+
+H2 remains open for session-window selection, shared-window layout and pane
+selection, window rename/resize, and pane-mode events. H3-H5 still require
+public assignments, command after-hooks, key lists, completion, and binding
+diagnostics. Real-daemon closure-hook shutdown and other-client progress need
+product-level verification once those assignment routes exist. Mutation during
+a resumed hook continuation also needs direct coverage. Internal delivery does
+not establish public hook support or complete stock-tmux compatibility.
+
+All 155 pre-existing research files remain unchanged. The public and internal
+documentation previews still return HTTP 200. Nothing was staged, committed,
+or pushed; the complete implementation objective remains active.
+
+
+## Entity hook event delivery checkpoint
+
+Nine entity-owned declarations now produce ordered events for session lifecycle
+and selection, window rename/layout/size/pane selection, and pane-mode changes.
+Shared server operations capture immutable subject facts; delivery resolves
+live targets and inherited assignments. Linked-window targets prefer the most
+recent containing session, its selected matching link, then its lowest index.
+Split, zoom, resize, unlink, natural exit, and command-output delivery share
+those producers. Accepted unchanged renames and clamped pane resizes preserve
+stock notification behavior without inventing metadata revisions.
+
+Independent review identified missing mode-teardown events and zoomed-resize
+layout notifications. Four regressions failed before the fixes; all 25 focused
+hook-event and pane-exit cases now pass in 0.25 seconds. Canonical server pane
+retirement clears copy/view mode before erasing captured facts. A zoomed resize
+emits logical unzoom/rezoom notifications while committing final geometry once.
+Owned tmux 3.4 and 3.7 probes confirm three layout events followed by resize,
+and a mode event when deleting a session in copy mode. Named signals establish
+completion; the probes use no sleeps or retries.
+
+| Check | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, formatting, generation, integration | PASS | 18.85 s |
+| Documentation, callable coverage, and controlled failures | PASS | 155.68 s |
+| Static analysis and controlled rejection | PASS | 251.45 s |
+| Sanitized native/binding suites and controlled failures | PASS | 130.72 s |
+| Protocol, terminal, and format fuzzing | PASS | 5.00 s |
+| Installed native, Python, and Node products | PASS | 64.73 s |
+| Independent standalone build and consumers | PASS | 103.69 s |
+| Development, GCC, and newer-standard configure/build/test matrix | PASS | 143.16 s |
+
+Each compiler preset and the sanitizer suite passed 438 CTest entries. Analysis
+completed all 407 expected translation units. Documentation covered 2,541
+C++ callables with empty internal and reader Doxygen warning logs. All eight
+gates met their unchanged budgets. The 1,676 verification inputs remained
+unchanged throughout the run; the 155 existing research files are preserved.
+Reports, input hashes, reference-binary hashes, and RED-to-GREEN evidence remain
+under `_build/hook-runtime/entity-events/`. The final documentation update changes
+only this checkpoint record and `GOAL.md` after verification.
+
+Rulings: keep event effects on authoritative server mutations, preserve accepted
+no-op notifications, and retain the existing natural-exit policy for a surviving
+zoom target. That policy differs from stock tmux's unzoom and requires an explicit
+compatibility declaration before public hooks. Private server lifecycle methods
+own retirement admission; raw state stores no parent backpointer. The existing
+single copy/view-mode model is not a general tmux mode stack. Review left no
+Critical or Important findings unresolved and deferred no Minor findings.
+
+H2 is complete; H3-H5 and the full application objective remain open. Public hook
+operations, stock adapters, command after-hooks/formats, configurable key lists,
+and binding completion/diagnostics still require implementation and verification.
+No commit, staging, push, tag, publication, or parent-tree change occurred.
+
+## Hook operation foundation checkpoint
+
+Reusable command definitions now retain canonical names and exact decoded
+arguments. Prepared executions share immutable inspection data while owning
+their typed requests. Hook and queue quotas charge both representations;
+command input limits remain unchanged. Each `Server` owns its frozen API
+catalogs, and daemon routes borrow that same instance.
+
+Three regressions failed before the implementation: missing inspectable
+arguments after definition destruction, uncharged hook storage, and uncharged
+queue storage. All 77 focused command, queue, and hook tests passed afterward.
+
+| Check | Result | Whole command |
+|---|---|---:|
+| Native, bindings, types, lint, formatting, generation, integration | PASS | 17.19 s |
+| Documentation, callable coverage, and controlled failures | PASS | 178.40 s |
+| Static analysis and controlled rejection | PASS | 242.49 s |
+| Sanitized native/binding suites and controlled failures | PASS | 64.52 s |
+| Protocol, terminal, and format fuzzing | PASS | 4.77 s |
+| Installed native, Python, and Node products | PASS | 66.04 s |
+| Independent standalone build and consumers | PASS | 110.52 s |
+| Development, GCC, and newer-standard configure/build/test matrix | PASS | 57.99 s |
+
+An initial sanitizer run timed out the combined terminal-client/prompt entry.
+Instrumented runs passed all 34 cases; no individual hang reproduced. The two
+components now have separate CTest entries with the unchanged five-second
+limit and all original cases. Sanitized terminal and prompt suites passed in
+1.35 and 2.78 seconds respectively. Every compiler preset and sanitizers passed
+440 CTest entries. The earlier full compiler rebuild and test matrix passed
+in 243.60 seconds before this test-registration-only change.
+
+Documentation covered 2,546 C++ callables with empty Doxygen warning logs;
+analysis completed all 407 expected units. Those checks preceded the CTest
+registration split; production sources remained unchanged. The final run kept
+all 1,050 verification inputs unchanged. Reports and controlled-failure evidence
+remain under `_build/hook-runtime/hook-operations/`. Only this checkpoint,
+`GOAL.md`, and the README's storage-limit explanation changed afterward.
+
+H3 operations, stock adapters, and independent review remain pending; H4-H5
+and the complete application objective remain active. Nothing was staged,
+committed, or pushed, and the parent source tree remains unchanged.
+
+
+## Hook assignment core checkpoint
+
+The in-process `Server` now assigns, appends, replaces or removes indexed
+members, unsets, and inspects hooks. Each implementation has its own file.
+Explicit owner selectors distinguish session, window, and pane identities.
+Inspection copies supported names, inheritance scopes, sparse indices, canonical
+command names, and exact argument bytes. Absent overrides, empty arrays, and
+occupied empty bodies remain distinct.
+
+Supported-name and live-owner checks precede command preparation. Invalid
+bodies preserve existing assignments. Hook bodies use the server-owned command
+catalog; empty hook text produces an empty definition without changing the
+control parser's empty-line rejection. Existing storage quotas remain unchanged.
+
+Three new behavioral tests failed before implementation. The focused hook and
+command suites then passed all 82 cases in 0.167 seconds. The tests exercise
+real entity events and buffer effects, sparse edits and inheritance, caller
+storage disposal, invalid bodies, unsupported triggers, scopes, and stale owners.
+
+| Gate | Result | Seconds |
+|---|---|---:|
+| Clang, GCC, newer-standard matrix | PASS, 443 CTest entries per preset | 250.120 |
+| Final mid loop | PASS | 16.784 |
+| Documentation | PASS, 2572 authored C++ callables | 169.807 |
+| Analysis | PASS, 414 translation units | 229.846 |
+| Sanitizers | PASS | 143.255 |
+| Fuzzing | PASS | 4.782 |
+| Installed packages | PASS | 69.476 |
+| Standalone source | PASS | 116.742 |
+
+The brevity gate rejected one three-line detail block; the corrected contract
+retains both empty-state and atomic-rejection semantics. Both Doxygen warning
+logs are empty, and the reader reference excludes anonymous namespaces.
+
+Analysis initially exceeded its 300-second budget after 327 units. A comparison
+of twenty units took 49.410 seconds with ten workers and 54.045 with five. The
+instrumented full rerun passed with unchanged checks, workers, and budget; the
+original slowdown remains unexplained. Advisory diagnostics remain. Review added
+one missing optional-presence assertion in a test; the subsequent mid loop,
+three sanitized hook cases, and focused analysis passed.
+
+Native operation registration, connection codecs, language exposure, stock
+adapters, real-daemon waiting/closure proofs, and independent H3 review remain
+pending. This checkpoint does not advertise client-facing hook support.
+No commits or pushes were made.
+
+
+## Native hook operations checkpoint
+
+Six entity-owned operations now expose assignment and inspection through the
+shared C++ connection and both bindings. Explicit global/session/window/pane
+owners retain scope; snapshots preserve absent overrides, empty arrays, sparse
+members, canonical names, and exact argument bytes. Native decoding rejects
+wrong owners, malformed counts/scopes, unordered members, and impossible append
+results before returning values. Dispatch remains catalog lookup and invocation.
+
+Registered-operation and binding tests failed before implementation. Malformed
+reply regressions caught scope narrowing and an impossible append result. The
+existing native fuzzer now exercises hook snapshots; a deliberately disabled
+scope validator made its malformed seed fail, and restoration passed both seeds.
+
+| Gate | Result | Seconds |
+|---|---|---:|
+| Clang, GCC, C++26 matrix | PASS, 447 CTest entries per preset | 65.311 |
+| Mid | PASS | 17.684 |
+| Documentation | PASS | 148.328 |
+| Analysis | PASS | 264.970 |
+| Sanitizers | PASS | 127.569 |
+| Fuzzing | PASS | 5.570 |
+| Installed packages | PASS | 101.203 |
+| Standalone source | PASS | 145.570 |
+
+Documentation covers 2,644 authored C++ callables; both Doxygen warning logs are
+empty. Analysis completed all 423 units; advisory diagnostics remain. Installed
+Python and Node Current/LTS consumers assign, inspect, and execute hooks on one
+daemon. The standalone gate rebuilt an isolated source copy with both bindings.
+
+An earlier aggregate compiler run reached its 300-second deadline during C++26
+tests after rebuilding GCC and C++26. The table records the subsequent complete
+run using those build outputs; no budget was raised. All 1,083 verification
+inputs remained unchanged through the final gates. Only checkpoint prose and
+the README example changed afterward. Evidence remains under
+`_build/hook-runtime/hook-operations/task-2-native/`.
+
+H3 still needs stock adapters, real waiting/closing execution proofs, and its
+independent review. H4-H5 and the complete application objective remain active.
+The example uses signaling; it does not claim support for waiting hook bodies
+or public hook-failure diagnostics. Nothing was staged, committed, or pushed.
+
+## Stock hook command checkpoint
+
+`set-hook` and `show-hooks` now translate registered flags and execution-time
+targets into the shared typed hook operations. Inspection preserves absent
+overrides, empty arrays, sparse members, and exact decoded arguments. Command
+display reuses the existing window-name escaping rules. Transports and the
+event loop contain no hook-command branches.
+
+Four native regressions failed before implementation. Real unmodified tmux
+3.4 and 3.7 clients and reference servers verify assignment, inspection,
+linked-window scope, and committed hook effects. Named compatibility quirks
+declare atomic failed updates, modern variable-prefix escaping, and the
+existing surviving-zoom policy after natural pane exit. Literal argument
+execution agrees across both references despite their display difference.
+
+| Gate | Result | Seconds |
+|---|---|---:|
+| Clang, GCC, C++26 matrix | PASS, 453 CTest entries per preset | 76.855 |
+| Mid | PASS | 17.488 |
+| Documentation | PASS | 176.110 |
+| Analysis | PASS | 233.560 |
+| Sanitizers | PASS | 82.690 |
+| Fuzzing | PASS | 5.239 |
+| Installed packages | PASS | 79.564 |
+| Standalone source | PASS | 123.297 |
+
+All 1,097 input hashes remained unchanged through these gates. Both Doxygen
+warning logs are empty. An earlier mid run exceeded its 30-second limit;
+the measured component run and final run completed within the unchanged
+budget. That original slowdown remains unexplained. Evidence is retained in
+`_build/hook-runtime/hook-operations/task-3-stock/`.
+
+H3 still requires production waiting and closing-hook proofs and independent
+review. H4-H5 and the full objective remain unfinished. No files were staged,
+committed, or pushed.
+
+## Hook runtime checkpoint
+
+H3 is complete. Real FIFO-backed `source-file` hook bodies retain their selected
+commands while another client replaces the assignment and continues to mutate
+state. Shutdown cancels pending acquisition. A closing hook keeps an
+automatically launched daemon alive after its final session and connection end,
+then permits normal exit after its commands finish. Removing the server-queue
+exit condition made that regression fail; restoring it passed. Clientless
+`wait-for` waits and locks remain unsupported.
+
+Independent review corrected explicit shared-window and pane targets to select
+the most recent containing session for session hooks. Both stock adapters now
+declare every native target-read prerequisite. Native regressions failed before
+the fixes, and real tmux 3.4/3.7 comparisons pass.
+
+The compiler matrix exposed a terminal-client cancellation race: SIGTERM before
+READY closed transport before server restoration could finish. Cancellation now
+retains the normal EXITING/EXITED handshake. Crossing departure and suspension
+messages preserve its result and single reply. Deterministic PTY/socket tests
+and both-profile protocol cases failed before their fixes. Independent review
+cleared the final changes.
+
+| Gate | Result | Seconds |
+|---|---|---:|
+| Clang, GCC, C++26 matrix | PASS, 457 CTest entries per preset | 69.765 |
+| Mid | PASS | 18.963 |
+| Documentation | PASS | 156.868 |
+| Analysis | PASS | 277.726 |
+| Sanitizers | PASS | 79.803 |
+| Fuzzing | PASS | 5.275 |
+| Installed packages | PASS | 73.428 |
+| Standalone source | PASS | 121.751 |
+
+All 1,097 verification input hashes remained unchanged through the final
+gates. Analysis completed all 430 units; both Doxygen warning logs are empty.
+Installed Python and Node consumers and the isolated standalone source build
+pass. Only this checkpoint record and the current GOAL plan changed afterward.
+Evidence remains under `_build/hook-runtime/hook-operations/task-4-runtime/`;
+`checks-complete/` contains the final results, and earlier failures are retained.
+
+H4 command hooks, formats, explicit firing, observed key lists, and H5 public
+diagnostics remain open. Full tmux parity is not claimed. Nothing was staged,
+committed, or pushed.
+
+## First command after-hook checkpoint
+
+The first H4 command, `after-rename-session`, selects retained hook bodies at
+initial invocation. Resumption does not select them again. Members retain
+independent failure groups and share their forked hook context. Inserted work
+and captured arguments remain charged to the admission through descendants,
+waiting, and cancellation. Bounded diagnostics preserve primary mutation
+success independently of hook failures. Direct native rename does not invent
+a command after-hook.
+
+Five native regressions cover selection, waits, failure groups, admission
+failure, and captured-argument accounting. Controlled removal of hook or
+argument charges made the corresponding regressions fail. Both stock 3.4 and
+3.7 comparisons pass, and independent review cleared the final implementation.
+
+| Gate | Result | Seconds |
+|---|---|---:|
+| Clang, GCC, C++26 matrix | PASS, 462 CTest entries per preset | 298.811 |
+| Mid | PASS | 20.882 |
+| Documentation | PASS | 172.279 |
+| Analysis | PASS, 432 of 432 units | 299.067 |
+| Sanitizers | PASS | 165.677 |
+| Fuzzing | PASS | 4.907 |
+| Installed packages | PASS | 76.151 |
+| Standalone source | PASS | 133.446 |
+
+An initial analysis invocation hit an additional runner timeout. Its incomplete
+gate result remains recorded separately. A direct invocation completed under
+the unchanged 300-second gate budget and wrote fresh completion evidence.
+Analysis has little timing margin; no warning policy or budget was relaxed.
+The recorded verification input hashes did not change during these gates.
+Evidence is under `_build/hook-runtime/command-after-hooks/` in `checks/`,
+`checks-remaining/`, and `checks-analysis-direct/`.
+
+Subsequent binding checks confirmed complete Python parameter/return
+annotations, generated native stubs, the typed-package marker, Node declarations,
+and checked JavaScript JSDoc. Ruff now enforces annotation presence. Wheel
+inspection explicitly rejects missing `_native.pyi` or `py.typed`; controlled
+negative archives prove both checks. Valid and invalid installed Python and
+Node consumers pass their respective acceptance/rejection checks. This follow-up
+passed the mid gate in 17.726 seconds, installed packages in 68.936 seconds, and
+documentation in 152.747 seconds. Evidence is under `_build/binding-types/`.
+
+The prompt editor and history source headers now distinguish retained upstream
+notices from C++ authorship and carry no OpenBSD source-control marker. Only
+comments changed in those native files.
+
+Window-selection measurements on both reference releases show that a no-op
+can select the target session's after-hook while preserving the caller's current
+execution context. Changed selection and next/previous navigation use the target
+context and share `after-select-window`. Local research notes retain the pinned
+sources and owned-server observations. C++ window after-hooks,
+remaining H4 work, and public H5 diagnostics remain open. At that verification
+point, nothing had been staged, committed, or pushed.
+
+## Local commit and pause checkpoint
+
+Work paused at the user's request on 2026-10-16. Local commits separate the
+analysis scheduler, prompt execution, hook storage, event delivery, entity
+producers, typed hook APIs, command after-hooks, terminal restoration, typing
+safeguards, attribution, and documentation. Nothing was pushed. New study
+captures and reports remain local and uncommitted.
+
+The final combined implementation passed a fresh development build in 2.688
+seconds, the mid checks in 19.956 seconds, and all 462 configured CTest entries
+in 23.662 seconds. These are whole-command timings. The earlier full gates and
+their limits are recorded above; each intermediate commit was not rebuilt.
+Checkpoint evidence is retained under `_build/checkpoint-2026-10-16/`.
+
+Resume with the remaining H4 command hooks, distinct lookup ownership and
+execution context for window selection, hook formats, explicit firing, and
+observed key command lists. H5 public completion and hook diagnostics remain
+open. Preserve the full acceptance contract in `GOAL.md`; this checkpoint does
+not establish full tmux compatibility.

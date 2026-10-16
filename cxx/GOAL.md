@@ -1,6 +1,6 @@
 # Independent C++23 tmux implementation goal
 
-Status: active implementation. The user activated the complete supplied objective on 2026-10-05. This acceptance contract retains the original implementation scope and the approved architecture, naming, documentation, tooling, and compatibility requirements.
+Status: paused at the user's request on 2026-10-16 after local checkpoint commits. The user activated the complete supplied objective on 2026-10-05. This acceptance contract retains the original implementation scope and the approved architecture, naming, documentation, tooling, and compatibility requirements. Resume from the [pause checkpoint](docs/progress.md#local-commit-and-pause-checkpoint); full tmux compatibility remains unfinished.
 
 Implement an independently buildable C++23-or-newer tmux implementation
 entirely inside `cxx/`. Deliver a working terminal multiplexer, compatibility
@@ -11,12 +11,80 @@ This is an implementation goal, not a scaffolding exercise. A successful
 configure, a renamed source tree, an importable extension, or mocked binding
 tests do not constitute completion. Follow `cxx/AGENTS.md` throughout.
 
-## Current implementation slice: client command prompt
+## Current work: hook ownership and execution
+
+On resumption, extend the shared command engine within the complete objective.
+The [hook execution contract](docs/command_execution.md#hook-delivery-follows-the-mutation-boundary)
+records the storage and execution boundaries measured on tmux 3.4 and 3.7.
+
+- [x] H0: Measure inherited arrays, sparse append, waiting definition selection,
+  event delivery, queue-specific suppression, failure groups, dead targets,
+  and release-specific error hooks on owned reference servers.
+- [x] H1: Add bounded owner-local `HookTable` storage using reusable command
+  definitions. Preserve absent/empty overrides, empty indexed members, numeric
+  order, first-free append, and already-admitted definitions after replacement.
+- [x] H2: Register supported hook declarations with their entity owners and
+  add committed event facts to the shared operations. Advance server work
+  independently of startup configuration; keep event admissions separate from
+  startup completion. Revalidate targets and inherited assignments at ordered
+  server-queue delivery.
+- [x] H3: Add typed hook operations and stock adapters, with explicit scopes,
+  atomicity policy, resource bounds, and unsupported-trigger rejection. Prove
+  closing hooks finish before automatic daemon exit and other clients progress
+  while hook work waits.
+- [ ] H4: Declare command after-hooks, retain initial selections across waits,
+  provide hook formats, and preserve explicit firing and queue-local suppression.
+  Route configurable key command lists through observed admissions. Exercise
+  mutations inside resumed hook continuations against the suppression rules.
+- [ ] H5: Expose native primary-effect completion and separate bounded hook
+  diagnostics through both bindings. Prove installed consumers, cancellation,
+  pending definition replacement, native/stock/key mutation parity, and all gates.
+
+H3 is complete. Six typed hook operations and stock `set-hook`/`show-hooks`
+adapters share explicit owners, atomic validation, bounded storage, and retained
+command definitions. FIFO-backed production tests prove waiting, replacement
+retention, independent client progress, shutdown cancellation, and closing-hook
+lifetime. Independent review and all configured gates pass; the
+[runtime checkpoint](docs/progress.md#hook-runtime-checkpoint) records evidence
+and the corrected explicit-target and terminal-restoration behavior.
+
+H4 is partially implemented. Command-owned after-hook declarations now reach prepared
+executions; `after-rename-session` selects retained bodies at initial invocation.
+Hook contexts distinguish command arguments from committed entity facts, and
+all queue routes retain bounded hook diagnostics. Native regressions, real
+tmux 3.4/3.7 comparisons, and all configured gates cover this first command;
+the [checkpoint](docs/progress.md#first-command-after-hook-checkpoint) records
+the evidence and narrow analysis timing margin. Window-selection reference
+measurements now require separate hook lookup ownership and execution context.
+Other command hooks, hook formats, explicit firing, observed key command lists,
+and public hook diagnostics remain unfinished. The complete objective extends
+beyond this hook milestone.
+
+H4 implementation order:
+
+1. Declare supported after-hooks beside their commands and compose the hook
+   catalog from those descriptions and existing entity declarations. Keep
+   command-specific decisions out of transports and generic dispatch.
+2. Select after-hook definitions once at the initial successful or waiting
+   invocation. Retain them across suspension and replacement, fork the caller's
+   context, and include inserted descendants in observed completion. Preserve
+   member failure groups and report capacity failures without implying rollback
+   of primary effects.
+3. Expose hook formats through owned invocation facts. Distinguish command
+   arguments and flags from committed entity-event subjects; neither may borrow
+   a transient request or live entity. Add explicit firing through shared hook
+   lookup and queue admission.
+4. Route configurable key command lists through observed admissions. Verify
+   automatic after-hook suppression, server-queue event suppression, and
+   explicit firing independently, including resumed continuations. Compare
+   both stock releases before declaring each supported behavior.
+
+## Verified checkpoint: client command prompt
 
 Goal: `C-b :` opens a client-owned editor that submits registered commands
 through the existing command queue. Printed results use pane view mode;
 errors remain recoverable client messages. The complete acceptance contract
-remains active.
+remains unchanged while work is paused.
 
 - [x] P0: Add bounded `PaneCommandOutput` backing reused by copy/view mode.
   Distinguish its source from captured terminal history, preserve navigation
@@ -25,31 +93,39 @@ remains active.
   values, and display freshness. Share bounded prompt history through the
   server. Preserve UTF-8 boundaries, cell clipping, cancellation, and the
   underlying pane display.
-- [ ] P2: Register default `command-prompt` and prefix-colon through the same
+- [x] P2: Register default `command-prompt` and prefix-colon through the same
   typed client action. Declare client-local prerequisites honestly. Retain
   entity-owned syntax and support notes in the existing frozen catalogs. Keep
   input ownership transitions ahead of retained suffix bytes and use one active
   prompt admission per ordinary client.
-- [ ] P3: Advance attached command queues with existing continuations and
+- [x] P3: Advance attached command queues with existing continuations and
   target revalidation. Let editing receive input while its command waits;
   after submission, retain ordinary suffix keys until the root admission and
   inserted descendants finish. Other clients and PTYs must keep progressing.
-- [ ] P4: Prove editing, output views, recoverable failures, same-read target
+- [x] P4: Prove editing, output views, recoverable failures, same-read target
   changes, pending sourced commands, client isolation, and restoration through
   native tests and real C++/tmux 3.4/3.7 clients. Run all configured gates.
 
-The catalog-metadata part of P2 is verified: frozen catalogs retain canonical
-syntax, support notes, and actual key bindings; identification and attachment
-share report assembly. Client-local prerequisites and the prompt remain open.
+P2/P3 are connected: default `command-prompt` and prefix-colon share the frozen
+catalog and command queue. Input observes the exact originating root; attached
+queues advance and deliver output through pane views and client status.
+Focused tests cover real C++/3.4/3.7 terminal clients, external prompt origins,
+full queues, sourced waits, target capture, same-read selection, independent
+editors, cancellation, and restoration. Departure stops queued commands before
+further effects or output and preserves the normal exit/detach handshake.
+All eight configured gates and independent review passed for P2/P3/P4.
+Each compiler preset passed 400 CTest entries. The complete objective remains
+active; configuration, hooks, broader compatibility, and final product audit
+continue under the implementation plan.
 P0 is verified with source-qualified copy snapshots, independent pane display
 freshness, exact prefix-eviction displacement, and native wire version 2. Its
 command parser retains entry geometry while the view reflows independently;
 a terminal snapshot cannot clone parser continuation. All eight configured
-gates passed. The backing is internal until prompt execution is connected.
+gates passed at the P0 checkpoint. Prompt execution now uses this backing.
 P1 is verified with bounded scalar editing, shared command recall, literal
 status rendering, and admission-owned display freshness. All eight configured
-gates passed, including 380 CTest entries in each compiler preset. These internal
-components still require P2-P4 before `C-b :` can open and execute commands.
+gates passed, including 380 CTest entries in each compiler preset. The connected
+prompt now opens and executes commands; P2/P3/P4 acceptance is verified above.
 
 ## Verified checkpoint: natural pane exit
 
@@ -483,6 +559,16 @@ The complete coverage configuration requires `EXTRACT_ALL=NO`, private/static/an
 Apply the pinned stop-slop prose policy at revision `8da1f030185bdfe8471220585162991eaeb970e9`. Add deterministic checks for missing/empty briefs, word-budget violations, duplicate contracts, malformed or unresolved references/tags, selected filler phrases, and unused or blanket suppressions. Scope checks to prose while protecting code, identifiers, protocol literals, quotations, and licenses. Review semantic accuracy and necessity separately. Stop-slop provides writing guidance; do not invent a `stop-slop` executable or treat a phrase scan as complete review.
 
 Prove the docs/coverage/slop checks with controlled-negative fixtures for missing public/private/static/lambda briefs, incorrect parameters, unresolved copied overloads, oversized text, filler phrases, and suppressions. Include a positive brief-only case, generated first-party functions, and excluded implicit/third-party functions. Put full generation and uncached compiler inventory in the outer loop; focused cached checks must respect inner/mid budgets. See `docs/documentation.md` for the detailed policy and primary sources.
+
+The public reference now groups types and operations by tmux concept, with
+separate internal HTML and complete coverage XML. Search excludes anonymous
+namespaces. The [documentation checkpoint](docs/progress.md#domain-reference-checkpoint)
+records browser, coverage, generator, and installed-package verification.
+Next, make entity pages lead with operations and working examples, place
+supporting types alongside their uses, and organize internal components under
+their tmux owners. Preserve linked-window relationships and complete callable
+coverage while keeping anonymous namespaces out of reader navigation.
+The complete implementation objective remains active.
 
 ## Justfile and native C++ test suite
 
