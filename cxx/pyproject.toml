@@ -45,7 +45,7 @@ line-length = 100
 include = ["support/**/*.py", "tests/**/*.py", "bindings/python/**/*.py", "bindings/python/**/*.pyi"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ANN"]
 
 [tool.ty.src]
 exclude = ["tests/integration/types_negative.py"]

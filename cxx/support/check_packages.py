@@ -140,11 +140,13 @@ def inspect_source_distribution(archive: Path) -> None:
 
 
 def inspect_python_wheel(archive: Path) -> None:
-    """Require the daemon payload and its unmodified donor notices in the built wheel."""
+    """Require native typings, the daemon payload, and unmodified donor notices in the wheel."""
     with zipfile.ZipFile(archive) as package:
         members = package.namelist()
-        if "bin/tmux-cxx" not in members:
-            raise RuntimeError("Python wheel is missing its bin/tmux-cxx daemon")
+        required = {"bin/tmux-cxx", "tmux_cxx/_native.pyi", "tmux_cxx/py.typed"}
+        missing = required - set(members)
+        if missing:
+            raise RuntimeError(f"Python wheel is missing: {', '.join(sorted(missing))}")
         notice_path = "share/tmux-cxx/licenses/tmux_window_name.txt"
         if notice_path not in members:
             raise RuntimeError("Python wheel is missing window naming notices")
@@ -167,6 +169,9 @@ def check_python_package(workspace: Path) -> InstalledPython:
     """Build an sdist-only wheel and verify its independently installed types and payload."""
     environment = offline_environment()
     environment["CXX"] = str(BUILD / "tools/llvm/bin/clang++")
+    staging = workspace / "staging"
+    staging.mkdir()
+    environment["TMPDIR"] = str(staging)
     distributions = workspace / "python"
     distributions.mkdir()
     run(
