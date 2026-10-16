@@ -1,5 +1,6 @@
 #include <tmux_cxx/session/operations/kill_session.hpp>
 
+#include "client/client.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "hook/server_hook_events.hpp"
 #include "protocol/native/framing.hpp"

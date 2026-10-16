@@ -16,6 +16,7 @@
 
 #include "hook/server_hook_events.hpp"
 
+#include "pane/pane.hpp"
 #include "server/state.hpp"
 #include "session/session_selection.hpp"
 

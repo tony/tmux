@@ -1,4 +1,5 @@
 #include "client/client_key_input.hpp"
+#include "client/client.hpp"
 #include "client/client_activity.hpp"
 #include "server/state.hpp"
 #include "session/session_activity.hpp"

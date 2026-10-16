@@ -1,3 +1,4 @@
+#include "pane/pane.hpp"
 #include "server/state.hpp"
 
 #include <type_traits>

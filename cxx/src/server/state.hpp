@@ -1,11 +1,9 @@
 #pragma once
 
-#include "client/client.hpp"
 #include "client/prompt_history.hpp"
 #include "configuration/source_file_reader.hpp"
 #include "configuration/startup_configuration.hpp"
 #include "hook/hook_diagnostics.hpp"
-#include "pane/pane.hpp"
 #include "pane/pending_copy_resize.hpp"
 #include "pane/program.hpp"
 #include "paste_buffer/paste_buffer_store.hpp"
@@ -20,16 +18,21 @@
 #include <tmux_cxx/server/server.hpp>
 
 #include <map>
+#include <memory>
 #include <span>
 #include <vector>
 
 namespace tmux_cxx {
+struct Client;
+struct Pane;
 /** @brief Own the server's entity graph and allocate identities that are never reused during its
  * lifetime. */
 struct Server::State {
     /** @brief Adopt frozen API catalogs before constructing the entities and queues that use them.
      */
-    explicit State(ServerApiCatalogs catalogs) : api_catalogs(std::move(catalogs)) {}
+    explicit State(ServerApiCatalogs catalogs);
+    /** @brief Release server-owned entities and pending work. */
+    ~State();
     const ServerApiCatalogs api_catalogs;    ///< Validated server-lifetime API definitions.
     std::string server_instance;             ///< Random identity scoped to this server lifetime.
     std::uint64_t next_session_identity = 1; ///< Session identity allocation counter.

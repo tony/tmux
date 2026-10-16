@@ -1,5 +1,6 @@
 #include "window/window_size.hpp"
 
+#include "client/client.hpp"
 #include "hook/server_hook_events.hpp"
 #include "server/state.hpp"
 #include "window/window_hooks.hpp"

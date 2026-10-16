@@ -1,5 +1,6 @@
 #include <tmux_cxx/pane/operations/read_pane_text.hpp>
 
+#include "pane/pane.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
 #include "text/utf8_encode.hpp"

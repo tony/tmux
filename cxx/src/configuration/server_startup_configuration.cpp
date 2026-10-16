@@ -1,5 +1,6 @@
 #include "configuration/server_startup_configuration.hpp"
 
+#include "client/client.hpp"
 #include "server/state.hpp"
 #include <tmux_cxx/protocol/tmux/protocol_quirk.hpp>
 

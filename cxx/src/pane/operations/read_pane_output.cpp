@@ -1,5 +1,6 @@
 #include <tmux_cxx/pane/operations/read_pane_output.hpp>
 
+#include "pane/pane.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
 

@@ -1,6 +1,7 @@
 #include "client/client_view_refresh.hpp"
 
 #include "client/client.hpp"
+#include "pane/pane.hpp"
 #include "server/state.hpp"
 
 #include <utility>

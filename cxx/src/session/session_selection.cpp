@@ -1,5 +1,6 @@
 #include "session/session_selection.hpp"
 
+#include "client/client.hpp"
 #include "server/state.hpp"
 
 #include <algorithm>

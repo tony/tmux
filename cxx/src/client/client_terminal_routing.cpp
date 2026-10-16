@@ -1,6 +1,7 @@
 #include "client/client_terminal_routing.hpp"
 
 #include "client/client.hpp"
+#include "pane/pane.hpp"
 #include "server/state.hpp"
 
 #include <poll.h>

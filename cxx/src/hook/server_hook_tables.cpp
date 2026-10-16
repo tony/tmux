@@ -1,5 +1,6 @@
 #include "hook/server_hook_tables.hpp"
 
+#include "pane/pane.hpp"
 #include "server/state.hpp"
 
 #include <array>

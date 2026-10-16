@@ -16,6 +16,7 @@
 
 #include "client/operations/command_prompt_key_binding.hpp"
 
+#include "client/client.hpp"
 #include "client/client_command_queue.hpp"
 #include "server/state.hpp"
 

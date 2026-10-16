@@ -1,6 +1,8 @@
 #include "client/client_command_output.hpp"
 
+#include "client/client.hpp"
 #include "hook/server_hook_events.hpp"
+#include "pane/pane.hpp"
 #include "pane/pane_hooks.hpp"
 #include "server/state.hpp"
 

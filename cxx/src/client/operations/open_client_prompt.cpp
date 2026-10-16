@@ -16,6 +16,7 @@
 
 #include "client/operations/open_client_prompt.hpp"
 
+#include "client/client.hpp"
 #include "client/prompt_client_selection.hpp"
 #include "server/state.hpp"
 

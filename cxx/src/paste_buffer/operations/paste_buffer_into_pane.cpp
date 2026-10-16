@@ -1,5 +1,6 @@
 #include <tmux_cxx/paste_buffer/operations/paste_buffer_into_pane.hpp>
 
+#include "pane/pane.hpp"
 #include "paste_buffer/paste_buffer.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"

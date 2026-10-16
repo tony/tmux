@@ -1,5 +1,6 @@
 #include "configuration/server_source_files.hpp"
 
+#include "client/client.hpp"
 #include "server/state.hpp"
 
 #include <algorithm>

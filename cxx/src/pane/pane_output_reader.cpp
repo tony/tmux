@@ -1,5 +1,6 @@
 #include "pane/pane_output_reader.hpp"
 
+#include "pane/pane.hpp"
 #include "server/state.hpp"
 
 namespace tmux_cxx {

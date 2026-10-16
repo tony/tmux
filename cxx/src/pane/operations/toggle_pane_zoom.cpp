@@ -19,6 +19,7 @@
 #include <tmux_cxx/pane/operations/toggle_pane_zoom.hpp>
 
 #include "hook/server_hook_events.hpp"
+#include "pane/pane.hpp"
 #include "server/state.hpp"
 #include "window/window_hooks.hpp"
 #include "window/window_zoom_native_codec.hpp"

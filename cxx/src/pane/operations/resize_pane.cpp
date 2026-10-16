@@ -1,6 +1,7 @@
 #include <tmux_cxx/pane/operations/resize_pane.hpp>
 
 #include "hook/server_hook_events.hpp"
+#include "pane/pane.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
 #include "window/window_hooks.hpp"

@@ -1,5 +1,6 @@
 #include <tmux_cxx/server/server.hpp>
 
+#include "pane/pane.hpp"
 #include "platform/posix/errno_error.hpp"
 #include "server/state.hpp"
 

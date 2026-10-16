@@ -1,6 +1,8 @@
 #include <tmux_cxx/server/server.hpp>
 
+#include "client/client.hpp"
 #include "hook/server_hook_events.hpp"
+#include "pane/pane.hpp"
 #include "pane/pane_hooks.hpp"
 #include "server/state.hpp"
 
@@ -14,6 +16,9 @@
 #include <unistd.h>
 
 namespace tmux_cxx {
+
+Server::State::State(ServerApiCatalogs catalogs) : api_catalogs(std::move(catalogs)) {}
+Server::State::~State() = default;
 
 Server::Server() {
     auto catalogs = build_server_api_catalogs();

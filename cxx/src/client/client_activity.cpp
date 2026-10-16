@@ -1,5 +1,6 @@
 #include "client/client_activity.hpp"
 
+#include "client/client.hpp"
 #include "server/state.hpp"
 
 namespace tmux_cxx {
