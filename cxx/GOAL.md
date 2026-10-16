@@ -66,17 +66,21 @@ its replacement against the target while retaining the original hook argument.
 The separate local commits each pass their development build, mid checks, and
 full CTest run. Compiler matrices, documentation, sanitizers, fuzzing, installed
 packages, and standalone consumers pass for the combined implementation.
-The analysis gate remains failed: two attempts exceeded the five-minute
-budget during heavy host contention. The latest stopped after 327 of 434 source
-jobs; source completion counts do not establish a passed analysis gate.
-The [hook-format record](docs/progress.md#hook-format-checkpoint) preserves the
-evidence and two minor review follow-ups.
+Analysis now audits dependency-current CMake objects and passes after resuming
+completed work. Cold verification remains failed: invalidating all 434 authored
+objects exceeded the unchanged five-minute budget after completing 309 objects.
+The [analysis and startup checkpoint](docs/progress.md#analysis-and-startup-checkpoint)
+records complete incremental coverage, the cold failure, and the verified
+cooperative startup-lock release fix. The
+[hook-format record](docs/progress.md#hook-format-checkpoint) retains its two
+minor review follow-ups.
 
-Finish the analysis gate within its existing budget before adding more tests.
-Recheck host conditions before another attempt; preserve failures and complete
-coverage. Other command hooks, explicit firing, observed key command lists,
-and public hook diagnostics remain unfinished. The complete objective extends
-beyond this hook milestone.
+Reduce cold analysis cost before adding more tests. Measure whether forward
+declarations and out-of-line server-state lifetime definitions remove unnecessary
+client and pane header dependencies; keep analyzer coverage and budgets intact.
+Other command hooks, explicit firing, observed key command lists, and public
+hook diagnostics remain unfinished. The complete objective extends beyond this
+hook milestone.
 
 H4 implementation order:
 

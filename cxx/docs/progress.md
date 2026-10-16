@@ -3367,3 +3367,59 @@ H4 still requires broader command hooks, explicit firing, configurable key
 command admissions, and suppression across resumed continuations. H5 public
 completion and bounded hook diagnostics remain open. The complete application
 objective remains active.
+
+## Analysis and startup checkpoint
+
+Analysis matches every authored source and object to its configured CMake
+clang-tidy command, builds those objects without linking products, and checks
+installed consumer sources. Ninja retains completed work across interruptions.
+Prior completion evidence is removed before configuration; successful coverage
+is published after all checks pass. Controlled regressions reject missing or
+bypassed analyzer edges and stale success after a failed configure.
+
+Check cancellation terminates the owned Linux session's process groups,
+including Ninja workers in separate groups. Readiness and pidfd regressions
+cover ordinary, separate-group, and SIGTERM-ignoring children. This covers the
+configured pipeline; it does not promise containment of arbitrary descendants
+that create new sessions.
+
+`ServerSocketLock` releases advisory ownership before closing its descriptor.
+This orders cooperative startup wakeups after unlock. The native regression
+retains a duplicate descriptor while proving another opener can acquire the
+lock; 25 measured simultaneous-start pairs also passed. Review accepted the
+normal and error-path ownership boundaries. Forced owner death and the original
+timeout's exact syscall interleaving remain unverified.
+
+| Gate | Result | Whole-command seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 21.02 |
+| Compiler matrix: Clang, GCC, C++26; 472 CTest entries each | PASS | 216.14 |
+| Documentation: reader/internal output and coverage probes | PASS | 15.45 |
+| Resumed analysis: 434/434 authored sources and consumers | PASS | 243.58 |
+| Cold analysis: 309/434 objects before the deadline | FAIL: timeout | 300.16 |
+| Sanitizers: native and both bindings | PASS | 108.55 |
+| Fuzzing: protocol, terminal, and format boundaries | PASS | 8.12 |
+| Installed Python and Node consumers | PASS | 105.11 |
+| Independent source build and installed C++ consumers | PASS | 163.61 |
+
+Cold verification invalidated every authored analysis object while retaining
+provisioned dependencies and configuration. Resumed analysis completed the
+remaining 125 objects; its passing result does not satisfy the cold budget.
+No checks, source coverage, or time limits were reduced. Inspecting Ninja's
+scheduler also disproved the attempted source-size ordering, which was removed.
+
+An earlier sanitizer run timed out the prompt suite at its five-second limit.
+A verbose diagnostic run passed all 27 cases in 4.55 seconds without identifying
+one stalled case; the final complete sanitizer run passed that suite in 4.64
+seconds. The narrow cumulative timing margin remains a follow-up. No timeout,
+assertion, or retry policy changed.
+
+Evidence remains under `_build/analysis-investigation/`. The sequential gate
+runner detected one input change: a brief-only correction in `support/check.py`.
+Each gate passed, and a fresh complete mid check covered the final file. Raw
+study captures remain uncommitted. Implementation commits separate the analyzer
+gate repair from startup-lock ownership; all commits remain local.
+
+The next measurement targets unnecessary complete client and pane definitions
+in `Server::State`. H4 and H5 remain incomplete; this checkpoint does not claim
+full tmux compatibility.
