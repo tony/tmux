@@ -181,8 +181,18 @@ Hooks run with an independent command context. Each indexed member keeps its
 own failure group; a failed member preserves later members and the caller's
 remaining commands. Automatic after-hooks are suppressed within hook bodies.
 Native mutations produce entity events without inventing stock command hooks.
-Other command after-hooks, hook formats, explicit firing, and public failure
-diagnostics remain unfinished.
+Formats expose `hook` plus captured subject fields such as `hook_session_name`
+or `hook_window_name`. Command hooks provide normalized `hook_arguments`,
+zero-based `hook_argument_N` positionals, last-valued `hook_flag_X`, and ordered
+`hook_flag_X_N` values. These facts survive waits, assignment replacement, and
+entity deletion; ordinary entity fields still describe the live command target.
+`display-message -a` lists present fields. Pane hooks include their captured
+window fields under the declared tmux 3.4 adaptation.
+
+The registered rename and window
+selection commands accept attached or repeated `-t` values, using the last.
+Other command after-hooks, explicit firing, and public failure diagnostics
+remain unfinished.
 See [hook contracts](docs/command_execution.md#hook-delivery-follows-the-mutation-boundary)
 for supported events, inheritance, empty states, and storage bounds.
 

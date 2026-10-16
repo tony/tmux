@@ -4,13 +4,13 @@
 
 namespace tmux_cxx {
 Result<PreviousWindowCommand::Request>
-PreviousWindowCommand::read(std::span<const std::string> arguments) {
-    if (arguments.size() != 2 || arguments[0] != "-t") {
+PreviousWindowCommand::read(const commands::CommandArguments &arguments) {
+    if (!arguments.value('t')) {
         return std::unexpected(TmuxError{
             TmuxErrorCode::invalid_argument,
             "supported syntax: " + std::string(PreviousWindowCommand::description.syntax)});
     }
-    return Request{arguments[1]};
+    return Request{std::string(*arguments.value('t'))};
 }
 Result<commands::CommandOutcome>
 PreviousWindowCommand::execute(commands::CommandInvocation &invocation, Request request) {

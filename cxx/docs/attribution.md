@@ -292,3 +292,12 @@ revisions: assignment lookup uses the target session, while a direct selection
 no-op preserves the caller's context. Real-binary comparisons cover rename,
 unchanged/changed/next/previous selection, linked memberships, recursive
 suppression, member failures, and continued caller commands on both releases.
+
+Hook fields follow the command-state and notification captures at those same
+revisions. `hook/format_fields.cpp` retains their 2012/2013 ISC notices.
+`commands/command_arguments.cpp` follows `arguments.c` parsing and display
+ordering, retaining its 2010 ISC notice. It uses C++ owned values and validated
+command-local declarations. Argument escaping reuses `command_display.cpp`.
+Real reference probes cover repeated flag values, grouped presence flags,
+positionals, suspension, and pane-mode fields on both releases. The server
+explicitly exposes the modern pane-window fields to all callers.

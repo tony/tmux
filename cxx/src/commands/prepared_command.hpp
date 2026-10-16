@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command.hpp"
+#include "commands/command_arguments.hpp"
 #include "hook/hook_description.hpp"
 
 #include <memory>
@@ -14,10 +15,11 @@ class PreparedCommand {
     /** @brief Adopt canonical spelling, shared immutable arguments, and one prepared execution. */
     PreparedCommand(std::string name, std::shared_ptr<const std::vector<std::string>> arguments,
                     Execution execution, ClientContinuation continuation, CommandOutput output,
-                    std::optional<HookDescription> after_hook = std::nullopt)
+                    std::optional<HookDescription> after_hook = std::nullopt,
+                    std::shared_ptr<const CommandArguments> parsed_arguments = {})
         : name_(std::move(name)), arguments_(std::move(arguments)),
           execution_(std::move(execution)), continuation_(continuation), output_(output),
-          after_hook_(after_hook) {}
+          after_hook_(after_hook), parsed_arguments_(std::move(parsed_arguments)) {}
     /** @brief Transfer prepared request ownership without copying it. */
     PreparedCommand(PreparedCommand &&) noexcept = default;
     /** @brief Replace prepared request ownership through a move. */
@@ -40,6 +42,10 @@ class PreparedCommand {
     CommandOutput output() const noexcept { return output_; }
     /** @brief Return the command-owned hook declaration with its static name lifetime. */
     std::optional<HookDescription> after_hook() const noexcept { return after_hook_; }
+    /** @brief Retain immutable parsed facts; registered after-hook commands always provide them. */
+    std::shared_ptr<const CommandArguments> parsed_arguments() const noexcept {
+        return parsed_arguments_;
+    }
     /** @brief Consume this request once and preserve canonical context on execution failure. */
     Result<CommandReply> execute(CommandInvocation &invocation) {
         auto execution = std::move(execution_);
@@ -60,5 +66,7 @@ class PreparedCommand {
     ClientContinuation continuation_; ///< Successful attachment behavior declared by registration.
     CommandOutput output_;            ///< Successful output behavior declared by registration.
     std::optional<HookDescription> after_hook_; ///< Hook retained after catalog destruction.
+    std::shared_ptr<const CommandArguments>
+        parsed_arguments_; ///< Parsed facts independent of the consumed typed request.
 };
 } // namespace tmux_cxx::commands

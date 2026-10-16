@@ -267,6 +267,7 @@ def test_stock_attach_routes_terminal_and_preserves_session(server: str, fixture
                 "hook_assignments_validate_before_effects",
                 "pane_exit_keeps_surviving_zoom",
                 "hook_inspection_uses_modern_escaping",
+                "pane_hook_formats_include_window",
                 "copy_keys_store_server_buffer",
             ]
             assert compatibility.evidence and compatibility.limitations
@@ -508,6 +509,7 @@ def test_zero_sized_stock_terminal_reports_named_quirk(server: str) -> None:
                     "hook_assignments_validate_before_effects",
                     "pane_exit_keeps_surviving_zoom",
                     "hook_inspection_uses_modern_escaping",
+                    "pane_hook_formats_include_window",
                     "zero_terminal_dimensions_use_defaults",
                 ]
                 assert "zero rows use 24 and zero columns use 80" in compatibility.limitations
@@ -575,6 +577,7 @@ def test_stock_control_mode_executes_registered_commands(server: str, fixture: s
                 "hook_assignments_validate_before_effects",
                 "pane_exit_keeps_surviving_zoom",
                 "hook_inspection_uses_modern_escaping",
+                "pane_hook_formats_include_window",
                 "unattached_control_channel_stays_open",
             ]
             assert "rename-session" in compatibility.commands

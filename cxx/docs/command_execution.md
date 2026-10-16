@@ -4,7 +4,7 @@ Reusable definitions, fresh prepared requests, admission-owned contexts, stable
 queue items, deferred insertion, and bounded literal source-file execution are
 implemented, including server-owned startup configuration and entity hooks.
 `after-rename-session` and `after-select-window` are implemented; other command
-declarations, hook formats, explicit firing, and full grammar remain pending.
+declarations, explicit firing, and full grammar remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -274,8 +274,8 @@ Hook bodies can suspend on `source-file` acquisition. The server queue retains
 their selected definitions while other clients continue. Clientless `wait-for`
 waits and locks fail before channel effects, matching stock tmux; signaling
 and unlocking remain available. `after-rename-session` and `after-select-window`
-are supported command after-hooks; other command hooks, explicit firing, and
-hook formats remain unsupported.
+are supported command after-hooks; other command hooks and explicit firing
+remain unsupported.
 
 `SetHookCommand` and `ShowHooksCommand` register stock assignment and inspection
 beside the six native hook operations. Scope flags and target text remain
@@ -372,8 +372,28 @@ membership as current. A failed selection does not fire the hook. Hook-local
 selection cannot change its parent's command context or fire another automatic
 after-hook.
 
-`HookInvocation` owns either committed entity facts or command name/argument
-facts. Hook text remains charged to its completion root until all descendants
+`HookInvocation` owns committed entity facts or retains immutable parsed command
+arguments. `CommandArgumentSyntax` declares supported flags and positional
+bounds beside each after-hook command. Registration checks the reader contract;
+`CommandArguments` parses once for typed request construction and later hook
+inspection. Raw entered argv remains available for definition inspection.
+Parsed text is charged to definition storage and hook retention.
+
+Format readers carry these facts into each row, predicate, and missing-target
+display context. Entity subjects supply only their captured identity and name
+fields. Command hooks supply `hook_arguments`, positional `hook_argument_N`,
+last-valued `hook_flag_X`, and ordered `hook_flag_X_N`. Presence flags expand
+to `1` without indexed values. Unknown or absent fields expand empty and do not
+appear in enumeration. Dynamic field names are owned; text views borrow the
+retained invocation. Substituted text is never expanded again.
+
+`hook_arguments` normalizes flag order and uses modern tmux escaping; the
+existing `hook_inspection_uses_modern_escaping` adaptation covers its older
+release differences. `pane_hook_formats_include_window` declares that pane
+subjects expose their event-time window fields, matching tmux 3.7 where 3.4
+omits them. The shared server uses one captured subject across callers.
+
+Hook text remains charged to its completion root until all descendants
 retire. Selection or admission failures enter bounded diagnostics and preserve
 the primary command result. Runtime hook failures retain ordinary command
 error delivery and independent failure groups. The waiting contract has native

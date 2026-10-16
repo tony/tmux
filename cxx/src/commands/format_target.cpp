@@ -87,6 +87,7 @@ Result<FormatTargets> capture_format_targets(CommandInvocation &invocation) {
     }
     std::ranges::sort(*sessions, {}, &SessionSnapshot::name);
     FormatTargets captured{invocation.server, {}, std::nullopt};
+    captured.hook = invocation.context.hook;
     if (invocation.context.client) {
         const auto client =
             std::ranges::find(*clients, *invocation.context.client, &ClientSnapshot::id);
@@ -230,6 +231,7 @@ Result<FormatWindowTarget> capture_format_window(const FormatTargets &targets,
             std::ranges::count(candidate.links, link.window, &WindowLinkSnapshot::window));
     }
     TmuxFormatContext context;
+    context.hook = targets.hook;
     context.session = session.values;
     context.window_link =
         WindowLinkFormatValues{link, session.current, session.previous, zoom->pane.has_value()};

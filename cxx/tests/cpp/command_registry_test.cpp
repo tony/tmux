@@ -6,6 +6,8 @@
 #include "commands/command_list.hpp"
 #include "commands/command_registry.hpp"
 #include "commands/set_option_command.hpp"
+#include "commands/tmux_format.hpp"
+#include "hook/hook_invocation.hpp"
 #include "pane/register_commands.hpp"
 #include "pane/register_operations.hpp"
 #include "paste_buffer/register_commands.hpp"
@@ -30,6 +32,65 @@
 #include <optional>
 
 namespace tmux_cxx {
+/** @brief Preserve repeated flag values and literal positionals while exposing only present hook
+ * fields. */
+TEST(CommandArguments, RetainsParsedValuesForHookFormats) {
+    static constexpr std::array flags{
+        commands::CommandFlag{'b', commands::CommandFlagArgument::required},
+        commands::CommandFlag{'z', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'a', commands::CommandFlagArgument::none}};
+    const std::vector<std::string> input{"-zabfirst", "-aa", "-b", "last value", "one", "-literal"};
+    const auto parsed = commands::CommandArguments::parse({flags, 2, 2}, input);
+    ASSERT_TRUE(parsed);
+    EXPECT_EQ(parsed->display(), "-aaaz -b first -b \"last value\" one -literal");
+    commands::TmuxFormatContext context;
+    context.hook = std::make_shared<const HookInvocation>(HookInvocation{
+        {"after-example", HookScope::session},
+        CommandHookSubject{"example", std::make_shared<const commands::CommandArguments>(*parsed)},
+        std::nullopt});
+    const auto format = commands::TmuxFormat::compile(
+        "#{hook_flag_a}|#{hook_flag_a_0}|#{hook_flag_b}|#{hook_flag_b_0}|#{hook_flag_b_1}|"
+        "#{hook_flag_b_2}|#{hook_argument_0}|#{hook_argument_1}|#{hook_argument_01}|"
+        "#{hook_argument_9999999999999999999999999}|#{hook_flag_b_00}");
+    ASSERT_TRUE(format);
+    const auto expanded = format->expand(context);
+    ASSERT_TRUE(expanded);
+    EXPECT_EQ(*expanded, "1||last value|first|last value||one|-literal|||");
+    const auto fields = commands::TmuxFormat::fields(context);
+    EXPECT_TRUE(std::ranges::is_sorted(fields, {}, &decltype(fields)::value_type::first));
+    for (const auto &[name, value] : fields) {
+        const auto expression = commands::TmuxFormat::compile("#{" + name + "}");
+        ASSERT_TRUE(expression);
+        const auto read = expression->expand(context);
+        ASSERT_TRUE(read);
+        EXPECT_EQ(*read, commands::format_value_text(value));
+    }
+}
+
+/** @brief Reject unsupported syntax and oversized inputs while preserving empty values and --
+ * positionals. */
+TEST(CommandArguments, RejectsInvalidInputsBeforeEffects) {
+    static constexpr std::array flags{
+        commands::CommandFlag{'t', commands::CommandFlagArgument::required}};
+    for (const auto &input : std::vector<std::vector<std::string>>{
+             {"-x", "name"},
+             {"-t"},
+             {"-t", "target"},
+             {"-t", "target", "one", "two"},
+             {"-t", std::string(commands::command_group_byte_limit, 'x'), "name"},
+             std::vector<std::string>(commands::command_group_argument_limit + 1, "")}) {
+        const auto parsed = commands::CommandArguments::parse({flags, 1, 1}, input);
+        ASSERT_FALSE(parsed);
+        EXPECT_EQ(parsed.error().code, TmuxErrorCode::invalid_argument);
+    }
+    const auto parsed = commands::CommandArguments::parse(
+        {flags, 1, 1}, std::vector<std::string>{"-t", "", "--", "-literal"});
+    ASSERT_TRUE(parsed);
+    ASSERT_TRUE(parsed->value('t'));
+    EXPECT_EQ(*parsed->value('t'), "");
+    EXPECT_EQ(parsed->display(), "-t '' -literal");
+}
+
 /** @brief Preserve canonical identity and exact arguments after parser, catalog, and definition
  * destruction. */
 TEST(CommandRegistry, PreparedArgumentsOutliveTheirDefinition) {

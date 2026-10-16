@@ -46,10 +46,7 @@ std::size_t HookInvocation::text_bytes() const noexcept {
                    if constexpr (std::same_as<Subject, PaneHookSubject>) {
                        return value.window.name.size() + 1;
                    } else if constexpr (std::same_as<Subject, CommandHookSubject>) {
-                       auto bytes = value.name.size() + 1;
-                       for (const auto &argument : value.arguments)
-                           bytes += argument.size() + 1;
-                       return bytes;
+                       return value.name.size() + 1 + value.arguments->text_bytes();
                    } else {
                        return value.name.size() + 1;
                    }

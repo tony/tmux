@@ -22,6 +22,9 @@ struct NextWindowCommand {
     static constexpr std::array<std::string_view, 1> notes{
         "next-window requires an exact session target; alerts, last-window, implicit targets, and "
         "other navigation flags are unsupported"};
+    static constexpr std::array flags{
+        commands::CommandFlag{'t', commands::CommandFlagArgument::required}};
+    ///< Explicit target flag; repeated values preserve tmux's last-value selection.
     /** @brief Borrow command spellings and the typed navigation dependency. */
     static constexpr commands::CommandDescription description{
         .name = "next-window",
@@ -29,9 +32,10 @@ struct NextWindowCommand {
         .aliases = aliases,
         .operations = operations,
         .notes = notes,
-        .after_hook = HookDescription{"after-select-window", HookScope::session}};
+        .after_hook = HookDescription{"after-select-window", HookScope::session},
+        .arguments = commands::CommandArgumentSyntax{flags, 0, 0}};
     /** @brief Require one explicit session target and reject unsupported navigation flags. */
-    static Result<Request> read(std::span<const std::string> arguments);
+    static Result<Request> read(const commands::CommandArguments &arguments);
     /** @brief Navigate the live session and carry its resulting membership into subsequent
      * commands. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,

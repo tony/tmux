@@ -1,4 +1,5 @@
 #include "commands/tmux_format.hpp"
+#include "hook/format_fields.hpp"
 
 #include "pane/format_fields.hpp"
 #include "session/format_fields.hpp"
@@ -13,6 +14,9 @@ namespace {
 /** @brief Resolve the most specific captured entity field before falling back to its enclosing
  * scope. */
 std::optional<FormatValue> read_field(std::string_view name, const TmuxFormatContext &context) {
+    if (context.hook)
+        if (auto value = read_hook_format_field(name, *context.hook))
+            return value;
     if (context.pane)
         if (auto value = pane_format_fields().read(name, *context.pane))
             return value;
@@ -328,9 +332,11 @@ Result<std::string> TmuxFormat::expand(const TmuxFormatContext &context) const {
     return TmuxFormatParser::expand(*expression_, context);
 }
 bool TmuxFormat::truth(std::string_view value) { return !value.empty() && value != "0"; }
-std::vector<std::pair<std::string_view, FormatValue>>
+std::vector<std::pair<std::string, FormatValue>>
 TmuxFormat::fields(const TmuxFormatContext &context) {
-    std::vector<std::pair<std::string_view, FormatValue>> result;
+    std::vector<std::pair<std::string, FormatValue>> result;
+    if (context.hook)
+        result = hook_format_fields(*context.hook);
     /** @brief Collect available field spellings while retaining the most specific context value. */
     const auto collect = [&]<class Owner>(const FormatFieldCatalog<Owner> &catalog,
                                           const std::optional<Owner> &owner) {

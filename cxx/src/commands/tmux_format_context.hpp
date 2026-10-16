@@ -7,8 +7,12 @@
 #include <tmux_cxx/window/window_snapshot.hpp>
 #include <tmux_cxx/window_link/window_link_snapshot.hpp>
 
+#include <memory>
 #include <optional>
 
+namespace tmux_cxx {
+struct HookInvocation;
+}
 namespace tmux_cxx::commands {
 /** @brief Own session values and enumeration facts captured during one command invocation. */
 struct SessionFormatValues {
@@ -48,5 +52,7 @@ struct TmuxFormatContext {
     std::optional<WindowFormatValues> window;          ///< Shared window context.
     std::optional<PaneFormatValues> pane;              ///< Selected or enumerated pane context.
     std::optional<std::uint64_t> line; ///< Zero-based enumeration ordinal, absent outside listings.
+    std::shared_ptr<const HookInvocation>
+        hook; ///< Captured trigger facts independent of live row targets.
 };
 } // namespace tmux_cxx::commands

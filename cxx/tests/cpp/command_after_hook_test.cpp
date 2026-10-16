@@ -13,6 +13,70 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Preserve parsed command facts across mutations without leaking them into the caller. */
+TEST(CommandAfterHooks, FormatsRetainArgumentsAndStayLocal) {
+    Server server;
+    const auto session = server.create_session("before", "/bin/cat");
+    ASSERT_TRUE(session);
+    constexpr std::string_view fields =
+        "#{hook}|#{hook_arguments}|#{hook_argument_0}|#{hook_argument_1}|"
+        "#{hook_flag_t}|#{hook_flag_t_0}|#{hook_flag_t_1}|#{hook_session_name}|#{session_name}";
+    ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "after-rename-session",
+                                "display-message -p '" + std::string(fields) +
+                                    "'; "
+                                    "display-message -a"));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    auto list = commands::CommandList::from_control_text(
+        catalog,
+        "rename -t before 'name #{pane_id}'; display-message -p '" + std::string(fields) + "'");
+    ASSERT_TRUE(list);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
+    list = commands::CommandList{};
+    const auto initial = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(initial && initial->outcome);
+    ASSERT_TRUE(server.rename_session(session->id, "later"));
+    const auto hook = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(hook && hook->outcome);
+    EXPECT_EQ(hook->outcome->output, "after-rename-session|-t before \"name #{pane_id}\"|name "
+                                     "#{pane_id}||before|before|||later\n");
+    const auto enumerated = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(enumerated && enumerated->outcome);
+    EXPECT_NE(enumerated->outcome->output.find("hook_argument_0=name #{pane_id}\n"),
+              std::string::npos);
+    EXPECT_NE(enumerated->outcome->output.find("hook_flag_t_0=before\n"), std::string::npos);
+    EXPECT_EQ(enumerated->outcome->output.find("hook_argument_1="), std::string::npos);
+    EXPECT_EQ(enumerated->outcome->output.find("hook_session="), std::string::npos);
+    const auto tail = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(tail && tail->outcome);
+    EXPECT_EQ(tail->outcome->output, "||||||||later\n");
+    EXPECT_TRUE(queue.empty());
+}
+
+/** @brief Parse repeated target flags once and retain their ordered values for hook inspection. */
+TEST(CommandAfterHooks, FormatsDescribeRepeatedFlags) {
+    Server server;
+    const auto session = server.create_session("before", "/bin/cat");
+    ASSERT_TRUE(session);
+    ASSERT_TRUE(
+        server.set_hook(SessionHooks{session->id}, "after-rename-session",
+                        "display-message -p '#{hook_arguments}|#{hook_argument_0}|"
+                        "#{hook_flag_t}|#{hook_flag_t_0}|#{hook_flag_t_1}|#{hook_flag_t_2}'"));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "rename -tignored -t before -- 'name with space'");
+    ASSERT_TRUE(list);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
+    const auto initial = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(initial && initial->outcome);
+    const auto hook = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(hook && hook->outcome);
+    EXPECT_EQ(hook->outcome->output,
+              "-t ignored -t before \"name with space\"|name with space|before|ignored|before|\n");
+    EXPECT_TRUE(queue.empty());
+}
+
 /** @brief Keep hook lookup session-qualified while no-op selection preserves the caller's linked
  * membership. */
 TEST(CommandAfterHooks, WindowSelectionSeparatesLookupAndCurrent) {
@@ -87,10 +151,12 @@ struct AwaitAfterHook {
         .syntax = "await-after-hook [fail]",
         .aliases = {},
         .operations = operations,
-        .after_hook = RenameSessionCommand::description.after_hook};
+        .after_hook = RenameSessionCommand::description.after_hook,
+        .arguments = commands::CommandArgumentSyntax{{}, 0, 1}};
     ///< Fixture reuses a supported assignment while exercising a waiting invocation.
     /** @brief Select successful or failed resumption without retaining parser arguments. */
-    static Result<Request> read(std::span<const std::string> arguments) {
+    static Result<Request> read(const commands::CommandArguments &parsed) {
+        const auto arguments = parsed.positional();
         if (arguments.empty())
             return false;
         if (arguments.size() == 1 && arguments.front() == "fail")
@@ -157,7 +223,9 @@ TEST(CommandAfterHooks, SelectsOnInvocationAndCompletesAfterDescendants) {
     EXPECT_EQ(hook->hook->target->session, session->id);
     const auto &subject = std::get<CommandHookSubject>(hook->hook->subject);
     EXPECT_EQ(subject.name, "rename-session");
-    EXPECT_EQ(subject.arguments, (std::vector<std::string>{"-t", "before", "after"}));
+    ASSERT_TRUE(subject.arguments);
+    EXPECT_EQ(subject.arguments->value('t'), "before");
+    EXPECT_EQ(subject.arguments->positional().front(), "after");
     const auto selected = server.read_paste_buffer("selected");
     ASSERT_TRUE(selected);
     EXPECT_EQ(*selected, "original");
@@ -176,8 +244,10 @@ TEST(CommandAfterHooks, WaitingCommandRetainsSelectedBody) {
         Server server;
         const auto session = server.create_session("waiting", "/bin/cat");
         ASSERT_TRUE(session);
-        ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "after-rename-session",
-                                    "set-buffer -b retained original"));
+        ASSERT_TRUE(server.set_hook(
+            SessionHooks{session->id}, "after-rename-session",
+            "display-message -p '#{hook}|#{hook_arguments}|"
+            "#{hook_argument_0}|#{session_name}'; set-buffer -b retained original"));
         const auto &catalogs = ServerApiCatalogs::borrow(server);
         commands::CommandRegistry registry;
         ASSERT_TRUE(registry.add<AwaitAfterHook>());
@@ -199,6 +269,7 @@ TEST(CommandAfterHooks, WaitingCommandRetainsSelectedBody) {
         EXPECT_FALSE(queue.advance_one(server, &*catalog));
         ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "after-rename-session",
                                     "set-buffer -b retained replacement"));
+        ASSERT_TRUE(server.rename_session(session->id, "changed-during-wait"));
         ASSERT_TRUE(server.signal_wait_channel("after-hook-release"));
         const auto resumed = queue.advance_one(server, &*catalog);
         ASSERT_TRUE(resumed);
@@ -207,6 +278,11 @@ TEST(CommandAfterHooks, WaitingCommandRetainsSelectedBody) {
         const auto hook = queue.advance_one(server, &*catalog);
         ASSERT_TRUE(hook && hook->outcome && hook->hook);
         EXPECT_EQ(hook->hook->target->session, session->id);
+        EXPECT_EQ(hook->outcome->output,
+                  fail ? "after-rename-session|fail|fail|changed-during-wait\n"
+                       : "after-rename-session|||changed-during-wait\n");
+        const auto stored = queue.advance_one(server, &*catalog);
+        ASSERT_TRUE(stored && stored->outcome);
         const auto value = server.read_paste_buffer("retained");
         ASSERT_TRUE(value);
         EXPECT_EQ(*value, "original");

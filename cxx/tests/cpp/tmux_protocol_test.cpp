@@ -704,7 +704,8 @@ TEST(TmuxProtocol, CompatibilitySeparatesEvidenceFromReleaseClaims) {
               (std::vector<std::string>{
                   "layout_requests_validate_before_effects", "zoom_resize_commits_final_geometry",
                   "hook_assignments_validate_before_effects", "pane_exit_keeps_surviving_zoom",
-                  "hook_inspection_uses_modern_escaping", "copy_keys_store_server_buffer"}));
+                  "hook_inspection_uses_modern_escaping", "pane_hook_formats_include_window",
+                  "copy_keys_store_server_buffer"}));
     EXPECT_FALSE(report.evidence.empty());
 
     const auto control = TmuxCompatibilityPolicy{}.assess(

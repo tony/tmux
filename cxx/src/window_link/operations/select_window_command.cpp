@@ -2,13 +2,13 @@
 
 namespace tmux_cxx {
 Result<SelectWindowCommand::Request>
-SelectWindowCommand::read(std::span<const std::string> arguments) {
-    if (arguments.size() != 2 || arguments[0] != "-t") {
+SelectWindowCommand::read(const commands::CommandArguments &arguments) {
+    if (!arguments.value('t')) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument,
                       "supported syntax: " + std::string(SelectWindowCommand::description.syntax)});
     }
-    auto target = parse_session_window_target(arguments[1]);
+    auto target = parse_session_window_target(*arguments.value('t'));
     if (target && !target->index) {
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                          "window selection requires an explicit index"});

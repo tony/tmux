@@ -320,11 +320,9 @@ void CommandQueue::insert_after_hook(const PreparedCommand &command,
     const auto description = command.after_hook();
     if (!description || invocation.context.hook || !invocation.after_hook_targets)
         return;
-    auto hook = std::make_shared<const HookInvocation>(
-        HookInvocation{*description,
-                       CommandHookSubject{std::string(command.name()),
-                                          {command.arguments().begin(), command.arguments().end()}},
-                       invocation.after_hook_targets->lookup});
+    auto hook = std::make_shared<const HookInvocation>(HookInvocation{
+        *description, CommandHookSubject{std::string(command.name()), command.parsed_arguments()},
+        invocation.after_hook_targets->lookup});
     if (auto inserted =
             insert_hook_commands(invocation, hook, invocation.after_hook_targets->lookup,
                                  invocation.after_hook_targets->current);

@@ -51,6 +51,7 @@ struct FormatTargets {
     std::optional<SessionId> attached; ///< Session attached to the invoking client, when present.
     std::optional<CommandTarget> current = std::nullopt;
     ///< Validated command default or captured recent-session fallback.
+    std::shared_ptr<const HookInvocation> hook; ///< Trigger facts shared by every row and filter.
 };
 /** @brief Retain one membership's format context and complete logical pane order. */
 struct FormatWindowTarget {

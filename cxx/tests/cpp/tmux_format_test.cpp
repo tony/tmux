@@ -67,7 +67,8 @@ TEST(TmuxFormat, BoundedGrammarAndDeclaredAdaptations) {
         const auto forward = stock::TmuxCompatibilityPolicy{}.assess(
             stock::legacy_profile, stock::ProtocolDirection::stock_client_to_cxx_server, mode);
         for (const auto name :
-             {"pane_history_bytes_use_terminal_storage", "format_line_uses_enumeration_ordinal"}) {
+             {"pane_history_bytes_use_terminal_storage", "format_line_uses_enumeration_ordinal",
+              "pane_hook_formats_include_window"}) {
             EXPECT_TRUE(std::ranges::contains(forward.quirks, name));
             stock::StockConnectionCompatibility retained;
             retained.mode = mode;

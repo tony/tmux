@@ -1,5 +1,6 @@
 #pragma once
 
+#include "commands/command_arguments.hpp"
 #include "commands/command_context.hpp"
 #include "hook/hook_description.hpp"
 
@@ -29,8 +30,9 @@ struct PaneHookSubject {
 /** @brief Retain command arguments independently of parser storage, suspension, and entity changes.
  */
 struct CommandHookSubject {
-    std::string name;                   ///< Canonical command spelling, independent of aliases.
-    std::vector<std::string> arguments; ///< Decoded command arguments before flag interpretation.
+    std::string name; ///< Canonical command spelling, independent of aliases.
+    std::shared_ptr<const commands::CommandArguments> arguments;
+    ///< Non-null parsed arguments shared immutably with the triggering command.
 };
 /** @brief Own a hook's triggering facts independently of its selected execution context. */
 struct HookInvocation {

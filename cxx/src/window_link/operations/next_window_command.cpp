@@ -3,13 +3,14 @@
 #include "commands/session_target.hpp"
 
 namespace tmux_cxx {
-Result<NextWindowCommand::Request> NextWindowCommand::read(std::span<const std::string> arguments) {
-    if (arguments.size() != 2 || arguments[0] != "-t") {
+Result<NextWindowCommand::Request>
+NextWindowCommand::read(const commands::CommandArguments &arguments) {
+    if (!arguments.value('t')) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument,
                       "supported syntax: " + std::string(NextWindowCommand::description.syntax)});
     }
-    return Request{arguments[1]};
+    return Request{std::string(*arguments.value('t'))};
 }
 Result<commands::CommandOutcome> NextWindowCommand::execute(commands::CommandInvocation &invocation,
                                                             Request request) {

@@ -324,6 +324,7 @@ add_library(tmux_cxx_server STATIC
   src/wait_channel/operations/unlock_wait_channel_native_adapter.cpp
   src/commands/session_target.cpp
   src/commands/tmux_format.cpp src/commands/format_target.cpp
+  src/commands/command_arguments.cpp
   src/commands/format_command_options.cpp
   src/session/format_fields.cpp src/window_link/format_fields.cpp
   src/window/format_fields.cpp src/pane/format_fields.cpp
@@ -341,7 +342,7 @@ add_library(tmux_cxx_server STATIC
   src/commands/command_display.cpp
   src/hook/hook_command_target.cpp
   src/hook/operations/set_hook_command.cpp src/hook/operations/show_hooks_command.cpp
-  src/hook/hook_event.cpp src/hook/hook_invocation.cpp
+  src/hook/hook_event.cpp src/hook/hook_invocation.cpp src/hook/format_fields.cpp
   src/hook/hook_diagnostics.cpp src/hook/server_hook_events.cpp
   src/hook/operations/set_hook.cpp src/hook/operations/append_hook.cpp
   src/hook/operations/set_hook_member.cpp src/hook/operations/remove_hook_member.cpp

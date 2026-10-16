@@ -7,12 +7,20 @@
 #include <concepts>
 
 namespace tmux_cxx::commands {
+/** @brief Select commands whose typed request reader consumes declared parsed arguments. */
+template <class StockCommand>
+concept ReadsCommandArguments = requires(const CommandArguments &arguments) {
+    { StockCommand::read(arguments) } -> std::same_as<Result<typename StockCommand::Request>>;
+};
 /** @brief Require value-owned, copyable request definitions before commands reach server behavior.
  */
 template <class StockCommand>
 concept RegisteredCommand =
     std::copy_constructible<typename StockCommand::Request> &&
-    requires(CommandInvocation &invocation, std::span<const std::string> arguments,
+    requires(CommandInvocation &invocation,
+             std::conditional_t<ReadsCommandArguments<StockCommand>, const CommandArguments &,
+                                std::span<const std::string>>
+                 arguments,
              typename StockCommand::Request request) {
         { StockCommand::description } -> std::convertible_to<CommandDescription>;
         { StockCommand::read(arguments) } -> std::same_as<Result<typename StockCommand::Request>>;
@@ -28,10 +36,29 @@ class CommandRegistry {
     /** @brief Register one typed command whose immutable description outlives the resulting
      * catalog. */
     template <RegisteredCommand StockCommand> Result<void> add() {
+        if (StockCommand::description.arguments.has_value() !=
+                ReadsCommandArguments<StockCommand> ||
+            (StockCommand::description.after_hook && !ReadsCommandArguments<StockCommand>))
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument,
+                          "command argument declarations do not match its reader"});
         /** @brief Resolve typed request metadata before erasing its repeatable preparation. */
         auto command_adapter = +[](std::span<const std::string> arguments,
                                    std::size_t argument_bytes) -> Result<CommandDefinition> {
-            auto request = StockCommand::read(arguments);
+            std::shared_ptr<const CommandArguments> parsed_arguments;
+            /** @brief Parse declared syntax once before creating the command's typed request. */
+            auto request = [&]() -> Result<typename StockCommand::Request> {
+                if constexpr (ReadsCommandArguments<StockCommand>) {
+                    auto parsed =
+                        CommandArguments::parse(*StockCommand::description.arguments, arguments);
+                    if (!parsed)
+                        return std::unexpected(parsed.error());
+                    parsed_arguments = std::make_shared<const CommandArguments>(std::move(*parsed));
+                    return StockCommand::read(*parsed_arguments);
+                } else {
+                    return StockCommand::read(arguments);
+                }
+            }();
             if (!request) {
                 return std::unexpected(request.error());
             }
@@ -64,7 +91,8 @@ class CommandRegistry {
                                      std::move(preparation),
                                      continuation,
                                      StockCommand::description.output,
-                                     StockCommand::description.after_hook};
+                                     StockCommand::description.after_hook,
+                                     std::move(parsed_arguments)};
         };
         return add_registration(StockCommand::description, command_adapter);
     }

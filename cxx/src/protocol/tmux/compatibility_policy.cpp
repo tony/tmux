@@ -29,6 +29,7 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
     (void)activate_protocol_quirk(report, ProtocolQuirk::hook_assignments_validate_before_effects);
     (void)activate_protocol_quirk(report, ProtocolQuirk::pane_exit_keeps_surviving_zoom);
     (void)activate_protocol_quirk(report, ProtocolQuirk::hook_inspection_uses_modern_escaping);
+    (void)activate_protocol_quirk(report, ProtocolQuirk::pane_hook_formats_include_window);
     report.evidence.push_back("descriptor-bearing identification selected the framing profile");
     report.verification = CompatibilityVerification::tested_subset;
     report.evidence.push_back(profile.layout == legacy_profile.layout
@@ -51,7 +52,7 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
         "literal command bodies, "
         "and asynchronous source-file acquisition; clientless wait-for waits and locks, other "
         "command after-hooks, "
-        "explicit firing, hook formats, and asynchronous jobs remain unsupported");
+        "explicit firing and asynchronous jobs remain unsupported");
     report.limitations.push_back(
         "show-hooks retains entered argument order instead of normalizing command flags");
     if (mode == ConnectionMode::command) {

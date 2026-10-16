@@ -173,6 +173,12 @@ empty clauses. Variables, tilde, and C/octal escapes are not expanded. Groups
 allow 1000 arguments and 64 KiB of input/arguments; each client queue permits
 256 commands or ordered errors and 256 KiB of retained arguments/error text.
 
+After-hook commands declare their flag syntax beside the typed adapter.
+`CommandArguments` owns the parsed flags and positionals shared by request
+construction and hook inspection; `CommandDefinition` separately preserves
+entered argv for inspection. Format fields remain owned by their hook subject
+or entity catalog, with dynamic argument field names materialized on discovery.
+
 Each `Client` owns its `CommandQueue` groups in FIFO order.
 `ClientCommandQueue` resolves a live client for each access; protocols do not
 retain entity pointers. Parsing errors enter the same FIFO without changing

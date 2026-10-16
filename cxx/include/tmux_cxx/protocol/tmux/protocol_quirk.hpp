@@ -20,6 +20,7 @@ enum class ProtocolQuirk : std::uint8_t {
     hook_assignments_validate_before_effects,
     pane_exit_keeps_surviving_zoom,
     hook_inspection_uses_modern_escaping,
+    pane_hook_formats_include_window,
 };
 
 /** @brief Declare where one adjustment applies and the fidelity change users can observe.
@@ -146,8 +147,21 @@ constexpr ProtocolQuirkDescription protocol_quirk(ProtocolQuirk quirk) {
                                       (1U << static_cast<unsigned>(ConnectionMode::interactive)) |
                                       (1U << static_cast<unsigned>(ConnectionMode::control))),
             "share modern argument display rules with window naming",
-            "show-hooks uses tmux 3.7 escaping; tmux 3.4 may print an additional backslash "
+            "show-hooks and hook_arguments use tmux 3.7 escaping; tmux 3.4 may print an additional "
+            "backslash "
             "before a variable prefix without changing the executed argument",
+            true};
+    case ProtocolQuirk::pane_hook_formats_include_window:
+        return {
+            quirk,
+            "pane_hook_formats_include_window",
+            ProtocolDirection::stock_client_to_cxx_server,
+            static_cast<std::uint8_t>((1U << static_cast<unsigned>(ConnectionMode::command)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::interactive)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::control))),
+            "retain one event-time pane subject for all clients and native callers",
+            "pane-mode-changed supplies hook_window and hook_window_name as in tmux 3.7; "
+            "tmux 3.4 omits these fields",
             true};
     case ProtocolQuirk::pane_exit_keeps_surviving_zoom:
         return {

@@ -24,6 +24,9 @@ struct RenameSessionCommand {
     static constexpr std::array<std::string_view, 2> notes{
         session_name_support, "rename-session requires an exact session name or $identity and one "
                               "replacement name; implicit targets and other flags are unsupported"};
+    static constexpr std::array flags{
+        commands::CommandFlag{'t', commands::CommandFlagArgument::required}};
+    ///< Explicit target flag; repeated values preserve tmux's last-value selection.
     /** @brief Borrowed spellings and the required native operation identity. */
     static constexpr commands::CommandDescription description{
         .name = "rename-session",
@@ -31,9 +34,10 @@ struct RenameSessionCommand {
         .aliases = aliases,
         .operations = operations,
         .notes = notes,
-        .after_hook = HookDescription{"after-rename-session", HookScope::session}};
+        .after_hook = HookDescription{"after-rename-session", HookScope::session},
+        .arguments = commands::CommandArgumentSyntax{flags, 1, 1}};
     /** @brief Require an explicit target and one replacement name. */
-    static Result<Request> read(std::span<const std::string> arguments);
+    static Result<Request> read(const commands::CommandArguments &arguments);
     /** @brief Resolve the target against current state and reuse native rename validation. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
                                                     Request request);

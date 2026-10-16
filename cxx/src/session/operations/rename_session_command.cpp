@@ -5,13 +5,13 @@
 
 namespace tmux_cxx {
 Result<RenameSessionCommand::Request>
-RenameSessionCommand::read(std::span<const std::string> arguments) {
-    if (arguments.size() != 3 || arguments[0] != "-t") {
+RenameSessionCommand::read(const commands::CommandArguments &arguments) {
+    if (!arguments.value('t')) {
         return std::unexpected(TmuxError{
             TmuxErrorCode::invalid_argument,
             "supported syntax: " + std::string(RenameSessionCommand::description.syntax)});
     }
-    return Request{arguments[1], arguments[2]};
+    return Request{std::string(*arguments.value('t')), arguments.positional().front()};
 }
 Result<commands::CommandOutcome>
 RenameSessionCommand::execute(commands::CommandInvocation &invocation, Request request) {

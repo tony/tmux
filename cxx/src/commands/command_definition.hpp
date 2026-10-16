@@ -13,14 +13,17 @@ class CommandDefinition {
     CommandDefinition(std::string name, std::vector<std::string> arguments,
                       std::size_t argument_bytes, Preparation preparation,
                       ClientContinuation continuation, CommandOutput output,
-                      std::optional<HookDescription> after_hook = std::nullopt)
+                      std::optional<HookDescription> after_hook = std::nullopt,
+                      std::shared_ptr<const CommandArguments> parsed_arguments = {})
         : name_(std::move(name)),
           arguments_(std::make_shared<const std::vector<std::string>>(std::move(arguments))),
           argument_bytes_(argument_bytes), retained_bytes_(argument_bytes + name_.size() + 1),
           preparation_(std::move(preparation)), continuation_(continuation), output_(output),
-          after_hook_(after_hook) {
+          after_hook_(after_hook), parsed_arguments_(std::move(parsed_arguments)) {
         for (const auto &argument : *arguments_)
             retained_bytes_ += argument.size() + 1;
+        if (parsed_arguments_)
+            retained_bytes_ += parsed_arguments_->text_bytes();
     }
     /** @brief Transfer the immutable request definition into its storage owner. */
     CommandDefinition(CommandDefinition &&) noexcept = default;
@@ -50,8 +53,8 @@ class CommandDefinition {
     CommandOutput output() const noexcept { return output_; }
     /** @brief Copy the validated typed request into one independently owned execution. */
     PreparedCommand prepare() const {
-        return PreparedCommand{name_,         arguments_, preparation_(),
-                               continuation_, output_,    after_hook_};
+        return PreparedCommand{name_,   arguments_,  preparation_(),   continuation_,
+                               output_, after_hook_, parsed_arguments_};
     }
 
   private:
@@ -65,5 +68,7 @@ class CommandDefinition {
     CommandOutput output_;            ///< Declared successful output behavior.
     std::optional<HookDescription>
         after_hook_; ///< Copied declaration with static hook-name storage.
+    std::shared_ptr<const CommandArguments> parsed_arguments_;
+    ///< Immutable parsed facts shared with prepared executions and command hooks.
 };
 } // namespace tmux_cxx::commands

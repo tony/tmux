@@ -81,6 +81,39 @@ std::vector<commands::CommandQueueEvent> finish_events(Server &server,
 }
 } // namespace
 
+/** @brief Keep closed-subject facts in display, enumeration, and filtering despite live fallback.
+ */
+TEST(HookEvents, FormatsRetainClosedSubjectAcrossReaders) {
+    Server server;
+    const auto &catalogs = ServerApiCatalogs::borrow(server);
+    const auto original = server.create_session("original", "/bin/cat");
+    const auto survivor = server.create_session("survivor", "/bin/cat");
+    ASSERT_TRUE(original && survivor);
+    finish_events(server, catalogs);
+    ASSERT_TRUE(server.set_hook(
+        GlobalSessionHooks{}, "session-closed",
+        "display-message -p '#{hook}|#{hook_session}|#{hook_session_name}|#{session_name}'; "
+        "list-sessions -F '#{hook_session_name}:#{session_name}'; "
+        "list-windows -t survivor -F '#{hook_session_name}:#{window_index}' "
+        "-f '#{==:#{hook},session-closed}'; "
+        "list-panes -t survivor -F '#{hook_session_name}:#{pane_index}'; "
+        "display-message -p -t missing '#{hook_session_name}|#{session_name}'; "
+        "display-message -a -t missing"));
+    ASSERT_TRUE(server.kill_session(original->id));
+    const auto events = finish_events(server, catalogs);
+    std::string output;
+    for (const auto &event : events) {
+        ASSERT_TRUE(event.outcome);
+        output += event.outcome->output;
+    }
+    EXPECT_TRUE(output.starts_with(
+        "session-closed|$" + std::to_string(original->id.value) +
+        "|original|survivor\noriginal:survivor\noriginal:0\noriginal:0\noriginal|\n"));
+    EXPECT_NE(output.find("hook=session-closed\n"), std::string::npos);
+    EXPECT_NE(output.find("hook_session_name=original\n"), std::string::npos);
+    EXPECT_EQ(output.find("hook_arguments="), std::string::npos);
+}
+
 /** @brief Commit a rename immediately but select its hook body only at ordered delivery. */
 TEST(HookEvents, SelectsAssignmentsWhenDelivered) {
     auto catalogs = build_server_api_catalogs();
@@ -759,7 +792,8 @@ TEST(HookEvents, PaneRetirementSelectsSurvivingModeHookOwner) {
             ASSERT_TRUE(table);
             ASSERT_TRUE((*table)->replace(
                 pane_hooks::mode_changed.name,
-                event_commands(*catalogs, "display-message -p '#{session_name}'")));
+                event_commands(*catalogs, "display-message -p '#{hook}|#{hook_pane}|#{hook_window}|"
+                                          "#{hook_window_name}|#{hook_session}|#{session_name}'")));
 
             ASSERT_TRUE(remove_session ? server.kill_session(removed->id)
                                        : server.unlink_window(removed->link));
@@ -778,7 +812,10 @@ TEST(HookEvents, PaneRetirementSelectsSurvivingModeHookOwner) {
                 EXPECT_EQ(subject.window.id, removed->window);
                 EXPECT_EQ(subject.window.name, "removed-window");
                 ASSERT_TRUE(events[1].outcome);
-                EXPECT_EQ(events[1].outcome->output, "survivor\n");
+                EXPECT_EQ(events[1].outcome->output,
+                          "pane-mode-changed|%" + std::to_string(removed->pane.value) + "|@" +
+                              std::to_string(removed->window.value) +
+                              "|removed-window||survivor\n");
             }
         }
     }

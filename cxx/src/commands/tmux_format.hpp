@@ -38,8 +38,9 @@ class TmuxFormat {
     Result<std::string> expand(const TmuxFormatContext &context) const;
     /** @brief Apply tmux truth semantics: only empty text and the literal "0" are false. */
     static bool truth(std::string_view value);
-    /** @brief Return available entity fields in stable spelling order. */
-    static std::vector<std::pair<std::string_view, FormatValue>>
+    /** @brief Return available fields in spelling order; names are owned and text values may borrow
+     * the context. */
+    static std::vector<std::pair<std::string, FormatValue>>
     fields(const TmuxFormatContext &context);
 
   private:

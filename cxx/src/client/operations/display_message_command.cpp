@@ -79,6 +79,7 @@ DisplayMessageCommand::execute(commands::CommandInvocation &invocation, Request 
     } else if (target.error().code != TmuxErrorCode::not_found) {
         return std::unexpected(target.error());
     }
+    context.hook = invocation.context.hook;
     std::string output;
     if (request.has(Flag::all)) {
         for (const auto &[name, value] : commands::TmuxFormat::fields(context)) {

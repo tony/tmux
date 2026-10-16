@@ -2,6 +2,7 @@
 
 #include "client/client_action.hpp"
 #include "commands/command.hpp"
+#include "commands/command_arguments.hpp"
 #include "hook/hook_description.hpp"
 
 #include <tmux_cxx/protocol/native/operation.hpp>
@@ -29,5 +30,7 @@ struct CommandDescription {
     ///< Client-local prerequisites, independent of native wire exposure.
     std::optional<HookDescription> after_hook{};
     ///< Command-owned declaration; execution supplies its target when the hook applies.
+    std::optional<CommandArgumentSyntax> arguments{};
+    ///< Declared flag parsing shared by typed requests and captured command hook facts.
 };
 } // namespace tmux_cxx::commands
