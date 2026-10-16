@@ -3,6 +3,15 @@
 The surrounding read-only upstream tmux tree started at immutable revision
 `d1fedcc9a0e98dbad57f92f923db46c6f4b6e893`. It is not a build dependency.
 
+Entity hook capture and notification ordering reference `cmd-find.c`,
+`notify.c`, `session.c`, `window.c`, `spawn.c`, `layout.c`, `layout-set.c`,
+`cmd-select-layout.c`, `resize.c`, and `server-fn.c` at tmux 3.7 revision
+`81f88f8517c9fc5371b56cf117530c6b477c96ac`. Real tmux 3.4 and 3.7 probes
+confirm repeated rename, preset, clamped resize, split/zoom, and copy-mode
+notification sequences. The C++ implementation retains its documented
+natural-exit policy for a surviving zoom target; that difference also affects
+layout notifications. Source files remain read-only references.
+
 `src/protocol/tmux/imsg_codec.hpp` translates wire values and structures from upstream tmux 3.4,
 commit `9ae69c3795ab5ef6b4d760f6398cd9281151f632`, original paths
 `tmux-protocol.h` and `compat/imsg.h`. The copyright and permission notice is
@@ -208,8 +217,73 @@ Client prompt editing and shared recall follow `status_prompt_key`,
 `status_prompt_up_history`, `status_prompt_down_history`, and
 `status_prompt_add_history` in tmux 3.7's `status.c` at
 `81f88f8517c9fc5371b56cf117530c6b477c96ac`. The C++ editor and history sources
-retain that file's Nicholas Marriott (2007) copyright and permission notice.
+retain that file's copyright and permission notice for adapted portions. Those
+notices identify upstream provenance, not authorship of the complete C++ files.
+The C++ files carry no OpenBSD source-control markers.
 UTF-8 byte ownership, byte/count bounds, and safe recall after shared eviction
 are explicit C++ contracts. Literal status rendering is independent; its width
 adapter calls the pinned libvterm static archive's `vterm_unicode_width` without
 copying a Unicode table or importing upstream tmux implementation files.
+
+Default prompt client selection follows `cmd_find_current_client`,
+`cmd_find_best_client`, and `cmd_find_client_better` in the same revision's
+`cmd-find.c`. `prompt_client_selection.cpp` retains its 2015 copyright and
+permission notice. The C++ subset requires an active ordinary terminal and
+omits upstream environment/TTY inference; client activity uses a server-owned
+sequence independent of entity revisions.
+
+Preserving an already active editor follows `cmd_command_prompt_exec` in the
+same revision's `cmd-command-prompt.c`. `open_client_prompt.cpp` and
+`command_prompt_command.cpp` retain its 2008 copyright and permission notice.
+The default prefix-colon binding follows `key-bindings.c` at that revision;
+`command_prompt_key_binding.cpp` retains its 2007 notice. The callback's parse
+error recipient and normal caller continuation are preserved; C++ displays that
+feedback at continuation resumption without allocating another queue item. Exact command-root observation, typed
+client-action descriptions, and move-owned edit leases are C++ ownership
+contracts used by the independent implementation.
+
+Hook-array storage references `options.c` and `cmd-set-option.c` at the pinned
+tmux 3.4 and 3.7 revisions above. Numeric iteration, first-free append,
+whole-array shadowing, and indexed empty members were measured on both real
+binaries. `hook_table.cpp` retains the donor's 2008 ISC notice. The C++ storage
+uses reusable command definitions, bounded owner-local maps, and prepared
+replacement before publication. Stock adapters declare atomic failed updates;
+waiting bodies use the shared command queue; broader command after-hooks and
+public diagnostics remain unfinished.
+
+Built-in hook scopes follow `options-table.c` at the same two revisions.
+`HookCatalog` composes entity and command declarations; `ServerHookTables` resolves the
+session, window, and pane inheritance chains through current C++ identities.
+Real-binary scope probes verify conflicting flags and linked memberships.
+
+Session hook events follow `notify.c` at tmux 3.7 revision
+`81f88f8517c9fc5371b56cf117530c6b477c96ac`, checked against tmux 3.4
+`9ae69c3795ab5ef6b4d760f6398cd9281151f632`. `hook_event.cpp` and
+`server_hook_events.cpp` retain its 2012 ISC notice. Candidate selection follows
+`cmd-find.c` at the same revisions: keep a live captured target, otherwise use
+the most recently active session. Captured subject names remain independent of
+that target. The C++ queue uses typed event items and copied identities, with
+bounded post-mutation diagnostics and separate startup completion. Runtime
+coverage includes session lifecycle and selection, window rename/layout/size/
+pane selection, and pane mode changes. Native operations and stock assignments
+reach those shared event producers.
+
+Stock hook adapters reference `options_scope_from_name`, `cmd-set-option.c`,
+and `cmd-show-options.c` at those pinned releases. Their scope and array
+implementations retain the donor's 2007/2008 ISC notices. Real comparisons
+cover empty states, sparse indices, linked owners, and failed-update effects.
+
+`commands/command_display.cpp` shares the existing window-name argument
+escaping with hook inspection. It retains the ISC and BSD notices for
+`arguments.c`, `utf8.c`, and `compat/vis.c`; the existing installed
+`tmux_window_name.txt` notice covers these same donors. The tmux 3.4 extra
+backslash before variable prefixes is a declared display difference; tests
+also observe the unchanged literal value after hook execution.
+
+Command after-hook selection follows `cmd-queue.c` at the same pinned tmux 3.4
+and 3.7 revisions. `commands/command_queue.cpp` retains its 2013 ISC notice.
+`hook/hook_invocation.cpp` retains the 2012 event-delivery and 2013 command-queue
+notices for shared member selection and independent hook contexts. Initial
+invocation selects retained definitions; resumption does not reselect them.
+Real-binary comparisons cover `after-rename-session`, recursive suppression,
+member failures, and continued caller commands on both releases.

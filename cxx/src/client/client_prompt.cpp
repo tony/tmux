@@ -1,6 +1,7 @@
-/* $OpenBSD$ */
-
 /*
+ * Upstream notice for adapted portions of tmux status.c.
+ * See docs/attribution.md for the source revision and C++ implementation scope.
+ *
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
  *
  * Permission to use, copy, modify, and distribute this software for any
