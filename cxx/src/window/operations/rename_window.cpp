@@ -1,7 +1,9 @@
 #include <tmux_cxx/window/operations/rename_window.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
+#include "window/window_hooks.hpp"
 #include "window/window_name.hpp"
 
 #include <utility>
@@ -20,6 +22,7 @@ Result<WindowSnapshot> Server::rename_window(WindowId window_id, std::string nam
         window_state.name = std::move(name);
         window_state.revision = ++state_->revision;
     }
+    ServerHookEvents::record(*this, window_hooks::renamed, window_id);
     return window(window_id);
 }
 

@@ -18,7 +18,9 @@
 
 #include <tmux_cxx/pane/operations/toggle_pane_zoom.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "server/state.hpp"
+#include "window/window_hooks.hpp"
 #include "window/window_zoom_native_codec.hpp"
 
 namespace tmux_cxx {
@@ -52,11 +54,15 @@ Result<WindowZoomSnapshot> Server::toggle_pane_zoom(PaneId pane_id) {
         return std::unexpected(resized.error());
     }
     const auto active = window.zoom ? window.active : pane_id;
+    const bool selection_changed = window.active != active;
     window.layout = std::move(candidate);
     window.zoom = std::move(candidate_zoom);
     window.active = active;
     window.revision = ++state_->revision;
     state_->commit_pane_copy_resizes(*resized);
+    if (selection_changed)
+        ServerHookEvents::record(*this, window_hooks::pane_changed, window.id);
+    ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
     return window_zoom(window.id);
 }
 

@@ -1,6 +1,8 @@
 #include <tmux_cxx/pane/operations/enter_copy_mode.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "pane/copy_mode_target.hpp"
+#include "pane/pane_hooks.hpp"
 #include "server/state.hpp"
 
 #include <utility>
@@ -25,6 +27,7 @@ Result<void> Server::enter_copy_mode(PaneId pane_id) {
     }
     pane.copy_mode = PaneCopyMode{std::move(*mode), nullptr};
     pane.touch_copy_display();
+    ServerHookEvents::record(*this, pane_hooks::mode_changed, pane_id);
     return {};
 }
 

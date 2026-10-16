@@ -1,7 +1,9 @@
 #include <tmux_cxx/pane/operations/resize_pane_to.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
+#include "window/window_hooks.hpp"
 
 #include <stdexcept>
 
@@ -23,6 +25,10 @@ Result<PaneSnapshot> Server::resize_pane_to(PaneId pane_id, std::optional<std::u
     if (!changed) {
         return std::unexpected(changed.error());
     }
+    const bool was_zoomed = window.zoom.has_value();
+    const bool column_border =
+        columns && candidate.has_pane_border(pane_id, PaneResizeDirection::left);
+    const bool row_border = rows && candidate.has_pane_border(pane_id, PaneResizeDirection::up);
     if (*changed || window.zoom) {
         auto resized = state_->resize_pane_terminals(candidate.panes(), window.pane_geometries());
         if (!resized) {
@@ -33,6 +39,12 @@ Result<PaneSnapshot> Server::resize_pane_to(PaneId pane_id, std::optional<std::u
         window.revision = ++state_->revision;
         state_->commit_pane_copy_resizes(*resized);
     }
+    if (was_zoomed)
+        ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
+    if (column_border)
+        ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
+    if (row_border)
+        ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
     return state_->pane_snapshot(window, *window.pane_geometry(pane_id));
 }
 

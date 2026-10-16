@@ -1,7 +1,9 @@
 #include <tmux_cxx/pane/operations/resize_pane.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
+#include "window/window_hooks.hpp"
 
 #include <stdexcept>
 
@@ -26,6 +28,8 @@ Result<PaneSnapshot> Server::resize_pane(PaneId pane_id, PaneResizeDirection dir
     if (cells == 0) {
         return state_->pane_snapshot(window, *window.pane_geometry(pane_id));
     }
+    const bool was_zoomed = window.zoom.has_value();
+    const bool has_border = candidate.has_pane_border(pane_id, direction);
     if (*changed || window.zoom) {
         auto resized = state_->resize_pane_terminals(candidate.panes(), window.pane_geometries());
         if (!resized) {
@@ -36,6 +40,10 @@ Result<PaneSnapshot> Server::resize_pane(PaneId pane_id, PaneResizeDirection dir
         window.revision = ++state_->revision;
         state_->commit_pane_copy_resizes(*resized);
     }
+    if (was_zoomed)
+        ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
+    if (has_border)
+        ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
     return state_->pane_snapshot(window, *window.pane_geometry(pane_id));
 }
 

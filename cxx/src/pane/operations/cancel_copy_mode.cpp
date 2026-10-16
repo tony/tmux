@@ -1,6 +1,8 @@
 #include <tmux_cxx/pane/operations/cancel_copy_mode.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "pane/copy_mode_target.hpp"
+#include "pane/pane_hooks.hpp"
 #include "server/state.hpp"
 
 #include <utility>
@@ -12,7 +14,8 @@ Result<void> Server::cancel_copy_mode(PaneId pane_id) {
         return std::unexpected(target.error());
     }
     auto &pane = **target;
-    pane.cancel_copy_mode();
+    if (pane.cancel_copy_mode())
+        ServerHookEvents::record(*this, pane_hooks::mode_changed, pane_id);
     return {};
 }
 

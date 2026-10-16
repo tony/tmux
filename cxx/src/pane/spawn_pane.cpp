@@ -32,12 +32,13 @@ Result<void> Server::spawn_pane(PaneId pane_id, WindowId window_id, terminal::Ce
     class PendingPaneRegistration {
       public:
         /** @brief Retain cleanup responsibility before inserting either pane or program state. */
-        PendingPaneRegistration(State &state, PaneId pane) noexcept : state_(state), pane_(pane) {}
+        PendingPaneRegistration(Server &server, PaneId pane) noexcept
+            : server_(server), pane_(pane) {}
         /** @brief Retire unfinished registration and retain any launched child for nonblocking
          * reaping. */
         ~PendingPaneRegistration() noexcept {
             if (!released_) {
-                state_.retire_pane(pane_);
+                server_.retire_pane(pane_);
             }
         }
         /** @brief Prevent duplicating pending-registration cleanup ownership. */
@@ -48,11 +49,11 @@ Result<void> Server::spawn_pane(PaneId pane_id, WindowId window_id, terminal::Ce
         void release() noexcept { released_ = true; }
 
       private:
-        State &state_;          ///< Server state outliving this spawn attempt.
+        Server &server_;        ///< Server outliving this spawn attempt.
         PaneId pane_;           ///< New identity whose partial records require cleanup.
         bool released_ = false; ///< Complete registration has transferred to the server.
     };
-    PendingPaneRegistration registration{*state_, pane_id};
+    PendingPaneRegistration registration{*this, pane_id};
     auto &pane = *state_->panes.emplace(pane_id, std::make_unique<Pane>(pane_id, window_id, size))
                       .first->second;
     auto &pane_program = state_->pane_programs.try_emplace(pane_id).first->second;

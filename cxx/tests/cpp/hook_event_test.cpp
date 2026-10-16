@@ -3,9 +3,12 @@
 #include "configuration/server_startup_configuration.hpp"
 #include "hook/server_hook_events.hpp"
 #include "hook/server_hook_tables.hpp"
+#include "pane/pane_hooks.hpp"
 #include "server/api_catalogs.hpp"
 #include "server/server_command_queue.hpp"
 #include "session/session_hooks.hpp"
+#include "window/window_hooks.hpp"
+#include "window/window_size.hpp"
 
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/wait_channel/operations/wait_for_signal.hpp>
@@ -493,5 +496,314 @@ TEST(HookEvents, CapturedFactsRemainChargedUntilDescendantsRetire) {
         ASSERT_TRUE(
             queue.enqueue_error({TmuxErrorCode::io, message}, commands::CommandSource::submitted));
     }
+}
+/** @brief Capture a shared window through the newest linked session and its preferred membership.
+ */
+TEST(HookEvents, WindowCaptureUsesLinkedSessionAndMembership) {
+    auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto first = server.create_session("first", "/bin/cat");
+    const auto linked = server.create_session("linked", "/bin/cat");
+    const auto unrelated = server.create_session("unrelated", "/bin/cat");
+    ASSERT_TRUE(first && linked && unrelated);
+    const auto high = server.link_window(first->window, linked->id, 9);
+    const auto low = server.link_window(first->window, linked->id, 2);
+    ASSERT_TRUE(high && low);
+    finish_events(server, *catalogs);
+    const auto table = ServerHookTables::for_owner(server, first->window, window_hooks::renamed);
+    ASSERT_TRUE(table);
+    ASSERT_TRUE(
+        (*table)->replace(window_hooks::renamed.name,
+                          event_commands(*catalogs, "display-message -p '#{session_name}'")));
+    ASSERT_TRUE(server.rename_window(first->window, "captured"));
+    ASSERT_FALSE(ServerCommandQueue::borrow(server).empty());
+    ASSERT_TRUE(server.select_window(high->id));
+    const auto first_delivery = finish_events(server, *catalogs);
+    ASSERT_TRUE(first_delivery.front().hook);
+    const auto &event = *first_delivery.front().hook;
+    EXPECT_EQ(std::get<WindowHookSubject>(event.subject).id, first->window);
+    EXPECT_EQ(std::get<WindowHookSubject>(event.subject).name, "captured");
+    ASSERT_TRUE(event.target);
+    EXPECT_EQ(event.target->session, linked->id);
+    EXPECT_EQ(event.target->window_link, low->id);
+    ASSERT_GT(first_delivery.size(), 1U);
+    ASSERT_TRUE(first_delivery[1].outcome);
+    EXPECT_EQ(first_delivery[1].outcome->output, "linked\n");
+    ASSERT_TRUE(server.rename_window(first->window, "current-membership"));
+    const auto current = finish_events(server, *catalogs);
+    ASSERT_TRUE(current.front().hook && current.front().hook->target);
+    EXPECT_EQ(current.front().hook->target->window_link, high->id);
+    ASSERT_TRUE(server.rename_window(first->window, "current-membership"));
+    const auto repeated = finish_events(server, *catalogs);
+    ASSERT_EQ(repeated.size(), 2U);
+    EXPECT_EQ(repeated.front().hook->description.name, "window-renamed");
+    EXPECT_FALSE(server.rename_window(first->window, ""));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+}
+
+/** @brief Emit committed session selections through explicit, relative, and unlink mutation paths.
+ */
+TEST(HookEvents, WindowSelectionIncludesUnlinkAndRelativeOperations) {
+    auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto session = server.create_session("selected", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto second = server.create_window(session->id, 1, "second", "/bin/cat");
+    ASSERT_TRUE(second);
+    finish_events(server, *catalogs);
+    ASSERT_TRUE(server.select_window(second->id));
+    ASSERT_FALSE(ServerCommandQueue::borrow(server).empty());
+    const auto selected = finish_events(server, *catalogs);
+    ASSERT_EQ(selected.size(), 1U);
+    ASSERT_TRUE(selected.front().hook && selected.front().hook->target);
+    EXPECT_EQ(selected.front().hook->description.name, "session-window-changed");
+    EXPECT_EQ(selected.front().hook->target->window_link, second->id);
+    ASSERT_TRUE(server.select_window(second->id));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    EXPECT_FALSE(server.select_window(WindowLinkId{999999}));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    ASSERT_TRUE(server.next_window(session->id));
+    EXPECT_EQ(finish_events(server, *catalogs).size(), 1U);
+    ASSERT_TRUE(server.previous_window(session->id));
+    EXPECT_EQ(finish_events(server, *catalogs).size(), 1U);
+    ASSERT_TRUE(server.unlink_window(second->id));
+    const auto removed = finish_events(server, *catalogs);
+    ASSERT_EQ(removed.size(), 1U);
+    ASSERT_TRUE(removed.front().hook && removed.front().hook->target);
+    EXPECT_EQ(removed.front().hook->target->window_link, session->link);
+    ASSERT_TRUE(server.kill_session(session->id));
+    const auto closed = finish_events(server, *catalogs);
+    ASSERT_EQ(closed.size(), 1U);
+    EXPECT_EQ(closed.front().hook->description.name, "session-closed");
+}
+
+/** @brief Preserve split and zoom notification order and each captured active-pane target. */
+TEST(HookEvents, SplitSelectionAndZoomCaptureOrderedTargets) {
+    auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto session = server.create_session("panes", "/bin/cat");
+    ASSERT_TRUE(session);
+    finish_events(server, *catalogs);
+    ASSERT_TRUE(server.toggle_pane_zoom(session->pane));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    const auto second =
+        server.split_pane(session->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    ASSERT_TRUE(second);
+    auto events = finish_events(server, *catalogs);
+    ASSERT_EQ(events.size(), 2U);
+    EXPECT_EQ(events[0].hook->description.name, "window-pane-changed");
+    EXPECT_EQ(events[1].hook->description.name, "window-layout-changed");
+    EXPECT_EQ(events[0].hook->target->pane, second->id);
+    ASSERT_TRUE(server.toggle_pane_zoom(session->pane));
+    events = finish_events(server, *catalogs);
+    ASSERT_EQ(events.size(), 2U);
+    EXPECT_EQ(events[0].hook->description.name, "window-pane-changed");
+    EXPECT_EQ(events[1].hook->description.name, "window-layout-changed");
+    ASSERT_TRUE(server.select_pane(second->id, true));
+    events = finish_events(server, *catalogs);
+    ASSERT_EQ(events.size(), 3U);
+    EXPECT_EQ(events[0].hook->description.name, "window-layout-changed");
+    EXPECT_EQ(events[0].hook->target->pane, session->pane);
+    EXPECT_EQ(events[1].hook->description.name, "window-pane-changed");
+    EXPECT_EQ(events[1].hook->target->pane, second->id);
+    EXPECT_EQ(events[2].hook->description.name, "window-layout-changed");
+    EXPECT_EQ(events[2].hook->target->pane, second->id);
+    ASSERT_TRUE(server.select_pane(second->id, true));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    EXPECT_FALSE(server.split_pane(second->id, PaneSplitOrientation::left_right, ""));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    const auto third =
+        server.split_pane(second->id, PaneSplitOrientation::top_bottom, "/bin/cat", true);
+    ASSERT_TRUE(third);
+    events = finish_events(server, *catalogs);
+    ASSERT_EQ(events.size(), 4U);
+    EXPECT_EQ(events[0].hook->description.name, "window-layout-changed");
+    EXPECT_EQ(events[0].hook->target->pane, second->id);
+    EXPECT_EQ(events[1].hook->description.name, "window-pane-changed");
+    EXPECT_EQ(events[2].hook->description.name, "window-layout-changed");
+    EXPECT_EQ(events[3].hook->description.name, "window-layout-changed");
+    EXPECT_EQ(events[3].hook->target->pane, third->id);
+}
+
+/** @brief Accepted layout assignments notify even without geometry changes; size changes follow
+ * layout notifications. */
+TEST(HookEvents, LayoutAssignmentAndClientSizeHaveDistinctNotifications) {
+    auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto session = server.create_session("layout", "/bin/cat");
+    ASSERT_TRUE(session);
+    finish_events(server, *catalogs);
+    for (unsigned repeat = 0; repeat != 2; ++repeat) {
+        ASSERT_TRUE(server.select_layout(session->window, WindowLayoutPreset::even_horizontal));
+        const auto events = finish_events(server, *catalogs);
+        ASSERT_EQ(events.size(), 1U);
+        EXPECT_EQ(events[0].hook->description.name, "window-layout-changed");
+    }
+    ASSERT_TRUE(LatestClientWindowSize::apply(server, session->id, {30, 100}));
+    const auto sized = finish_events(server, *catalogs);
+    ASSERT_EQ(sized.size(), 2U);
+    EXPECT_EQ(sized[0].hook->description.name, "window-layout-changed");
+    EXPECT_EQ(sized[1].hook->description.name, "window-resized");
+    ASSERT_TRUE(LatestClientWindowSize::apply(server, session->id, {30, 100}));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    EXPECT_FALSE(LatestClientWindowSize::apply(server, session->id, {0, 100}));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    ASSERT_TRUE(server.split_pane(session->pane, PaneSplitOrientation::left_right, "/bin/cat"));
+    ASSERT_TRUE(server.toggle_pane_zoom(session->pane));
+    finish_events(server, *catalogs);
+    ASSERT_TRUE(LatestClientWindowSize::apply(server, session->id, {32, 110}));
+    const auto zoomed_size = finish_events(server, *catalogs);
+    ASSERT_EQ(zoomed_size.size(), 4U);
+    for (std::size_t index = 0; index != zoomed_size.size(); ++index) {
+        ASSERT_TRUE(zoomed_size[index].hook && zoomed_size[index].hook->target);
+        EXPECT_EQ(zoomed_size[index].hook->description.name,
+                  index == 3 ? "window-resized" : "window-layout-changed");
+        EXPECT_EQ(zoomed_size[index].hook->target->pane, session->pane);
+    }
+    ASSERT_TRUE(LatestClientWindowSize::apply(server, session->id, {32, 110}));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    ASSERT_TRUE(server.next_layout(session->window));
+    const auto unzoomed = finish_events(server, *catalogs);
+    ASSERT_EQ(unzoomed.size(), 3U);
+    EXPECT_EQ(unzoomed[0].hook->description.name, "window-layout-changed");
+    EXPECT_EQ(unzoomed[1].hook->description.name, "window-layout-changed");
+    EXPECT_EQ(unzoomed[2].hook->description.name, "window-layout-changed");
+    ASSERT_TRUE(server.previous_layout(session->window));
+    EXPECT_EQ(finish_events(server, *catalogs).size(), 2U);
+}
+
+/** @brief Capture inactive pane modes through their shared window and notify only real mode
+ * transitions. */
+TEST(HookEvents, PaneModesCaptureTheirSubjectInsteadOfTheActivePane) {
+    auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto session = server.create_session("copy", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto second =
+        server.split_pane(session->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    ASSERT_TRUE(second);
+    const auto linked = server.create_session("linked", "/bin/cat");
+    ASSERT_TRUE(linked);
+    const auto membership = server.link_window(session->window, linked->id, 3);
+    ASSERT_TRUE(membership);
+    finish_events(server, *catalogs);
+    ASSERT_TRUE(server.enter_copy_mode(session->pane));
+    const auto entered = finish_events(server, *catalogs);
+    ASSERT_EQ(entered.size(), 1U);
+    ASSERT_TRUE(entered[0].hook && entered[0].hook->target);
+    const auto &event = *entered[0].hook;
+    EXPECT_EQ(event.description.name, "pane-mode-changed");
+    EXPECT_EQ(std::get<PaneHookSubject>(event.subject).id, session->pane);
+    EXPECT_EQ(std::get<PaneHookSubject>(event.subject).window.id, session->window);
+    EXPECT_EQ(event.target->pane, session->pane);
+    EXPECT_EQ(event.target->window_link, membership->id);
+    ASSERT_TRUE(server.enter_copy_mode(session->pane));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    ASSERT_TRUE(server.begin_copy_selection(session->pane));
+    ASSERT_TRUE(server.copy_selection(session->pane, CopySelectionDisposition::keep_selection));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    ASSERT_TRUE(server.copy_selection(session->pane, CopySelectionDisposition::cancel_mode));
+    EXPECT_EQ(finish_events(server, *catalogs).size(), 1U);
+    ASSERT_TRUE(server.cancel_copy_mode(session->pane));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    ASSERT_TRUE(server.enter_copy_mode(session->pane));
+    ASSERT_TRUE(server.cancel_copy_mode(session->pane));
+    EXPECT_EQ(finish_events(server, *catalogs).size(), 2U);
+    EXPECT_FALSE(server.enter_copy_mode(PaneId{999999}));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+}
+
+/** @brief Retiring the final window membership reports an active mode through a surviving hook
+ * owner while preserving the removed pane's facts. */
+TEST(HookEvents, PaneRetirementSelectsSurvivingModeHookOwner) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    for (const bool remove_session : {false, true}) {
+        for (const bool active_mode : {false, true}) {
+            SCOPED_TRACE(remove_session);
+            SCOPED_TRACE(active_mode);
+            Server server;
+            const auto removed = server.create_session("removed", "/bin/cat");
+            ASSERT_TRUE(removed);
+            ASSERT_TRUE(server.rename_window(removed->window, "removed-window"));
+            if (!remove_session) {
+                ASSERT_TRUE(server.create_window(removed->id, 1, "retained", "/bin/cat"));
+                ASSERT_TRUE(server.select_window(removed->link));
+            }
+            const auto survivor = server.create_session("survivor", "/bin/cat");
+            ASSERT_TRUE(survivor);
+            if (active_mode)
+                ASSERT_TRUE(server.enter_copy_mode(removed->pane));
+            finish_events(server, *catalogs);
+            const auto table =
+                ServerHookTables::for_owner(server, GlobalWindowHooks{}, pane_hooks::mode_changed);
+            ASSERT_TRUE(table);
+            ASSERT_TRUE((*table)->replace(
+                pane_hooks::mode_changed.name,
+                event_commands(*catalogs, "display-message -p '#{session_name}'")));
+
+            ASSERT_TRUE(remove_session ? server.kill_session(removed->id)
+                                       : server.unlink_window(removed->link));
+            EXPECT_FALSE(server.pane_status(removed->pane));
+            EXPECT_FALSE(server.window(removed->window));
+            const auto events = finish_events(server, *catalogs);
+            ASSERT_EQ(events.size(), active_mode ? 3U : 1U);
+            ASSERT_TRUE(events.back().hook);
+            EXPECT_EQ(events.back().hook->description.name,
+                      remove_session ? "session-closed" : "session-window-changed");
+            if (active_mode) {
+                ASSERT_TRUE(events.front().hook);
+                EXPECT_EQ(events.front().hook->description.name, "pane-mode-changed");
+                const auto &subject = std::get<PaneHookSubject>(events.front().hook->subject);
+                EXPECT_EQ(subject.id, removed->pane);
+                EXPECT_EQ(subject.window.id, removed->window);
+                EXPECT_EQ(subject.window.name, "removed-window");
+                ASSERT_TRUE(events[1].outcome);
+                EXPECT_EQ(events[1].outcome->output, "survivor\n");
+            }
+        }
+    }
+}
+
+/** @brief Notify each requested resize axis with a border, including clamped or unchanged sizes. */
+TEST(HookEvents, ResizeNotificationsFollowExistingBordersAndUnzoom) {
+    auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto session = server.create_session("borders", "/bin/cat");
+    ASSERT_TRUE(session);
+    finish_events(server, *catalogs);
+    ASSERT_TRUE(server.resize_pane(session->pane, PaneResizeDirection::left, 1));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    ASSERT_TRUE(server.split_pane(session->pane, PaneSplitOrientation::left_right, "/bin/cat"));
+    finish_events(server, *catalogs);
+    for (unsigned repeat = 0; repeat != 2; ++repeat) {
+        ASSERT_TRUE(server.resize_pane(session->pane, PaneResizeDirection::left, 1000));
+        const auto events = finish_events(server, *catalogs);
+        ASSERT_EQ(events.size(), 1U);
+        EXPECT_EQ(events[0].hook->description.name, "window-layout-changed");
+    }
+    ASSERT_TRUE(server.resize_pane_to(session->pane, 1, std::nullopt));
+    EXPECT_EQ(finish_events(server, *catalogs).size(), 1U);
+    ASSERT_TRUE(server.resize_pane_to(session->pane, std::nullopt, 24));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    ASSERT_TRUE(server.resize_pane_to(session->pane, 20, 20));
+    EXPECT_EQ(finish_events(server, *catalogs).size(), 1U);
+    ASSERT_TRUE(server.split_pane(session->pane, PaneSplitOrientation::top_bottom, "/bin/cat"));
+    finish_events(server, *catalogs);
+    ASSERT_TRUE(server.resize_pane_to(session->pane, 25, 5));
+    EXPECT_EQ(finish_events(server, *catalogs).size(), 2U);
+    ASSERT_TRUE(server.toggle_pane_zoom(session->pane));
+    finish_events(server, *catalogs);
+    EXPECT_FALSE(server.resize_pane_to(session->pane, 0, 5));
+    ASSERT_TRUE(server.resize_pane(session->pane, PaneResizeDirection::left, 0));
+    EXPECT_TRUE(ServerCommandQueue::borrow(server).empty());
+    ASSERT_TRUE(server.resize_pane_to(session->pane, 25, 5));
+    EXPECT_EQ(finish_events(server, *catalogs).size(), 3U);
 }
 } // namespace tmux_cxx

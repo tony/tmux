@@ -1,5 +1,7 @@
 #include "pane/pane_exit.hpp"
 #include "protocol/native/framing.hpp"
+#include "server/api_catalogs.hpp"
+#include "server/server_command_queue.hpp"
 
 #include <tmux_cxx/pane/operations/wait_pane_output.hpp>
 #include <tmux_cxx/server/server.hpp>
@@ -46,6 +48,8 @@ Result<std::vector<PaneOutputCursor>> await_pane_exit(Server &server) {
 /** @brief Publish final bytes before removing all memberships and restoring a surviving session's
  * previous window. */
 TEST(PaneExit, FinalOutputPrecedesSharedWindowRetirement) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
     Server server;
     const auto exiting = server.create_session("exiting", "printf 'final-bytes'; exit 7");
     ASSERT_TRUE(exiting);
@@ -87,7 +91,21 @@ TEST(PaneExit, FinalOutputPrecedesSharedWindowRetirement) {
     EXPECT_FALSE(PaneExit::commit_ready(server, stale_tail));
     ASSERT_TRUE(server.window(exiting->window));
 
+    auto &queue = ServerCommandQueue::borrow(server);
+    while (!queue.empty())
+        ASSERT_TRUE(ServerCommandQueue::advance_one(server, catalogs->stock_commands));
     ASSERT_TRUE(PaneExit::commit_ready(server, ready->front()));
+    std::vector<commands::CommandQueueEvent> events;
+    while (!queue.empty()) {
+        auto event = ServerCommandQueue::advance_one(server, catalogs->stock_commands);
+        ASSERT_TRUE(event && event->hook);
+        events.push_back(std::move(*event));
+    }
+    ASSERT_EQ(events.size(), 3U);
+    EXPECT_EQ(events[0].hook->description.name, "window-layout-changed");
+    EXPECT_EQ(std::get<WindowHookSubject>(events[0].hook->subject).id, exiting->window);
+    EXPECT_EQ(events[1].hook->description.name, "session-closed");
+    EXPECT_EQ(events[2].hook->description.name, "session-window-changed");
 
     ASSERT_EQ(server.sessions().size(), 1U);
     EXPECT_EQ(server.sessions().front().id, surviving->id);
@@ -103,6 +121,8 @@ TEST(PaneExit, FinalOutputPrecedesSharedWindowRetirement) {
 /** @brief Reclaim a completed split leaf while preserving linked views and a surviving zoom target.
  */
 TEST(PaneExit, SplitRemovalPreservesSurvivorAndZoomOwnership) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
     for (const bool zoom_survivor : {false, true}) {
         Server server;
         const auto session = server.create_session("split", "/bin/cat");
@@ -115,11 +135,33 @@ TEST(PaneExit, SplitRemovalPreservesSurvivorAndZoomOwnership) {
         const auto linked = server.link_window(session->window, other->id, 2);
         ASSERT_TRUE(linked);
         ASSERT_TRUE(server.toggle_pane_zoom(zoom_survivor ? session->pane : exiting->id));
+        ASSERT_TRUE(server.enter_copy_mode(exiting->id));
         const auto ready = await_pane_exit(server);
         ASSERT_TRUE(ready);
         ASSERT_EQ(ready->size(), 1U);
 
+        auto &queue = ServerCommandQueue::borrow(server);
+        while (!queue.empty())
+            ASSERT_TRUE(ServerCommandQueue::advance_one(server, catalogs->stock_commands));
         ASSERT_TRUE(PaneExit::commit_ready(server, ready->front()));
+        std::vector<commands::CommandQueueEvent> events;
+        while (!queue.empty()) {
+            auto event = ServerCommandQueue::advance_one(server, catalogs->stock_commands);
+            ASSERT_TRUE(event && event->hook);
+            events.push_back(std::move(*event));
+        }
+        ASSERT_EQ(events.size(), zoom_survivor ? 2U : 4U);
+        EXPECT_EQ(events[0].hook->description.name, "window-layout-changed");
+        if (!zoom_survivor) {
+            EXPECT_EQ(events[1].hook->description.name, "window-layout-changed");
+            EXPECT_EQ(events[1].hook->target->pane, exiting->id);
+            EXPECT_EQ(events[2].hook->description.name, "window-pane-changed");
+            EXPECT_EQ(events[2].hook->target->pane, session->pane);
+        }
+        EXPECT_EQ(events.back().hook->description.name, "pane-mode-changed");
+        const auto &subject = std::get<PaneHookSubject>(events.back().hook->subject);
+        EXPECT_EQ(subject.id, exiting->id);
+        EXPECT_EQ(subject.window.id, session->window);
 
         const auto panes = server.panes(session->window);
         ASSERT_TRUE(panes);

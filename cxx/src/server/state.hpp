@@ -89,11 +89,5 @@ struct Server::State {
     /** @brief Attempt every prior pane size; already delivered program signals remain observable.
      */
     Result<void> restore_pane_terminal_sizes(std::span<const PaneGeometry> geometries);
-    /** @brief Release one membership and destroy its window only after the final membership
-     * disappears. */
-    void remove_window_link(WindowLinkId window_link_id);
-    /** @brief Close a removed pane's PTY while retaining its child until nonblocking reaping
-     * completes. */
-    void retire_pane(PaneId pane_id);
 };
 } // namespace tmux_cxx

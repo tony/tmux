@@ -1,7 +1,9 @@
 #include <tmux_cxx/pane/operations/copy_selection.hpp>
 #include <tmux_cxx/paste_buffer/operations/add_paste_buffer.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "pane/copy_mode_target.hpp"
+#include "pane/pane_hooks.hpp"
 #include "paste_buffer/paste_buffer.hpp"
 #include "server/state.hpp"
 
@@ -35,6 +37,7 @@ Server::copy_selection(PaneId pane_id, CopySelectionDisposition disposition) {
     }
     if (disposition == CopySelectionDisposition::cancel_mode) {
         pane.cancel_copy_mode();
+        ServerHookEvents::record(*this, pane_hooks::mode_changed, pane_id);
     } else if (disposition == CopySelectionDisposition::clear_selection) {
         auto changed = (*mode)->clear_selection(*keys);
         if (!changed) {

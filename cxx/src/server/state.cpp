@@ -1,5 +1,7 @@
 #include <tmux_cxx/server/server.hpp>
 
+#include "hook/server_hook_events.hpp"
+#include "pane/pane_hooks.hpp"
 #include "server/state.hpp"
 
 #include <algorithm>
@@ -67,10 +69,10 @@ PaneSnapshot Server::State::pane_snapshot(const Window &window,
             window.revision};
 }
 
-void Server::State::remove_window_link(WindowLinkId window_link_id) {
-    const auto window_link = window_links.at(window_link_id);
-    auto &session = sessions.at(window_link.session);
-    auto &window = windows.at(window_link.window);
+void Server::remove_window_link(WindowLinkId window_link_id) {
+    const auto window_link = state_->window_links.at(window_link_id);
+    auto &session = state_->sessions.at(window_link.session);
+    auto &window = state_->windows.at(window_link.window);
     session.windows.erase(window_link.index);
     std::erase(session.previous_windows, window_link_id);
     if (session.current == window_link_id) {
@@ -82,25 +84,28 @@ void Server::State::remove_window_link(WindowLinkId window_link_id) {
                 session.windows.empty() ? WindowLinkId{} : session.windows.begin()->second;
         }
     }
-    session.revision = ++revision;
+    session.revision = ++state_->revision;
     window.links.erase(window_link_id);
-    window_links.erase(window_link_id);
+    state_->window_links.erase(window_link_id);
     if (window.links.empty()) {
         for (const auto pane : window.pane_order) {
             retire_pane(pane);
         }
-        windows.erase(window_link.window);
+        state_->windows.erase(window_link.window);
     }
 }
-void Server::State::retire_pane(PaneId pane_id) {
-    auto pane_program = pane_programs.find(pane_id);
-    if (pane_program != pane_programs.end()) {
+void Server::retire_pane(PaneId pane_id) {
+    const auto pane = state_->panes.find(pane_id);
+    if (pane != state_->panes.end() && pane->second->cancel_copy_mode())
+        ServerHookEvents::record(*this, pane_hooks::mode_changed, pane_id);
+    auto pane_program = state_->pane_programs.find(pane_id);
+    if (pane_program != state_->pane_programs.end()) {
         pane_program->second.stop();
         if (pane_program->second.reaped()) {
-            pane_programs.erase(pane_program);
+            state_->pane_programs.erase(pane_program);
         }
     }
-    panes.erase(pane_id);
+    state_->panes.erase(pane_id);
 }
 
 void Server::reap_pane_programs() {

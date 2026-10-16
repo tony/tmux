@@ -1,8 +1,10 @@
 #include <tmux_cxx/pane/operations/select_pane.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "pane/pane.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
+#include "window/window_hooks.hpp"
 
 #include <stdexcept>
 
@@ -24,6 +26,7 @@ Result<PaneSnapshot> Server::select_pane(PaneId pane_id, bool preserve_zoom) {
             TmuxError{TmuxErrorCode::not_found, "pane is absent from its owning window layout"});
     }
     if (window.active != pane_id) {
+        const bool was_zoomed = window.zoom.has_value();
         if (window.zoom) {
             auto candidate =
                 preserve_zoom ? WindowLayout{pane_id, window.size} : window.zoom->saved_layout;
@@ -40,9 +43,13 @@ Result<PaneSnapshot> Server::select_pane(PaneId pane_id, bool preserve_zoom) {
             window.layout = std::move(candidate);
             window.zoom = std::move(candidate_zoom);
             state_->commit_pane_copy_resizes(*resized);
+            ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
         }
         window.active = pane_id;
         window.revision = ++state_->revision;
+        ServerHookEvents::record(*this, window_hooks::pane_changed, window.id);
+        if (was_zoomed && preserve_zoom)
+            ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
     }
     return state_->pane_snapshot(window, *window.pane_geometry(pane_id));
 }

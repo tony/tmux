@@ -2,6 +2,8 @@
 
 #include "server/state.hpp"
 
+#include <algorithm>
+
 namespace tmux_cxx {
 Result<SessionId> SessionSelection::attachment_target(const Server &server,
                                                       std::optional<ClientId> client) {
@@ -39,10 +41,21 @@ Result<SessionId> SessionSelection::attachment_target(const Server &server,
     return preferred->first;
 }
 
-Result<SessionId> SessionSelection::most_recent(const Server &server) {
+Result<SessionId> SessionSelection::most_recent(const Server &server,
+                                                std::optional<WindowId> containing_window) {
     auto preferred = server.state_->sessions.end();
     for (auto candidate = server.state_->sessions.begin();
          candidate != server.state_->sessions.end(); ++candidate) {
+        if (containing_window &&
+            std::ranges::none_of(
+                candidate->second.windows,
+                /** @brief Restrict session candidates to live memberships of the requested window.
+                 */
+                [&](const auto &membership) {
+                    return server.state_->window_links.at(membership.second).window ==
+                           *containing_window;
+                }))
+            continue;
         if (preferred == server.state_->sessions.end() ||
             candidate->second.activity > preferred->second.activity ||
             (candidate->second.activity == preferred->second.activity &&

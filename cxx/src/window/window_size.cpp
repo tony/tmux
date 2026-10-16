@@ -1,6 +1,8 @@
 #include "window/window_size.hpp"
 
+#include "hook/server_hook_events.hpp"
 #include "server/state.hpp"
+#include "window/window_hooks.hpp"
 
 namespace tmux_cxx {
 bool valid_window_size(terminal::CellSize size) noexcept {
@@ -99,6 +101,13 @@ Result<void> LatestClientWindowSize::apply_to_window(Server &server, WindowId wi
     window->second.size = *candidate_size;
     window->second.revision = ++server.state_->revision;
     server.state_->commit_pane_copy_resizes(*resized);
+    if (window->second.zoom) {
+        // Preserve logical unzoom/rezoom notifications while committing final geometry once.
+        ServerHookEvents::record(server, window_hooks::layout_changed, window_id);
+        ServerHookEvents::record(server, window_hooks::layout_changed, window_id);
+    }
+    ServerHookEvents::record(server, window_hooks::layout_changed, window_id);
+    ServerHookEvents::record(server, window_hooks::resized, window_id);
     for (auto &[client_id, client] : server.state_->clients) {
         (void)client_id;
         if (!client->session) {

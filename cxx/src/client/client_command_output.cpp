@@ -1,5 +1,7 @@
 #include "client/client_command_output.hpp"
 
+#include "hook/server_hook_events.hpp"
+#include "pane/pane_hooks.hpp"
 #include "server/state.hpp"
 
 namespace tmux_cxx {
@@ -23,8 +25,11 @@ Result<void> ClientCommandOutput::deliver(Server &server, ClientId client_id,
     const auto keys = server.window_mode_keys(window.id);
     if (!keys)
         return std::unexpected(keys.error());
-    const auto printed =
-        server.state_->panes.at(window.active)->append_command_output(result->output, *keys);
+    auto &pane = *server.state_->panes.at(window.active);
+    const bool viewing_output = pane.copy_mode && pane.copy_mode->command_output;
+    const auto printed = pane.append_command_output(result->output, *keys);
+    if (!viewing_output && pane.copy_mode && pane.copy_mode->command_output)
+        ServerHookEvents::record(server, pane_hooks::mode_changed, pane.id);
     if (!printed) {
         const auto shown = client.status.show_error(printed.error());
         return shown ? Result<void>{} : std::unexpected(shown.error());

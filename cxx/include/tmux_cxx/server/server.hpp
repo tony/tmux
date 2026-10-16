@@ -272,6 +272,12 @@ class Server {
     /** @brief Spawn one preallocated pane at its owner-qualified initial terminal geometry. */
     Result<void> spawn_pane(PaneId pane, WindowId window, terminal::CellSize size,
                             std::string_view command);
+    /** @brief Release one membership and destroy its window after the final membership disappears.
+     */
+    void remove_window_link(WindowLinkId window_link);
+    /** @brief Report mode teardown and close the pane while retaining its child for nonblocking
+     * reaping. */
+    void retire_pane(PaneId pane);
     std::unique_ptr<State>
         state_; ///< Exclusive owner of sessions, shared windows, memberships, and pane resources.
 };

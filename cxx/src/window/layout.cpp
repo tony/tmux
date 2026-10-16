@@ -502,6 +502,18 @@ std::vector<PaneGeometry> WindowLayout::panes() const {
     return result;
 }
 
+bool WindowLayout::has_pane_border(PaneId pane, PaneResizeDirection direction) const {
+    switch (direction) {
+    case PaneResizeDirection::left:
+    case PaneResizeDirection::right:
+        return pane_border(*root_, pane, LayoutAxis::columns).border.has_value();
+    case PaneResizeDirection::up:
+    case PaneResizeDirection::down:
+        return pane_border(*root_, pane, LayoutAxis::rows).border.has_value();
+    }
+    return false;
+}
+
 Result<bool> WindowLayout::resize_pane(PaneId pane, PaneResizeDirection direction,
                                        std::uint32_t cells) {
     if (direction != PaneResizeDirection::left && direction != PaneResizeDirection::right &&

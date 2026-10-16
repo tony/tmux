@@ -1,6 +1,8 @@
 #include "pane/pane_exit.hpp"
 
+#include "hook/server_hook_events.hpp"
 #include "server/state.hpp"
+#include "window/window_hooks.hpp"
 
 #include <algorithm>
 
@@ -65,6 +67,7 @@ Result<void> PaneExit::commit_ready(Server &server, const PaneOutputCursor &tail
     auto &window = state.windows.at(entry->second->window);
     if (window.pane_order.size() == 1) {
         const auto memberships = window.links;
+        ServerHookEvents::record(server, window_hooks::layout_changed, window.id);
         for (const auto membership : memberships) {
             if (auto removed = server.unlink_window(membership); !removed)
                 return removed;
@@ -92,14 +95,21 @@ Result<void> PaneExit::commit_ready(Server &server, const PaneOutputCursor &tail
     auto resized = state.resize_pane_terminals(geometries, previous);
     if (!resized)
         return std::unexpected(resized.error());
+    const bool unzoomed = window.zoom && window.zoom->pane == tail.pane;
+    const bool selection_changed = window.active == tail.pane;
     window.layout = std::move(candidate);
     window.zoom = std::move(zoom);
     window.pane_order = std::move(order);
-    if (window.active == tail.pane)
+    if (unzoomed)
+        ServerHookEvents::record(server, window_hooks::layout_changed, window.id);
+    ServerHookEvents::record(server, window_hooks::layout_changed, window.id);
+    if (selection_changed) {
         window.active = replacement;
+        ServerHookEvents::record(server, window_hooks::pane_changed, window.id);
+    }
     window.revision = ++state.revision;
     state.commit_pane_copy_resizes(*resized);
-    state.retire_pane(tail.pane);
+    server.retire_pane(tail.pane);
     return {};
 }
 } // namespace tmux_cxx

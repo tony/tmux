@@ -56,6 +56,9 @@ class WindowLayout {
     /** @brief Move the nearest matching pane border, clamp at subtree minima, and report changed
      * geometry. */
     Result<bool> resize_pane(PaneId pane, PaneResizeDirection direction, std::uint32_t cells);
+    /** @brief Report an ancestor border on the requested axis, even when its panes cannot shrink
+     * further. */
+    bool has_pane_border(PaneId pane, PaneResizeDirection direction) const;
     /** @brief Apply positive absolute columns then rows, clamp at subtree minima, and report
      * changed geometry. */
     Result<bool> resize_pane_to(PaneId pane, std::optional<std::uint32_t> columns,

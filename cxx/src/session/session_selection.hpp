@@ -20,7 +20,9 @@ class SessionSelection {
      */
     static Result<SessionId> attachment_target(const Server &server,
                                                std::optional<ClientId> client = std::nullopt);
-    /** @brief Choose the most recently active session, breaking ties by name. */
-    static Result<SessionId> most_recent(const Server &server);
+    /** @brief Choose the most recently active session, optionally containing one window, breaking
+     * ties by name. */
+    static Result<SessionId> most_recent(const Server &server,
+                                         std::optional<WindowId> containing_window = std::nullopt);
 };
 } // namespace tmux_cxx

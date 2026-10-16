@@ -1,7 +1,9 @@
 #include <tmux_cxx/window_link/operations/select_window.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
+#include "session/session_hooks.hpp"
 #include "window/window_size.hpp"
 
 #include <algorithm>
@@ -38,6 +40,7 @@ Result<SessionSnapshot> Server::select_window(WindowLinkId window_link,
         session.previous_windows = std::move(previous_windows);
         session.current = window_link;
         session.revision = ++state_->revision;
+        ServerHookEvents::record(*this, session_hooks::window_changed, session.id, session.name);
     }
     return state_->session_snapshot(session);
 }

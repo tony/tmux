@@ -1,8 +1,10 @@
 #include <tmux_cxx/pane/operations/split_pane.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "pane/pane.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
+#include "window/window_hooks.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -75,12 +77,19 @@ Result<PaneSnapshot> Server::split_pane(PaneId target, PaneSplitOrientation orie
         }
         return std::unexpected(spawned.error());
     }
+    const bool was_zoomed = window.zoom.has_value();
     window.layout = std::move(candidate_layout);
     window.zoom = std::move(candidate_zoom);
     window.pane_order = std::move(candidate_order);
+    if (was_zoomed)
+        ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
     window.active = new_pane;
     window.revision = ++state_->revision;
     state_->commit_pane_copy_resizes(*resized);
+    ServerHookEvents::record(*this, window_hooks::pane_changed, window.id);
+    ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
+    if (zoom_new_pane)
+        ServerHookEvents::record(*this, window_hooks::layout_changed, window.id);
     return state_->pane_snapshot(window, *new_geometry);
 }
 

@@ -27,7 +27,7 @@ Result<void> Server::kill_session(SessionId session_id) {
         }
     }
     while (!session_entry->second.windows.empty()) {
-        state_->remove_window_link(session_entry->second.windows.begin()->second);
+        remove_window_link(session_entry->second.windows.begin()->second);
     }
     state_->sessions.erase(session_entry);
     const auto revision = ++state_->revision;
