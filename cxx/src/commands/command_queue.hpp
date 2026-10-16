@@ -2,19 +2,21 @@
 
 #include "commands/command_list.hpp"
 #include "configuration/source_file_diagnostic.hpp"
+#include "hook/hook_event.hpp"
 
 #include <list>
 
 namespace tmux_cxx::commands {
 inline constexpr std::size_t command_queue_item_limit = 256;
-///< Maximum queued commands and ordered errors, including a suspended head.
+///< Maximum queued commands, events, and ordered errors, including a suspended head.
 inline constexpr std::size_t command_queue_byte_limit = 256U * 1024U;
-///< Maximum retained argument and ordered-error text bytes for one client.
+///< Maximum retained command, diagnostic, and captured-event text bytes.
 
-/** @brief Distinguish startup groups from later submitted command groups. */
+/** @brief Distinguish startup, submitted commands, and independently completed event hooks. */
 enum class CommandSource {
-    startup,  ///< Group carried by the packed startup command.
-    submitted ///< Later group received through a command input route.
+    startup,   ///< Group carried by the packed startup command.
+    submitted, ///< Later group received through a command input route.
+    hook       ///< Server-owned event and its selected hook members.
 };
 /** @brief Distinguish first invocation from operation-owned continuation completion. */
 enum class CommandQueueEventKind {
@@ -22,7 +24,8 @@ enum class CommandQueueEventKind {
     resumed,                ///< Completed operation-owned continuation without another invocation.
     source_file_read_error, ///< Deferred acquisition error without a command guard or group
                             ///< pruning.
-    source_file_configuration_error ///< Deferred configuration cause without a command guard.
+    source_file_configuration_error, ///< Deferred configuration cause without a command guard.
+    hook_event                       ///< Ordered hook selection without a client command guard.
 };
 
 /** @brief Transfer one command result to its protocol adapter exactly once. */
@@ -32,6 +35,8 @@ struct CommandQueueEvent {
     Result<CommandOutcome> outcome; ///< Successful output or a recoverable command failure.
     bool list_finished; ///< The original admission and all inserted descendants have retired.
     CommandLocation location{}; ///< Definition origin for clientless configuration diagnostics.
+    std::shared_ptr<const HookEvent>
+        hook{}; ///< Committed facts for hook diagnostics and completion.
 };
 
 /** @brief Own bounded ordered commands, independent admission contexts, and deferred child lists.
@@ -61,6 +66,8 @@ class CommandQueue {
                                                CommandContext context, CommandSource source);
     /** @brief Admit one ordered preparation error without discarding earlier submissions. */
     Result<void> enqueue_error(TmuxError error, CommandSource source);
+    /** @brief Append one event as its own bounded root without joining the triggering admission. */
+    Result<void> enqueue(HookEvent event);
     /** @brief Execute or resume one head, publishing accepted children before retirement or
      * failure.
      * @details Escaping exceptions retain accepted children, prune the failed group, and propagate.
@@ -75,10 +82,15 @@ class CommandQueue {
     bool waiting() const noexcept { return !items_.empty() && items_.front().pending.has_value(); }
     /** @brief Report prepared work that can fire without resuming a suspended head. */
     bool has_runnable_work() const noexcept { return !items_.empty() && !waiting(); }
+    /** @brief Suppress generated events only during this queue's active hook execution turn. */
+    bool suppresses_hook_events() const noexcept {
+        return turn_ && turn_->head->admission->context.hook != nullptr;
+    }
     /** @brief Report whether this ready head needs an initial command guard. */
     bool needs_command_guard() const noexcept {
         return has_runnable_work() &&
-               !std::holds_alternative<configuration::SourceFileDiagnostic>(items_.front().work);
+               (std::holds_alternative<PreparedCommand>(items_.front().work) ||
+                std::holds_alternative<TmuxError>(items_.front().work));
     }
     /** @brief Report whether this client has no queued command or ordered error. */
     bool empty() const noexcept { return items_.empty(); }
@@ -98,13 +110,17 @@ class CommandQueue {
         std::size_t outstanding_items; ///< Root-only count including every inserted descendant.
         std::shared_ptr<CommandCompletionState>
             completion{}; ///< Allocated only for observed roots.
+        std::size_t hook_bytes =
+            0; ///< Root-owned event text retained until its last descendant retires.
     };
     /** @brief Own one command or diagnostic and retire its suspension before its context. */
     struct Item {
         std::list<Admission>::iterator admission; ///< Stable owner of this item's mutable context.
         CommandGroupId group; ///< Definition failure identity, independent of admission ownership.
-        std::variant<PreparedCommand, TmuxError, configuration::SourceFileDiagnostic> work;
-        ///< Command, preparation error, or independent sourced-file cause delivery.
+        std::variant<PreparedCommand, TmuxError, configuration::SourceFileDiagnostic,
+                     std::shared_ptr<const HookEvent>>
+            work;
+        ///< Command, ordered error, sourced-file cause, or committed hook event.
         std::size_t argument_bytes; ///< Original retained argument or diagnostic byte charge.
         std::optional<PendingCommand> pending; ///< Suspension alongside consumed command metadata.
         CommandLocation

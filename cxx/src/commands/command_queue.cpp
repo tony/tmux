@@ -155,6 +155,27 @@ Result<void> CommandQueue::enqueue_error(TmuxError error, CommandSource source) 
     return {};
 }
 
+Result<void> CommandQueue::enqueue(HookEvent event) {
+    const auto bytes = event.text_bytes();
+    if (!has_capacity(1, bytes))
+        return std::unexpected(TmuxError{TmuxErrorCode::backpressure,
+                                         "server command queue cannot retain another hook event"});
+    auto captured = std::make_shared<const HookEvent>(std::move(event));
+    CommandContext context;
+    context.hook = captured;
+    Batch batch;
+    const auto owner = batch.admissions.insert(batch.admissions.end(),
+                                               {std::move(context), CommandSource::hook, 1, {}, 1});
+    owner->completion_root = owner;
+    owner->hook_bytes = bytes;
+    batch.items.push_back({owner, {}, std::move(captured), 0, std::nullopt});
+    admissions_.splice(admissions_.end(), batch.admissions);
+    items_.splice(items_.end(), batch.items);
+    ++item_count_;
+    argument_bytes_ += bytes;
+    return {};
+}
+
 Result<void> CommandQueue::insert_source_file_diagnostics(
     std::vector<configuration::SourceFileDiagnostic> diagnostics) {
     if (diagnostics.empty())
@@ -180,9 +201,11 @@ Result<void> CommandQueue::insert_source_file_diagnostics(
             TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
     const auto parent = turn_->head->admission;
     Batch batch;
+    CommandContext context;
+    context.hook = parent->context.hook;
     const auto owner = batch.admissions.insert(
         batch.admissions.end(),
-        {{}, parent->source, diagnostics.size(), parent->completion_root, 0});
+        {std::move(context), parent->source, diagnostics.size(), parent->completion_root, 0});
     for (std::size_t index = 0; index != diagnostics.size(); ++index)
         batch.items.push_back(
             {owner, {}, std::move(diagnostics[index]), sizes[index], std::nullopt});
@@ -233,6 +256,7 @@ bool CommandQueue::retire(std::list<Item>::iterator item) noexcept {
     if (owner != root && owner->remaining_items == 0)
         admissions_.erase(owner);
     if (finished) {
+        argument_bytes_ -= root->hook_bytes;
         if (root->completion)
             *root->completion = CommandCompletionState::finished;
         admissions_.erase(root);
@@ -265,26 +289,45 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server,
     auto &item = *turn.head;
     const auto source = item.admission->source;
     const auto location = item.location;
+    const auto hook = item.admission->context.hook;
     if (auto *diagnostic = std::get_if<configuration::SourceFileDiagnostic>(&item.work)) {
         const auto kind = diagnostic->origin == configuration::SourceFileDiagnosticOrigin::read
                               ? CommandQueueEventKind::source_file_read_error
                               : CommandQueueEventKind::source_file_configuration_error;
         auto error = std::move(diagnostic->error);
         const auto finished = retire(turn.head);
-        return CommandQueueEvent{source, kind, std::unexpected(std::move(error)), finished,
-                                 location};
+        return CommandQueueEvent{source,   kind,     std::unexpected(std::move(error)),
+                                 finished, location, hook};
     }
     if (auto *diagnostic = std::get_if<TmuxError>(&item.work)) {
         auto error = std::move(*diagnostic);
         const auto finished = retire(turn.head);
-        return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                                 std::unexpected(std::move(error)), finished, location};
+        return CommandQueueEvent{source,
+                                 CommandQueueEventKind::fired,
+                                 std::unexpected(std::move(error)),
+                                 finished,
+                                 location,
+                                 hook};
     }
     CommandInvocation invocation{server, item.admission->context, catalog};
     invocation.queue_ = this;
-    auto &command = std::get<PreparedCommand>(item.work);
     bool retired = false;
     try {
+        if (const auto *event = std::get_if<std::shared_ptr<const HookEvent>>(&item.work)) {
+            auto delivered = (*event)->deliver(invocation);
+            Result<CommandOutcome> outcome = CommandOutcome{"", ClientContinuation::unchanged};
+            if (!delivered) {
+                delivered.error().operation = hook->description.name;
+                outcome = std::unexpected(std::move(delivered.error()));
+            }
+            publish(turn);
+            const auto finished = retire(turn.head);
+            retired = true;
+            return CommandQueueEvent{
+                source, CommandQueueEventKind::hook_event, std::move(outcome), finished, location,
+                hook};
+        }
+        auto &command = std::get<PreparedCommand>(item.work);
         if (item.pending) {
             auto resumed = item.pending->resume(invocation);
             publish(turn);
@@ -295,14 +338,19 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server,
                 auto error = std::move(resumed.error());
                 const auto finished = discard_failed_group();
                 retired = true;
-                return CommandQueueEvent{source, CommandQueueEventKind::resumed,
-                                         std::unexpected(std::move(error)), finished, location};
+                return CommandQueueEvent{source,
+                                         CommandQueueEventKind::resumed,
+                                         std::unexpected(std::move(error)),
+                                         finished,
+                                         location,
+                                         hook};
             }
             auto outcome = std::move(**resumed);
             const auto finished = retire(turn.head);
             retired = true;
-            return CommandQueueEvent{source, CommandQueueEventKind::resumed, std::move(outcome),
-                                     finished, location};
+            return CommandQueueEvent{
+                source, CommandQueueEventKind::resumed, std::move(outcome), finished, location,
+                hook};
         }
         auto reply = command.execute(invocation);
         publish(turn);
@@ -310,15 +358,20 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server,
             auto error = std::move(reply.error());
             const auto finished = discard_failed_group();
             retired = true;
-            return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                                     std::unexpected(std::move(error)), finished, location};
+            return CommandQueueEvent{source,
+                                     CommandQueueEventKind::fired,
+                                     std::unexpected(std::move(error)),
+                                     finished,
+                                     location,
+                                     hook};
         }
         if (auto *outcome = std::get_if<CommandOutcome>(&*reply)) {
             auto completed = std::move(*outcome);
             const auto finished = retire(turn.head);
             retired = true;
-            return CommandQueueEvent{source, CommandQueueEventKind::fired, std::move(completed),
-                                     finished, location};
+            return CommandQueueEvent{
+                source, CommandQueueEventKind::fired, std::move(completed), finished, location,
+                hook};
         }
         auto pending = std::move(std::get<PendingCommand>(*reply));
         if (!pending.resume) {
@@ -326,17 +379,28 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server,
                             "pending command requires a continuation", std::string(command.name())};
             const auto finished = discard_failed_group();
             retired = true;
-            return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                                     std::unexpected(std::move(error)), finished, location};
+            return CommandQueueEvent{source,
+                                     CommandQueueEventKind::fired,
+                                     std::unexpected(std::move(error)),
+                                     finished,
+                                     location,
+                                     hook};
         }
         item.pending.emplace(std::move(pending));
-        return CommandQueueEvent{source, CommandQueueEventKind::fired,
-                                 CommandOutcome{"", ClientContinuation::unchanged}, false,
-                                 location};
+        return CommandQueueEvent{source,
+                                 CommandQueueEventKind::fired,
+                                 CommandOutcome{"", ClientContinuation::unchanged},
+                                 false,
+                                 location,
+                                 hook};
     } catch (...) {
         publish(turn);
-        if (!retired)
-            discard_failed_group();
+        if (!retired) {
+            if (std::holds_alternative<std::shared_ptr<const HookEvent>>(item.work))
+                retire(turn.head);
+            else
+                discard_failed_group();
+        }
         throw;
     }
 }

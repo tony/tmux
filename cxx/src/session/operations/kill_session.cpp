@@ -1,8 +1,10 @@
 #include <tmux_cxx/session/operations/kill_session.hpp>
 
 #include "client/stock_client_lifecycle.hpp"
+#include "hook/server_hook_events.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
+#include "session/session_hooks.hpp"
 
 namespace tmux_cxx {
 Result<void> Server::kill_session(SessionId session_id) {
@@ -30,6 +32,7 @@ Result<void> Server::kill_session(SessionId session_id) {
     state_->sessions.erase(session_entry);
     const auto revision = ++state_->revision;
     state_->session_event_journal.append(SessionClosedEvent{session_id, session_name, revision});
+    ServerHookEvents::record(*this, session_hooks::closed, session_id, session_name);
     return {};
 }
 

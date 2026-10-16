@@ -1,8 +1,10 @@
 #include <tmux_cxx/session/operations/create_session.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
 #include "session/session_activity.hpp"
+#include "session/session_hooks.hpp"
 
 namespace tmux_cxx {
 Result<SessionSnapshot> Server::create_session(std::optional<std::string> name, std::string command,
@@ -68,6 +70,7 @@ Result<SessionSnapshot> Server::create_session(std::optional<std::string> name, 
     SessionActivity::record(*this, session_id);
     auto snapshot = state_->session_snapshot(session_entry->second);
     state_->session_event_journal.append(SessionCreatedEvent{snapshot});
+    ServerHookEvents::record(*this, session_hooks::created, session_id, snapshot.name);
     return snapshot;
 }
 

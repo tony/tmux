@@ -494,14 +494,10 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
         }
         const auto now = Clock::now();
         dispose_closed_connections(server, connections, now);
-        if (startup_configuration.started()) {
-            for (std::size_t count = 0; count < tmux_wire::control::maximum_commands_per_turn;
-                 ++count) {
-                auto event = server_commands.advance_one(server, &api_catalogs->stock_commands);
-                if (!event)
-                    break;
-                startup_configuration.observe(*event);
-            }
+        for (std::size_t count = 0; count < tmux_wire::control::maximum_commands_per_turn;
+             ++count) {
+            if (!ServerCommandQueue::advance_one(server, api_catalogs->stock_commands))
+                break;
         }
         advance_stock_client_protocols(server, connections, api_catalogs->stock_commands,
                                        control_command_sequence);
@@ -510,6 +506,7 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
             close_stock_client_transport(connections, client);
         }
         if (initial_stock_descriptor >= 0 && connections.empty() && server.sessions().empty() &&
+            server_commands.empty() &&
             (!startup_configuration.started() || startup_configuration.finished()))
             break;
         std::vector<pollfd> poll_descriptors{{stock_listener.descriptor(), POLLIN, 0},

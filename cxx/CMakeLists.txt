@@ -329,6 +329,7 @@ add_library(tmux_cxx_server STATIC
   src/option/option_catalog.cpp src/option/option_table.cpp
   src/hook/hook_table.cpp
   src/hook/hook_catalog.cpp src/hook/server_hook_tables.cpp
+  src/hook/hook_event.cpp src/hook/hook_diagnostics.cpp src/hook/server_hook_events.cpp
   src/session/register_operations.cpp
   src/session/operations/read_session_window_selection.cpp
   src/session/register_commands.cpp
@@ -640,6 +641,7 @@ if(BUILD_TESTING)
     tests/cpp/option_test.cpp
     tests/cpp/hook_table_test.cpp
     tests/cpp/hook_catalog_test.cpp tests/cpp/hook_ownership_test.cpp
+    tests/cpp/hook_event_test.cpp
     tests/cpp/stock_server_operation_catalog_test.cpp
     tests/cpp/cli_action_registry_test.cpp
     tests/cpp/native_protocol_test.cpp

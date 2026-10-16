@@ -1,7 +1,9 @@
 #include <tmux_cxx/session/operations/rename_session.hpp>
 
+#include "hook/server_hook_events.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
+#include "session/session_hooks.hpp"
 
 #include <utility>
 
@@ -27,6 +29,7 @@ Result<void> Server::rename_session(SessionId session_id, std::string name) {
     session_entry->second.revision = ++state_->revision;
     state_->session_event_journal.append(SessionRenamedEvent{session_id, session_entry->second.name,
                                                              session_entry->second.revision});
+    ServerHookEvents::record(*this, session_hooks::renamed, session_id, session_entry->second.name);
     return {};
 }
 

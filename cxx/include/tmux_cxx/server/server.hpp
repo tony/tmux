@@ -267,6 +267,7 @@ class Server {
     friend class SessionSelection;
     friend class SessionActivity;
     friend class ServerHookTables;
+    friend class ServerHookEvents;
     struct State;
     /** @brief Spawn one preallocated pane at its owner-qualified initial terminal geometry. */
     Result<void> spawn_pane(PaneId pane, WindowId window, terminal::CellSize size,

@@ -4,6 +4,7 @@
 #include "client/prompt_history.hpp"
 #include "configuration/source_file_reader.hpp"
 #include "configuration/startup_configuration.hpp"
+#include "hook/hook_diagnostics.hpp"
 #include "pane/pane.hpp"
 #include "pane/pending_copy_resize.hpp"
 #include "pane/program.hpp"
@@ -65,6 +66,7 @@ struct Server::State {
     configuration::SourceFileReader
         source_file_reader;               ///< Bounded acquisition and owned helper cleanup.
     commands::CommandQueue command_queue; ///< Clientless startup and server-owned command work.
+    HookDiagnostics hook_diagnostics;     ///< Bounded failures after committed entity changes.
     configuration::StartupConfiguration
         startup_configuration; ///< Selected file, initial-client barrier, and retained causes.
     bool shutdown_attempted =

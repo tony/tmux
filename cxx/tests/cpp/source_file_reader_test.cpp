@@ -1,6 +1,15 @@
 #include "configuration/source_file_reader.hpp"
 
+#include "configuration/server_source_files.hpp"
+#include "configuration/server_startup_configuration.hpp"
+#include "hook/server_hook_events.hpp"
+#include "hook/server_hook_tables.hpp"
 #include "platform/posix/owned_fd.hpp"
+#include "server/api_catalogs.hpp"
+#include "server/server_command_queue.hpp"
+#include "session/session_hooks.hpp"
+
+#include <tmux_cxx/server/server.hpp>
 
 #include <array>
 #include <cerrno>
@@ -200,6 +209,74 @@ TEST(SourceFileReader, LocalHelperReadsExactBytesAndCollectsItsChild) {
     auto closed = reader.read_local(path.string());
     ASSERT_FALSE(closed);
     EXPECT_EQ(closed.error().code, TmuxErrorCode::closed);
+}
+
+/** @brief Retain sourced acquisition and parse failures with their hook facts and independent
+ * completion. */
+TEST(HookEvents, SourcedFailuresRetainTheirEventFacts) {
+    SourceDirectory directory;
+    ASSERT_FALSE(directory.path.empty());
+    const auto malformed = directory.path / "malformed.conf";
+    {
+        std::ofstream output(malformed);
+        output << "set-buffer 'unterminated\n";
+        ASSERT_TRUE(output);
+    }
+    auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    const auto session = server.create_session("original", "/bin/cat");
+    ASSERT_TRUE(session);
+    auto &queue = ServerCommandQueue::borrow(server);
+    ASSERT_TRUE(ServerCommandQueue::advance_one(server, catalogs->stock_commands));
+    ASSERT_TRUE(queue.empty());
+    auto &reader = ServerSourceFiles::borrow(server);
+    ASSERT_TRUE(reader.set_helper_executable(TMUX_CXX_TEST_DAEMON));
+    const auto table = ServerHookTables::for_owner(server, session->id, session_hooks::renamed);
+    ASSERT_TRUE(table);
+    const auto body = commands::CommandList::from_control_text(
+        catalogs->stock_commands, "source-file '" + (directory.path / "missing.conf").string() +
+                                      "' '" + malformed.string() +
+                                      "' ; set-buffer -b after-source retained");
+    ASSERT_TRUE(body);
+    ASSERT_TRUE((*table)->replace(session_hooks::renamed.name, *body));
+    ASSERT_TRUE(server.rename_session(session->id, "committed"));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(750);
+    while (!queue.empty() || !reader.drained()) {
+        reader.advance();
+        if (ServerCommandQueue::advance_one(server, catalogs->stock_commands))
+            continue;
+        if (queue.empty() && reader.drained())
+            break;
+        const auto routes = reader.readiness_routes();
+        ASSERT_FALSE(routes.empty());
+        const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
+        ASSERT_GT(remaining.count(), 0);
+        std::vector<pollfd> descriptors;
+        for (const auto &route : routes)
+            descriptors.push_back({route.descriptor, route.events, 0});
+        ASSERT_GT(
+            ::poll(descriptors.data(), descriptors.size(), static_cast<int>(remaining.count())), 0);
+        for (std::size_t index = 0; index < routes.size(); ++index)
+            if (descriptors[index].revents != 0)
+                reader.advance_ready(routes[index].id, descriptors[index].revents);
+    }
+    const auto marker = server.read_paste_buffer("after-source");
+    ASSERT_TRUE(marker);
+    EXPECT_EQ(*marker, "retained");
+    EXPECT_EQ(server.sessions().front().name, "committed");
+    EXPECT_TRUE(ServerStartupConfiguration::borrow(server).causes().empty());
+    const auto diagnostics = ServerHookEvents::diagnostics(server).records();
+    ASSERT_EQ(diagnostics.size(), 2U);
+    EXPECT_EQ(diagnostics[0].error.code, TmuxErrorCode::not_found);
+    EXPECT_EQ(diagnostics[1].error.code, TmuxErrorCode::invalid_argument);
+    for (const auto &diagnostic : diagnostics) {
+        EXPECT_EQ(diagnostic.event.description.name, "session-renamed");
+        const auto &subject = std::get<SessionHookSubject>(diagnostic.event.subject);
+        EXPECT_EQ(subject.id, session->id);
+        EXPECT_EQ(subject.name, "committed");
+    }
 }
 
 /** @brief Cancel an isolated blocking FIFO while another read completes without sharing cleanup. */
