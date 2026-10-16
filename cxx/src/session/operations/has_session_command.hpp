@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 
 #include <tmux_cxx/session/operations/list_sessions.hpp>
 

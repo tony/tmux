@@ -1,5 +1,6 @@
 #include "client/operations/attach_session_command.hpp"
 #include "client/stock_client_lifecycle.hpp"
+#include "commands/command_registry.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "wait_channel/wait_for_command.hpp"
 

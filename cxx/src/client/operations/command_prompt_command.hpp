@@ -1,7 +1,9 @@
 #pragma once
 
 #include "client/operations/open_client_prompt.hpp"
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
+
+#include <array>
 
 namespace tmux_cxx {
 /** @brief Submit an ordinary client's default prompt through its originating command queue. */

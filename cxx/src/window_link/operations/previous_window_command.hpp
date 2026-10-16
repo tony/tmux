@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 #include <tmux_cxx/session/operations/list_sessions.hpp>
 #include <tmux_cxx/window_link/operations/list_window_links.hpp>
 #include <tmux_cxx/window_link/operations/previous_window.hpp>

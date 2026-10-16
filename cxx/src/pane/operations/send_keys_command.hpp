@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 #include "pane/copy_mode.hpp"
 #include "pane/operations/copy_mode_command_catalog.hpp"
 

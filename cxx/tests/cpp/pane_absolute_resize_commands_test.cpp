@@ -1,4 +1,5 @@
 #include "client/stock_client_lifecycle.hpp"
+#include "commands/command_registry.hpp"
 #include "pane/operations/resize_pane_command.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"

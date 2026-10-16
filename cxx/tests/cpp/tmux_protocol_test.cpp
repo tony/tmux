@@ -1,6 +1,7 @@
 #include "client/client_command_queue.hpp"
 #include "client/operations/attach_session_command.hpp"
 #include "client/stock_client_lifecycle.hpp"
+#include "commands/command_registry.hpp"
 #include "key_table/key_binding_registry.hpp"
 #include "protocol/native/framing.hpp"
 #include "protocol/tmux/accepted_client_compatibility.hpp"

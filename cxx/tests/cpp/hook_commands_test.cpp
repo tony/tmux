@@ -1,5 +1,6 @@
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_catalog.hpp"
+#include "commands/command_registry.hpp"
 #include "hook/operations/set_hook_command.hpp"
 #include "hook/operations/show_hooks_command.hpp"
 #include "hook/register_operations.hpp"

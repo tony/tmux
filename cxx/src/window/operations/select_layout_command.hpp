@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 #include "window/layout.hpp"
 #include "window/operations/next_layout_command.hpp"
 #include "window/operations/previous_layout_command.hpp"

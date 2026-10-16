@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 #include <tmux_cxx/pane/operations/resize_pane.hpp>
 #include <tmux_cxx/pane/operations/resize_pane_to.hpp>
 #include <tmux_cxx/pane/operations/toggle_pane_zoom.hpp>

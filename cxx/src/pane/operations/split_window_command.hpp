@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 #include <tmux_cxx/client/operations/list_clients.hpp>
 #include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/pane/operations/split_pane.hpp>

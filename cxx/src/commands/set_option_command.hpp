@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 #include "key_table/single_byte_key_parser.hpp"
 #include "session/session_options.hpp"
 #include "window/window_options.hpp"

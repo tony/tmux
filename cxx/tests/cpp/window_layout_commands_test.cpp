@@ -1,6 +1,7 @@
 #include "client/client_key_input.hpp"
 #include "client/client_terminal_routing.hpp"
 #include "client/stock_client_lifecycle.hpp"
+#include "commands/command_registry.hpp"
 #include "key_table/key_binding_registry.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"

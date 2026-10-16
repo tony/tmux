@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 #include "window/window_name.hpp"
 #include "window_link/window_target.hpp"
 #include <tmux_cxx/window/operations/rename_window.hpp>

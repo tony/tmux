@@ -1,6 +1,7 @@
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_list.hpp"
 #include "commands/command_queue.hpp"
+#include "commands/command_registry.hpp"
 #include "commands/format_target.hpp"
 #include "commands/tmux_format.hpp"
 #include "pane/operations/select_pane_command.hpp"

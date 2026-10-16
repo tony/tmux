@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 #include "wait_channel/wait_channel_store.hpp"
 #include <tmux_cxx/client/operations/list_clients.hpp>
 #include <tmux_cxx/wait_channel/operations/lock_wait_channel.hpp>

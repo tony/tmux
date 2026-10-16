@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 #include "commands/command_text.hpp"
 #include "commands/format_target.hpp"
 #include <tmux_cxx/client/operations/read_stock_client_compatibility.hpp>

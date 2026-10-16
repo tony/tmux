@@ -2,6 +2,7 @@
 
 #include "client/client_key_input.hpp"
 #include "client/stock_client_lifecycle.hpp"
+#include "commands/command_registry.hpp"
 #include "key_table/key_binding_registry.hpp"
 #include "pane/operations/resize_pane_command.hpp"
 #include "pane/operations/select_pane_command.hpp"

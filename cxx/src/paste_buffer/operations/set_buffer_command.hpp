@@ -1,6 +1,6 @@
 #pragma once
 
-#include "commands/command_registry.hpp"
+#include "commands/command_description.hpp"
 #include "paste_buffer/paste_buffer_store.hpp"
 #include <tmux_cxx/paste_buffer/operations/add_paste_buffer.hpp>
 #include <tmux_cxx/paste_buffer/operations/set_paste_buffer.hpp>
