@@ -165,7 +165,9 @@ at those pinned revisions. The C++ context retains copied identities and checks
 live membership. It preserves selection no-ops and detached creation, and
 rejects stock next/previous navigation of a sole membership. Activity-based
 selection among linked sessions remains a declared compatibility gap; neither
-queue defaults nor mutation revisions substitute for activity.
+queue defaults nor mutation revisions substitute for activity. Omitted format
+targets use `cmd-find.c`'s most-recent-session fallback through the existing
+session activity model when no live current target or attachment applies.
 
 Stable command-item insertion and stored failure-group removal follow
 `cmdq_insert_after`, `cmdq_get_command`, `cmdq_remove_group`, and `cmdq_next`

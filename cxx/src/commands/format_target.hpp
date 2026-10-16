@@ -20,9 +20,11 @@
 namespace tmux_cxx::commands {
 /** @brief Default and ambiguity rules shared by format target resolution. */
 inline constexpr std::string_view format_target_support =
-    "read targets use live queued defaults, the attached or sole session; ambiguous unattached or "
-    "linked %pane/@window targets require session:index[.pane_index]; prefixes, patterns, relative "
-    "targets, and activity-based default selection are unsupported";
+    "read targets use live queued defaults, then attachment, then the most recently active "
+    "session; "
+    "ambiguous linked %pane/@window targets require session:index[.pane_index]; prefixes, "
+    "patterns, "
+    "and relative targets are unsupported";
 /** @brief Failure and indexing conventions shared by list targets. */
 inline constexpr std::string_view format_list_target_support =
     "missing list targets fail; membership and pane base indices start at zero and are not "
@@ -48,16 +50,16 @@ struct FormatTargets {
     std::vector<FormatSessionTarget> sessions; ///< Session contexts ordered by name.
     std::optional<SessionId> attached; ///< Session attached to the invoking client, when present.
     std::optional<CommandTarget> current = std::nullopt;
-    ///< Validated command default, separate from observed session and window selection.
+    ///< Validated command default or captured recent-session fallback.
 };
 /** @brief Retain one membership's format context and complete logical pane order. */
 struct FormatWindowTarget {
     TmuxFormatContext context; ///< Owned membership, shared window, and active-pane observations.
     std::vector<PaneSnapshot> panes; ///< Logical pane order including hidden panes.
 };
-/** @brief Capture live attachment and topology, retaining only valid stored command defaults. */
+/** @brief Capture topology, valid command defaults, attachment, and recent-session fallback. */
 Result<FormatTargets> capture_format_targets(CommandInvocation &invocation);
-/** @brief Resolve an explicit session or stored default before attachment and sole-session
+/** @brief Resolve explicit sessions or captured defaults before attachment and single-session
  * fallback. */
 Result<const FormatSessionTarget *> resolve_format_session(const FormatTargets &targets,
                                                            std::optional<std::string_view> target);

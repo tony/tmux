@@ -1,6 +1,7 @@
 #include "commands/format_target.hpp"
 
 #include "pane/pane_target.hpp"
+#include "session/session_selection.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -118,6 +119,19 @@ Result<FormatTargets> capture_format_targets(CommandInvocation &invocation) {
             return std::unexpected(valid.error());
         if (*valid)
             captured.current = invocation.context.current;
+    }
+    if (!captured.current && !captured.attached && !captured.sessions.empty()) {
+        const auto recent = SessionSelection::most_recent(invocation.server);
+        if (!recent)
+            return std::unexpected(recent.error());
+        for (const auto &entry : captured.sessions) {
+            const auto &session = entry.values.session;
+            if (session.id == *recent) {
+                captured.current =
+                    CommandTarget{session.id, session.link, session.window, session.pane};
+                break;
+            }
+        }
     }
     return captured;
 }

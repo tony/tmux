@@ -61,7 +61,9 @@ remembered signal or acquiring a lock; signal and unlock permit clientless work.
 
 Default reads validate the entire session-to-membership-to-window-to-pane
 relationship at execution. Invalid stored defaults fall back to the live client
-attachment or a sole session. Explicit missing targets retain their errors.
+attachment, then the most recently active session. Format capture retains that
+fallback without changing the admission's current target. Explicit missing
+targets retain their errors.
 Defaults do not rewrite observed window or pane selection flags.
 
 Stock adapters update command defaults at their successful selection boundaries.
@@ -72,8 +74,8 @@ The native operations retain their entity contracts. For a bare pane identity,
 the invoking client's containing session takes priority; otherwise a sole
 containing session supplies membership. Ambiguous linked membership does not
 reject the pane mutation: it clears the command default after success. Upstream
-activity-based session selection remains open; queue defaults and mutation
-revisions must not impersonate activity evidence.
+activity-based selection among linked memberships remains open; queue defaults
+and mutation revisions must not impersonate activity evidence.
 
 Planned hook execution copies target and key context, then creates fresh hook formats;
 it does not inherit arbitrary parent formats or change its parent's state.

@@ -40,6 +40,41 @@ Result<ClientId> attached_control_client(Server &server, SessionId session) {
 }
 } // namespace
 
+/** @brief Capture the most recently active session when neither queued defaults nor attachment
+ * select one. */
+TEST(CommandTarget, CapturesRecentSessionFallback) {
+    Server server;
+    const auto earlier = server.create_session("zeta", "/bin/cat");
+    const auto later = server.create_session("alpha", "/bin/cat");
+    ASSERT_TRUE(earlier && later);
+    const auto second = server.create_window(earlier->id, 1, "second", "/bin/cat");
+    ASSERT_TRUE(second);
+    ASSERT_TRUE(server.select_window(second->id));
+    const auto client = attached_control_client(server, earlier->id);
+    ASSERT_TRUE(client);
+    commands::CommandContext context;
+    commands::CommandInvocation invocation{server, context};
+    const auto targets = commands::capture_format_targets(invocation);
+    ASSERT_TRUE(targets);
+    const auto recent = commands::resolve_format_session(*targets, std::nullopt);
+    ASSERT_TRUE(recent);
+    EXPECT_EQ((*recent)->values.session.id, earlier->id);
+    const auto other = server.create_window(later->id, 1, "other", "/bin/cat");
+    ASSERT_TRUE(other);
+    ASSERT_TRUE(server.select_window(other->id));
+    ASSERT_TRUE(server.attach_client(*client, later->id));
+    const auto retained = commands::resolve_format_target(*targets, std::nullopt);
+    ASSERT_TRUE(retained);
+    EXPECT_EQ(retained->context.session->session.id, earlier->id);
+    EXPECT_EQ(retained->context.window_link->link.id, second->id);
+    EXPECT_FALSE(context.current);
+    const auto refreshed = commands::capture_format_targets(invocation);
+    ASSERT_TRUE(refreshed);
+    const auto current = commands::resolve_format_session(*refreshed, std::nullopt);
+    ASSERT_TRUE(current);
+    EXPECT_EQ((*current)->values.session.id, later->id);
+}
+
 /** @brief Current command targets select exact memberships and inactive panes without changing
  * observed entity selections. */
 TEST(CommandTarget, CurrentPreservesMembershipAndPaneSelectionFacts) {

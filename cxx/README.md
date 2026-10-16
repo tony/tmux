@@ -300,8 +300,8 @@ splitting, navigation, selected window creation, and attachment pass their
 resulting target to later reads. Already selected panes/windows and detached
 creation preserve that default. Bare pane targets choose membership through a
 containing attached session or sole containing session. With ambiguous linked
-membership, pane mutations succeed and clear the default; upstream activity-based
-target selection remains open.
+membership, pane mutations succeed and clear the default; activity-based
+selection among those linked memberships remains open.
 
 | Command | Supported flags |
 |---|---|
@@ -323,10 +323,10 @@ $ tmux \
 `-a` traverses all session memberships; for panes it overrides `-s`.
 Explicit targets accept `session:index[.pane_index]`, exact session names or
 `$session`, and unambiguous `@window` or `%pane` identities. Omitted targets
-use the attached session or the sole session. Ambiguous unattached or linked
-contexts require qualification. Missing display targets produce empty
-entity context; missing list targets fail. Activity-based default selection,
-patterns, relative targets, and configurable base indices remain open.
+prefer a live command default, then the attached session, then the most
+recently active session. Ambiguous linked identities require qualification.
+Missing display targets produce empty entity context; missing list targets
+fail. Patterns, relative targets, and configurable base indices remain open.
 
 Formats use captured session, membership, window, and pane values.
 `display-message -a` lists available fields as `name=value`; `-p -l` preserves
