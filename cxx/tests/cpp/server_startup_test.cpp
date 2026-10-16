@@ -1,5 +1,6 @@
 #include "client/server_endpoint.hpp"
 #include "client/server_startup.hpp"
+#include "connection/server_socket_lock.hpp"
 #include "connection/stock_client_transport.hpp"
 #include "connection/stock_command_transport.hpp"
 
@@ -12,6 +13,7 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <stop_token>
+#include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -189,6 +191,22 @@ TEST(ServerStartup, UnsafeStartupLocksArePreserved) {
     ASSERT_EQ(::fstat(target_file.get(), &identity), 0);
     EXPECT_EQ(identity.st_nlink, 2U);
     EXPECT_FALSE(std::filesystem::exists(path));
+}
+/** @brief Releasing startup ownership unlocks before inherited descriptor references retire. */
+TEST(ServerStartup, LockReleasePrecedesDescriptorRetirement) {
+    StartupDirectory directory;
+    ASSERT_FALSE(directory.path.empty());
+    const auto path = (directory.path / "socket.lock").string();
+    auto owner = connection::open_server_socket_lock(path);
+    auto contender = connection::open_server_socket_lock(path);
+    ASSERT_TRUE(owner);
+    ASSERT_TRUE(contender);
+    ASSERT_EQ(::flock(owner->get(), LOCK_EX | LOCK_NB), 0);
+    posix::OwnedFd inherited(::fcntl(owner->get(), F_DUPFD_CLOEXEC, 3));
+    ASSERT_GE(inherited.get(), 0);
+    ASSERT_LT(::flock(contender->get(), LOCK_EX | LOCK_NB), 0);
+    owner->reset();
+    EXPECT_EQ(::flock(contender->get(), LOCK_EX | LOCK_NB), 0);
 }
 /** @brief Invalid command encoding cannot invoke a socket opener that might start a daemon. */
 TEST(StockCommandTransport, ValidationPrecedesSocketAdmission) {

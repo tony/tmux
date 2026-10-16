@@ -423,7 +423,7 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
         stock_socket_path.size() + std::string_view(".native").size() >=
             sizeof(sockaddr_un::sun_path))
         throw std::runtime_error("server socket path cannot accommodate native endpoint");
-    OwnedFd startup_lock;
+    connection::ServerSocketLock startup_lock;
     const auto lock_path = stock_socket_path + ".lock";
     if (initial_stock_descriptor < 0) {
         auto opened = connection::open_server_socket_lock(lock_path);

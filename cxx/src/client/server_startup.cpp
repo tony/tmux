@@ -130,8 +130,10 @@ Result<void> check_lock_identity(int descriptor, const std::string &path) {
 }
 
 /** @brief Acquire the startup lock using owner-close readiness instead of retry sleeps. */
-Result<OwnedFd> acquire_startup_lock(const std::string &path, int cancellation_descriptor,
-                                     std::stop_token cancellation, Clock::time_point deadline) {
+Result<connection::ServerSocketLock> acquire_startup_lock(const std::string &path,
+                                                          int cancellation_descriptor,
+                                                          std::stop_token cancellation,
+                                                          Clock::time_point deadline) {
     auto opened = connection::open_server_socket_lock(path);
     if (!opened)
         return std::unexpected(opened.error());
