@@ -26,75 +26,96 @@ std::optional<std::uint32_t> resize_cell_count(std::string_view argument) {
     }
     return count;
 }
-} // namespace
-
-Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::string> arguments) {
-    std::optional<PaneId> pane;
-    std::optional<PaneResizeDirection> direction;
-    std::optional<std::uint32_t> cells;
-    std::optional<std::uint32_t> columns;
-    std::optional<std::uint32_t> rows;
-    bool toggle_zoom = false;
-    for (std::size_t index = 0; index < arguments.size(); ++index) {
+/** @brief Retain the target and arguments for one stock pane resize or zoom request. */
+class PaneResizeArguments {
+  public:
+    /** @brief Read one flag or final count, advancing the index over a consumed value.
+     * @details The index must identify an argument; rejection ends parsing. */
+    bool read_argument(std::span<const std::string> arguments, std::size_t &index) {
         const auto &argument = arguments[index];
         if (argument == "-L" || argument == "-R" || argument == "-U" || argument == "-D") {
-            if (direction || columns || rows || toggle_zoom) {
-                return std::unexpected(resize_pane_syntax_error());
+            if (direction_ || columns_ || rows_ || toggle_zoom_) {
+                return false;
             }
             if (argument == "-L") {
-                direction = PaneResizeDirection::left;
+                direction_ = PaneResizeDirection::left;
             } else if (argument == "-R") {
-                direction = PaneResizeDirection::right;
+                direction_ = PaneResizeDirection::right;
             } else if (argument == "-U") {
-                direction = PaneResizeDirection::up;
+                direction_ = PaneResizeDirection::up;
             } else {
-                direction = PaneResizeDirection::down;
+                direction_ = PaneResizeDirection::down;
             }
         } else if (argument == "-x" || argument == "-y") {
-            if (direction || cells || toggle_zoom || ++index == arguments.size()) {
-                return std::unexpected(resize_pane_syntax_error());
+            if (direction_ || cells_ || toggle_zoom_ || ++index == arguments.size()) {
+                return false;
             }
-            auto &dimension = argument == "-x" ? columns : rows;
+            auto &dimension = argument == "-x" ? columns_ : rows_;
             if (dimension) {
-                return std::unexpected(resize_pane_syntax_error());
+                return false;
             }
             dimension = resize_cell_count(arguments[index]);
             if (!dimension) {
-                return std::unexpected(resize_pane_syntax_error());
+                return false;
             }
         } else if (argument == "-Z") {
-            if (toggle_zoom || direction || cells || columns || rows) {
-                return std::unexpected(resize_pane_syntax_error());
+            if (toggle_zoom_ || direction_ || cells_ || columns_ || rows_) {
+                return false;
             }
-            toggle_zoom = true;
+            toggle_zoom_ = true;
         } else if (argument == "-t") {
-            if (pane || ++index == arguments.size()) {
-                return std::unexpected(resize_pane_syntax_error());
+            if (pane_ || ++index == arguments.size()) {
+                return false;
             }
-            pane = parse_pane_target(arguments[index]);
-            if (!pane) {
-                return std::unexpected(resize_pane_syntax_error());
+            pane_ = parse_pane_target(arguments[index]);
+            if (!pane_) {
+                return false;
             }
         } else {
-            if (columns || rows || cells || toggle_zoom || index + 1 != arguments.size()) {
-                return std::unexpected(resize_pane_syntax_error());
+            if (columns_ || rows_ || cells_ || toggle_zoom_ || index + 1 != arguments.size()) {
+                return false;
             }
-            cells = resize_cell_count(argument);
-            if (!cells) {
-                return std::unexpected(resize_pane_syntax_error());
+            cells_ = resize_cell_count(argument);
+            if (!cells_) {
+                return false;
             }
         }
+        return true;
     }
-    if (!pane || (!direction && !columns && !rows && !toggle_zoom)) {
-        return std::unexpected(resize_pane_syntax_error());
+
+    /** @brief Require a target and resize form before producing the typed request.
+     * @details Call only after every argument was accepted. */
+    Result<ResizePaneCommand::Request> request() const {
+        using Request = ResizePaneCommand::Request;
+        if (!pane_ || (!direction_ && !columns_ && !rows_ && !toggle_zoom_)) {
+            return std::unexpected(resize_pane_syntax_error());
+        }
+        if (toggle_zoom_) {
+            return Request{TogglePaneZoom::Request{*pane_}};
+        }
+        if (direction_) {
+            return Request{ResizePane::Request{*pane_, *direction_, cells_.value_or(1)}};
+        }
+        return Request{ResizePaneTo::Request{*pane_, columns_, rows_}};
     }
-    if (toggle_zoom) {
-        return Request{TogglePaneZoom::Request{*pane}};
+
+  private:
+    std::optional<PaneId> pane_;                   ///< Required exact pane target.
+    std::optional<PaneResizeDirection> direction_; ///< Absent for absolute resizing or zoom.
+    std::optional<std::uint32_t> cells_;           ///< Omitted relative count means one cell.
+    std::optional<std::uint32_t> columns_;         ///< Omitted width remains unchanged.
+    std::optional<std::uint32_t> rows_;            ///< Omitted height remains unchanged.
+    bool toggle_zoom_ = false;                     ///< Excludes every resize dimension.
+};
+} // namespace
+
+Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::string> arguments) {
+    PaneResizeArguments resize;
+    for (std::size_t index = 0; index < arguments.size(); ++index) {
+        if (!resize.read_argument(arguments, index))
+            return std::unexpected(resize_pane_syntax_error());
     }
-    if (direction) {
-        return Request{ResizePane::Request{*pane, *direction, cells.value_or(1)}};
-    }
-    return Request{ResizePaneTo::Request{*pane, columns, rows}};
+    return resize.request();
 }
 
 Result<commands::CommandOutcome> ResizePaneCommand::execute(commands::CommandInvocation &invocation,
