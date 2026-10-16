@@ -3306,3 +3306,64 @@ these additional format contracts still need owned binary probes.
 H4 remains incomplete: broader command hooks, hook formats, explicit firing,
 and observed key command lists are required. H5 public completion and bounded
 hook diagnostics remain open. The complete implementation goal stays active.
+
+## Hook-format checkpoint
+
+Command-owned `CommandArgumentSyntax` declarations now parse supported flags
+and positionals once. Typed requests and command hooks share immutable
+`CommandArguments`; repeated flag values retain input order and use the last
+value for target selection. Definition and hook retention charge the owned
+parsed text.
+
+Hook formats distinguish captured subjects from live command targets. Session,
+window, and pane facts survive later mutation or deletion. Command hooks expose
+normalized `hook_arguments`, positional `hook_argument_N`, and last/indexed
+`hook_flag_X` values. Display, enumeration, listings, and filters share these
+facts; dynamic field names are owned. Suspension and assignment replacement do
+not change a selected invocation, and caller contexts do not inherit its fields.
+
+Owned tmux 3.4/3.7 probes confirm repeated flags and suspended command facts.
+Pane hooks expose captured window fields under the declared modern-behavior
+adaptation because 3.4 omits them. Stock rename expands its replacement against
+the target before mutation while retaining the original hook argument. Native
+rename remains literal. Invalid format grammar fails before mutation.
+
+Controlled field omissions made the focused regressions fail; restoration
+passed. Independent review found no Critical or Important defect. Two minor
+follow-ups remain: an explicit `FormatTargets::hook` initializer to remove a
+compiler warning, and a negative registration test for reader/metadata agreement.
+
+The hook-format and rename-expansion commits were built and tested separately.
+Their full CTest runs passed 470 and 471 entries respectively. Final mid checks
+passed in 18.502 seconds. Gate evidence is under
+`_build/hook-runtime/hook-formats/`; all timings include startup and setup.
+
+| Gate | Result | Seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 18.502 |
+| Compiler matrix: Clang, GCC, C++26; 471 CTest entries each | PASS | 230.771 |
+| Documentation: reader/internal output and coverage probes | PASS | 168.216 |
+| Analysis: 327/434 source jobs before the deadline | FAIL: timeout | 300.173 |
+| Sanitizers: native and both bindings | PASS | 238.824 |
+| Fuzzing: protocol, terminal, and format boundaries | PASS | 6.158 |
+| Installed Python and Node consumers | PASS | 102.830 |
+| Independent source build and installed C++ consumers | PASS | 161.177 |
+
+Both analysis attempts exceeded the unchanged 300-second budget during heavy
+host contention. The first scratch wrapper stopped its checker before final
+validation; its separate analyzer group later finished the sources. The rerun
+used the checker's deadline and stopped its owned group after 327 of 434 source
+jobs. Process inspection confirmed its analyzer group had exited. Neither run
+is a passed analysis gate.
+The next verification step is a complete in-budget analysis run after checking
+current host conditions; no checks or limits were weakened.
+
+All code and Doxygen inputs match those used for the passing gates.
+Two Markdown corrections remove stale pending-format text and a stray leading
+space. This checkpoint and `GOAL.md` add status only. Study captures remain
+local and uncommitted; all commits remain local.
+
+H4 still requires broader command hooks, explicit firing, configurable key
+command admissions, and suppression across resumed continuations. H5 public
+completion and bounded hook diagnostics remain open. The complete application
+objective remains active.

@@ -60,7 +60,21 @@ and real tmux 3.4/3.7 tests pass for unchanged, changed, next, and previous
 selection. All configured gates and independent review pass for this increment;
 the [window-hook checkpoint](docs/progress.md#window-selection-after-hook-checkpoint)
 records its evidence.
-Other command hooks, hook formats, explicit firing, observed key command lists,
+Hook formats now retain parsed command arguments and captured entity facts
+through waits, assignment replacement, and entity deletion. Stock rename expands
+its replacement against the target while retaining the original hook argument.
+The separate local commits each pass their development build, mid checks, and
+full CTest run. Compiler matrices, documentation, sanitizers, fuzzing, installed
+packages, and standalone consumers pass for the combined implementation.
+The analysis gate remains failed: two attempts exceeded the five-minute
+budget during heavy host contention. The latest stopped after 327 of 434 source
+jobs; source completion counts do not establish a passed analysis gate.
+The [hook-format record](docs/progress.md#hook-format-checkpoint) preserves the
+evidence and two minor review follow-ups.
+
+Finish the analysis gate within its existing budget before adding more tests.
+Recheck host conditions before another attempt; preserve failures and complete
+coverage. Other command hooks, explicit firing, observed key command lists,
 and public hook diagnostics remain unfinished. The complete objective extends
 beyond this hook milestone.
 
@@ -74,13 +88,11 @@ H4 implementation order:
    context, and include inserted descendants in observed completion. Preserve
    member failure groups and report capacity failures without implying rollback
    of primary effects.
-3. Expose hook formats through owned invocation facts. Distinguish command
-   arguments and flags from committed entity-event subjects; neither may borrow
-   a transient request or live entity. Add explicit firing through shared hook
-   lookup and queue admission.
-   Compare parsed argument rendering, repeated flag values, and suspended format
-   contexts on both stock releases. Verify pane-event window fields before
-   declaring their release-specific availability or an explicit adaptation.
+3. Preserve owned hook-format facts while adding explicit firing through shared
+   lookup and queue admission. Keep parsed command arguments and flags distinct
+   from committed entity-event subjects. Neither may borrow a transient request
+   or live entity. Retain the verified repeated-flag, suspended-context, and
+   pane-window compatibility contracts when extending the supported fields.
 4. Route configurable key command lists through observed admissions. Verify
    automatic after-hook suppression, server-queue event suppression, and
    explicit firing independently, including resumed continuations. Compare
