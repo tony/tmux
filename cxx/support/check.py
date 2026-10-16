@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shlex
 import signal
 import subprocess
@@ -28,6 +27,21 @@ ENVIRONMENT = dict(
 DEADLINE = float("inf")
 
 
+def signal_check_session(leader: int, requested: signal.Signals) -> None:
+    """Signal only process groups in the check's Linux session, including Ninja workers."""
+    groups = {leader}
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        with suppress(FileNotFoundError, ProcessLookupError, PermissionError):
+            fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+            if int(fields[3]) == leader and fields[0] != "Z":
+                groups.add(int(fields[2]))
+    for group in groups:
+        with suppress(ProcessLookupError):
+            os.killpg(group, requested)
+
+
 def run(
     arguments: list[str],
     *,
@@ -35,7 +49,7 @@ def run(
     diagnostics: tuple[str, ...] = (),
     report: Path | None = None,
 ) -> None:
-    """Preserve current output, verify diagnostics, and terminate the owned group on abort.
+    """Preserve current output, verify diagnostics, and terminate the owned session on abort.
 
     Reports interleave stdout/stderr by write order; unreported checks concatenate captured streams.
     """
@@ -60,8 +74,10 @@ def run(
                     raise RuntimeError("the complete check command exhausted its time budget")
                 stdout, stderr = process.communicate(timeout=remaining)
             except BaseException:
-                with suppress(ProcessLookupError):
-                    os.killpg(process.pid, signal.SIGKILL)
+                signal_check_session(process.pid, signal.SIGTERM)
+                with suppress(subprocess.TimeoutExpired):
+                    process.wait(timeout=0.25)
+                signal_check_session(process.pid, signal.SIGKILL)
                 process.wait()
                 raise
     output = report.read_text() if report is not None else (stdout or "") + (stderr or "")
@@ -95,70 +111,76 @@ def native() -> None:
     run([str(ROOT / ".venv/bin/ctest"), "--preset", "dev", "--no-tests=error", "-L", "inner"])
 
 
-def verify_analysis_completions(output: str, expected: set[Path], command: list[str]) -> set[Path]:
-    """Require one ordered driver completion per source using the exact analyzer command."""
-    if not expected or not command:
-        raise RuntimeError("analysis completion requires sources and an analyzer command")
+def analysis_compile_targets(
+    expected: set[Path],
+    records: list[dict[str, str]],
+    commands: str,
+    build: Path,
+    analyzer: Path,
+) -> list[str]:
+    """Audit every authored analyzer edge and return deterministic object targets."""
     expected = {source.resolve() for source in expected}
-    completed: set[Path] = set()
-    for line in output.splitlines():
-        if not re.match(r"^\[\s*\d+/", line):
-            continue
-        record = re.fullmatch(r"\[\s*(\d+)/(\d+)\]\[\d+\.\ds\] (.+)", line)
-        if record is None:
-            raise RuntimeError("invalid analysis completion record")
-        try:
-            arguments = shlex.split(record[3])
-        except ValueError as error:
-            raise RuntimeError("invalid analysis completion command") from error
+    required = {
+        (
+            (Path(record["directory"]) / record["file"]).resolve(),
+            (Path(record["directory"]) / record["output"]).resolve(),
+        )
+        for record in records
+        if (Path(record["directory"]) / record["file"]).resolve() in expected
+    }
+    if not expected or {source for source, _ in required} != expected:
+        raise RuntimeError("analysis requires compile records for every authored source")
+    if any(not output.is_relative_to(build) for _, output in required) or len(
+        {output for _, output in required}
+    ) != len(required):
+        raise RuntimeError("analysis compile outputs must be distinct and inside the build")
+    tidy = (
+        f"--tidy={analyzer};--quiet;--config-file={ROOT / '.clang-tidy'};"
+        f"-p;{build};--extra-arg-before=--driver-mode=g++"
+    )
+    analyzed: set[tuple[Path, Path]] = set()
+    for command in commands.splitlines():
+        arguments = shlex.split(command)
         if (
-            int(record[1]) != len(completed) + 1
-            or int(record[2]) != len(expected)
-            or len(arguments) != len(command) + 1
-            or arguments[:-1] != command
+            arguments[1:3] != ["-E", "__run_co_compile"]
+            or tidy not in arguments
+            or "--" not in arguments
         ):
-            raise RuntimeError("inconsistent analysis completion command or counter")
-        source = Path(arguments[-1]).resolve()
-        if source not in expected or source in completed:
-            raise RuntimeError("unexpected or duplicate analysis completion source")
-        completed.add(source)
-    if completed != expected:
-        raise RuntimeError("analysis completion did not cover every expected source")
-    return completed
+            continue
+        sources = [
+            argument.removeprefix("--source=")
+            for argument in arguments
+            if argument.startswith("--source=")
+        ]
+        compiler = arguments[arguments.index("--") + 1 :]
+        if len(sources) != 1 or "-o" not in compiler or compiler[-1] == "-o":
+            continue
+        output = compiler[compiler.index("-o") + 1]
+        analyzed.add(((build / sources[0]).resolve(), (build / output).resolve()))
+    if required - analyzed:
+        raise RuntimeError("analysis requires a checked compile edge for every authored object")
+    return sorted(str(output.relative_to(build)) for _, output in required)
 
 
 def analysis() -> None:
-    """Analyze every authored compile command without rebuilding native objects or products."""
+    """Require dependency-current analyzed objects and consumer checks before recording coverage."""
     build = ROOT / "_build/analysis"
     analyzer = ROOT / "_build/tools/llvm/bin/clang-tidy"
-    driver = ROOT / "support/run_clang_tidy.py"
+    compiler = ROOT / "_build/tools/llvm/bin/clang++"
+    cmake = ROOT / ".venv/bin/cmake"
     config = ROOT / ".clang-tidy"
-    run([str(ROOT / ".venv/bin/cmake"), "--preset", "analysis"])
+    completion = ROOT / "_build/reports/analysis-completion.json"
+    completion.unlink(missing_ok=True)
+    run([str(cmake), "--preset", "analysis"])
     expected = {path.resolve() for path in native_sources() if path.suffix == ".cpp"}
     # This isolated negative executable intentionally leaks and accesses outside an allocation.
     expected.remove(ROOT / "tests/cpp/sanitizer_probe.cpp")
     # Installed consumers are analyzed below but compile against the installed package elsewhere.
     expected.difference_update(path.resolve() for path in installed_consumer_sources())
     expected.add(build / "generated/exposure.cpp")
-    records = json.loads((build / "compile_commands.json").read_text())
-    compiled = {(Path(record["directory"]) / record["file"]).resolve() for record in records}
-    if not expected or expected - compiled:
-        raise RuntimeError("native analysis requires every authored C++ translation unit")
-    commands = ROOT / "_build/reports/analysis-commands.log"
-    run([str(ROOT / ".venv/bin/ninja"), "-C", str(build), "-t", "commands"], report=commands)
-    analyzed = set()
-    for command in commands.read_text().splitlines():
-        arguments = shlex.split(command)
-        if not any(argument.startswith(f"--tidy={analyzer};") for argument in arguments):
-            continue
-        for argument in arguments:
-            if argument.startswith("--source="):
-                analyzed.add((build / argument.removeprefix("--source=")).resolve())
-    if expected - analyzed:
-        raise RuntimeError("native analysis requires a clang-tidy compile edge for every unit")
     run(
         [
-            str(ROOT / ".venv/bin/cmake"),
+            str(cmake),
             "--build",
             "--preset",
             "analysis",
@@ -169,86 +191,37 @@ def analysis() -> None:
         ],
         report=ROOT / "_build/reports/analysis-prerequisites.log",
     )
-    presets = json.loads((ROOT / "CMakePresets.json").read_text())
-    preset = next(preset for preset in presets["buildPresets"] if preset["name"] == "analysis")
-    arguments = [
-        str(PYTHON),
-        str(driver),
-        "-j",
-        str(preset.get("jobs", 0)),
-        "-clang-tidy-binary",
-        str(analyzer),
-        "-config-file",
-        str(config),
-        "-quiet",
-    ]
+    records = json.loads((build / "compile_commands.json").read_text())
+    commands = ROOT / "_build/reports/analysis-commands.log"
+    run([str(ROOT / ".venv/bin/ninja"), "-C", str(build), "-t", "commands"], report=commands)
+    targets = analysis_compile_targets(expected, records, commands.read_text(), build, analyzer)
     probe = ROOT / "_build/probes/analysis/rejected.cpp"
     probe.parent.mkdir(parents=True, exist_ok=True)
     probe.write_text(
         "/** @brief Exercise fatal division diagnostics in the configured analyzer. */\n"
         "int main() { int divisor = 0; return 10 / divisor; }\n"
     )
-    (probe.parent / "compile_commands.json").write_text(
-        json.dumps(
-            [
-                {
-                    "directory": str(ROOT),
-                    "file": str(probe),
-                    "arguments": [
-                        str(ROOT / "_build/tools/llvm/bin/clang++"),
-                        "-std=c++23",
-                        "-c",
-                        str(probe),
-                    ],
-                }
-            ]
-        )
-        + "\n"
-    )
-    negative = ROOT / "_build/reports/analysis-negative.log"
     run(
-        [*arguments, "-p", str(probe.parent)],
+        [
+            str(cmake),
+            "-E",
+            "__run_co_compile",
+            f"--tidy={analyzer};--quiet;--config-file={config}",
+            f"--source={probe}",
+            "--",
+            str(compiler),
+            "-std=c++23",
+            "-c",
+            str(probe),
+            "-o",
+            str(probe.with_suffix(".o")),
+        ],
         diagnostics=("clang-analyzer-core.DivideZero",),
-        report=negative,
+        report=ROOT / "_build/reports/analysis-negative.log",
     )
-    verify_analysis_completions(
-        negative.read_text(),
-        {probe},
-        [str(analyzer), f"-p={probe.parent}", "-quiet", f"--config-file={config}"],
-    )
-    selected = ROOT / "_build/probes/analysis/sources"
-    selected.mkdir(parents=True, exist_ok=True)
-    (selected / "compile_commands.json").write_text(
-        json.dumps(
-            [
-                record
-                for record in records
-                if (Path(record["directory"]) / record["file"]).resolve() in expected
-            ]
-        )
-        + "\n"
-    )
-    report = ROOT / "_build/reports/analysis.log"
     run(
-        [*arguments, "-p", str(selected)],
-        report=report,
-    )
-    completed = verify_analysis_completions(
-        report.read_text(),
-        expected,
-        [str(analyzer), f"-p={selected}", "-quiet", f"--config-file={config}"],
-    )
-    (ROOT / "_build/reports/analysis-completion.json").write_text(
-        json.dumps(
-            {
-                "expected": len(expected),
-                "completed": len(completed),
-                "expected_sources": sorted(str(source) for source in expected),
-                "completed_sources": sorted(str(source) for source in completed),
-            },
-            indent=2,
-        )
-        + "\n"
+        [str(cmake), "--build", "--preset", "analysis", "--target", *targets],
+        report=ROOT / "_build/reports/analysis.log",
     )
     for source in installed_consumer_sources():
         run(
@@ -262,6 +235,20 @@ def analysis() -> None:
                 f"-I{ROOT / 'include'}",
             ]
         )
+    completion.write_text(
+        json.dumps(
+            {
+                "method": "cmake-clang-tidy-compile-edges",
+                "expected": len(expected),
+                "completed": len(expected),
+                "expected_sources": sorted(str(source) for source in expected),
+                "completed_sources": sorted(str(source) for source in expected),
+                "compile_targets": targets,
+            },
+            indent=2,
+        )
+        + "\n"
+    )
 
 
 def python() -> None:

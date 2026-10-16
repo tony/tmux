@@ -1,4 +1,4 @@
-"""Enforce check deadlines and exact analyzer completion evidence."""
+"""Enforce check deadlines and complete analyzer compile coverage."""
 
 import json
 import os
@@ -8,7 +8,9 @@ import signal
 import subprocess
 import sys
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Literal, TextIO
 
@@ -21,10 +23,20 @@ class OwnedCheckChild:
 
     arguments: list[str]
     process: subprocess.Popen[str] | None = None
+    worker: int | None = None
+
+    def require_worker_exit(self) -> None:
+        """Observe worker exit even when it belongs to a different process group."""
+        assert self.worker is not None
+        with selectors.DefaultSelector() as readiness:
+            readiness.register(self.worker, selectors.EVENT_READ)
+            assert readiness.select(timeout=0.15), "owned worker survived check cancellation"
 
 
-@pytest.fixture
-def owned_check_child(monkeypatch: pytest.MonkeyPatch) -> Iterator[OwnedCheckChild]:
+@pytest.fixture(params=["one", "separate", "stubborn"])
+def owned_check_child(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Iterator[OwnedCheckChild]:
     """Retain flushed-output readiness and release the owned child and pipes after each test."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "support"))
     from support import check
@@ -33,13 +45,23 @@ def owned_check_child(monkeypatch: pytest.MonkeyPatch) -> Iterator[OwnedCheckChi
     control_read, control_write = os.pipe()
     real_popen = subprocess.Popen[str]
     script = (
-        "import os, sys\n"
+        "import os, signal, sys\n"
         "os.write(1, b'fresh stdout\\n')\n"
         "os.write(2, b'fresh stderr\\n')\n"
-        "os.write(int(sys.argv[1]), b'R')\n"
+        "if sys.argv[3] != 'one':\n"
+        "    child = os.fork()\n"
+        "    if child == 0:\n"
+        "        os.setpgid(0, 0)\n"
+        "        if sys.argv[3] == 'stubborn':\n"
+        "            signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "        os.write(int(sys.argv[1]), str(os.getpid()).encode())\n"
+        "else:\n"
+        "    os.write(int(sys.argv[1]), str(os.getpid()).encode())\n"
         "os.read(int(sys.argv[2]), 1)\n"
     )
-    owned = OwnedCheckChild([sys.executable, "-c", script, str(ready_write), str(control_read)])
+    owned = OwnedCheckChild(
+        [sys.executable, "-c", script, str(ready_write), str(control_read), str(request.param)]
+    )
 
     def start_ready_child(
         arguments: list[str],
@@ -65,7 +87,7 @@ def owned_check_child(monkeypatch: pytest.MonkeyPatch) -> Iterator[OwnedCheckChi
         with selectors.DefaultSelector() as readiness:
             readiness.register(ready_read, selectors.EVENT_READ)
             assert readiness.select(timeout=0.25), "child did not signal flushed output"
-        assert os.read(ready_read, 1) == b"R"
+        owned.worker = os.pidfd_open(int(os.read(ready_read, 64)))
         return owned.process
 
     monkeypatch.setattr(check.subprocess, "Popen", start_ready_child)
@@ -75,6 +97,10 @@ def owned_check_child(monkeypatch: pytest.MonkeyPatch) -> Iterator[OwnedCheckChi
         if owned.process is not None and owned.process.poll() is None:
             os.killpg(owned.process.pid, signal.SIGKILL)
             owned.process.wait(timeout=0.15)
+        if owned.worker is not None:
+            with suppress(ProcessLookupError):
+                signal.pidfd_send_signal(owned.worker, signal.SIGKILL)
+            os.close(owned.worker)
         for descriptor in (ready_read, ready_write, control_read, control_write):
             os.close(descriptor)
 
@@ -97,7 +123,8 @@ def test_timeout_replaces_stale_report_and_reaps_child(
     with pytest.raises(subprocess.TimeoutExpired):
         check.run(owned_check_child.arguments, report=report)
     assert owned_check_child.process is not None
-    assert owned_check_child.process.returncode == -signal.SIGKILL
+    assert owned_check_child.process.returncode in (-signal.SIGTERM, -signal.SIGKILL)
+    owned_check_child.require_worker_exit()
     assert report.read_text() == "fresh stdout\nfresh stderr\n"
 
 
@@ -117,7 +144,8 @@ def test_startup_consumes_deadline_before_communication(
     with pytest.raises(RuntimeError, match="exhausted its time budget"):
         check.run(owned_check_child.arguments, report=report)
     assert owned_check_child.process is not None
-    assert owned_check_child.process.returncode == -signal.SIGKILL
+    assert owned_check_child.process.returncode in (-signal.SIGTERM, -signal.SIGKILL)
+    owned_check_child.require_worker_exit()
     assert report.read_text() == "fresh stdout\nfresh stderr\n"
 
 
@@ -152,126 +180,88 @@ def test_elapsed_budget_failure_is_recorded_in_gate_report(
     assert report["seconds"] == report["budget_seconds"] == 5
 
 
-def test_analysis_completions_require_exact_sources(
+def test_analysis_compile_targets_require_checked_objects(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Accept completed files in arbitrary order with exact quoted analyzer commands."""
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "support"))
-    from support import check
-
-    sources = {tmp_path / "first source's.cpp", tmp_path / "second.cpp"}
-    command = [
-        str(tmp_path / "LLVM tools/clang-tidy"),
-        f"-p={tmp_path / 'analysis build'}",
-        "-quiet",
-        f"--config-file={tmp_path / '.clang-tidy'}",
-    ]
-    output = "Running clang-tidy in 2 threads for 2 files ...\n"
-    for ordinal, source in enumerate(sorted(sources, reverse=True), 1):
-        output += f"[{ordinal: >2}/2][0.1s] {shlex.join([*command, str(source)])}\n"
-        output += "nonfatal analyzer diagnostics\n"
-    assert check.verify_analysis_completions(output, sources, command) == sources
-
-
-def test_analysis_completions_reject_incomplete_or_inconsistent_runs(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Reject empty, interrupted, duplicated, foreign, or weakened completion evidence."""
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "support"))
-    from support import check
-
-    first, second = tmp_path / "first.cpp", tmp_path / "second.cpp"
-    sources = {first, second}
-    command = [
-        str(tmp_path / "clang-tidy"),
-        f"-p={tmp_path}",
-        "-quiet",
-        "--config-file=.clang-tidy",
-    ]
-    first_record = f"[1/2][0.1s] {shlex.join([*command, str(first)])}\n"
-    second_record = f"[2/2][0.2s] {shlex.join([*command, str(second)])}\n"
-    valid = first_record + second_record
-    rejected = {
-        "zero selection": "Running clang-tidy in 2 threads for 0 files ...\n",
-        "truncated run": first_record,
-        "duplicate source": first_record
-        + second_record.replace(str(second), str(tmp_path / "nested/../first.cpp")),
-        "unexpected source": valid.replace(str(second), str(tmp_path / "foreign.cpp")),
-        "inconsistent total": valid.replace("[1/2]", "[1/3]"),
-        "inconsistent ordinal": valid.replace("[2/2]", "[1/2]"),
-        "wrong analyzer": valid.replace(command[0], str(tmp_path / "other-clang-tidy")),
-        "weakened flags": valid.replace("-quiet", "-quiet -checks=-*"),
-        "extra source": valid.replace(str(second), f"{second} {tmp_path / 'foreign.cpp'}"),
-        "malformed quoting": first_record + "[2/2][0.2s] 'unterminated\n",
-        "truncated record": first_record + "[2/2][0.2s]\n",
-    }
-    for output in rejected.values():
-        with pytest.raises(RuntimeError, match="analysis completion"):
-            check.verify_analysis_completions(output, sources, command)
-    with pytest.raises(RuntimeError, match="analysis completion"):
-        check.verify_analysis_completions("", set(), command)
-
-
-@pytest.mark.parametrize("fails", [False, True])
-def test_analysis_scheduler_preserves_every_result(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fails: bool
-) -> None:
-    """Preserve analysis order and complete evidence when a real analyzer command fails."""
+    """Reject missing or bypassed analyzer edges before admitting native object targets."""
     root = Path(__file__).resolve().parents[2]
     monkeypatch.syspath_prepend(str(root / "support"))
     from support import check
 
-    small = tmp_path / "small.cpp"
-    large = tmp_path / "large.cpp"
-    medium = tmp_path / "medium.cpp"
-    small.write_text("int main() { return 0; }\n")
-    large.write_text(
-        "int main() { int divisor = 0; return 10 / divisor; }\n"
-        if fails
-        else "int main() { return 0; }\n"
+    monkeypatch.setattr(check, "ROOT", tmp_path)
+    build = tmp_path / "analysis build"
+    analyzer = tmp_path / "LLVM tools/clang-tidy"
+    first, second = tmp_path / "first source.cpp", tmp_path / "second.cpp"
+    first.write_text("int first();\n")
+    second.write_text("int second();\n")
+    records = [
+        {"directory": str(build), "file": str(first), "output": "first.o"},
+        {"directory": str(build), "file": str(second), "output": "second.o"},
+    ]
+    tidy = (
+        f"--tidy={analyzer};--quiet;--config-file={tmp_path / '.clang-tidy'};"
+        f"-p;{build};--extra-arg-before=--driver-mode=g++"
     )
-    with large.open("a") as source:
-        source.write("/*" + "large source " * 50 + "*/\n")
-    medium.write_text("int main() { return 0; } /* additional source text */\n")
-    sources = [small, large, medium]
-    compiler = root / "_build/tools/llvm/bin/clang++"
-    analyzer = compiler.with_name("clang-tidy")
-    config = root / ".clang-tidy"
-    (tmp_path / "compile_commands.json").write_text(
-        json.dumps(
+    commands = "\n".join(
+        shlex.join(
             [
-                {
-                    "directory": str(tmp_path),
-                    "file": str(source),
-                    "arguments": [str(compiler), "-std=c++23", "-c", str(source)],
-                }
-                for source in sources
+                "cmake",
+                "-E",
+                "__run_co_compile",
+                tidy,
+                f"--source={source}",
+                "--",
+                "clang++",
+                "-std=c++23",
+                "-o",
+                output,
+                "-c",
+                str(source),
             ]
         )
+        for source, output in ((first, "first.o"), (second, "second.o"))
     )
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(root / "support/run_clang_tidy.py"),
-            "-j",
-            "1",
-            "-p",
-            str(tmp_path),
-            "-clang-tidy-binary",
-            str(analyzer),
-            "-config-file",
-            str(config),
-            "-quiet",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=0.9,
+    expected = {first, second}
+    assert check.analysis_compile_targets(expected, records, commands, build, analyzer) == [
+        "first.o",
+        "second.o",
+    ]
+    rejected = (
+        "",
+        commands.splitlines()[0],
+        commands.replace("second.o", "unrelated.o"),
+        commands.replace("--tidy=", "--unused-tidy="),
+        commands.replace("__run_co_compile", "echo"),
+        commands.replace(";--quiet;", ";--quiet;-checks=-*;"),
+        commands.replace(str(analyzer), str(tmp_path / "other-analyzer")),
     )
-    assert result.returncode == int(fails), result.stdout + result.stderr
-    command = [str(analyzer), f"-p={tmp_path}", "-quiet", f"--config-file={config}"]
-    assert check.verify_analysis_completions(result.stdout, set(sources), command) == set(sources)
-    records = [line for line in result.stdout.splitlines() if line.startswith("[")]
-    assert records[0].endswith(shlex.join([str(large)]))
-    assert ("clang-analyzer-core.DivideZero" in result.stdout) == fails
-    if fails:
-        assert f"{large}: clang-tidy failed with status 1" in result.stdout
+    for command in rejected:
+        with pytest.raises(RuntimeError, match=r"analysis.*compile"):
+            check.analysis_compile_targets(expected, records, command, build, analyzer)
+    with pytest.raises(RuntimeError, match=r"analysis.*compile"):
+        check.analysis_compile_targets(expected, records[:1], commands, build, analyzer)
+    with pytest.raises(RuntimeError, match=r"analysis.*compile"):
+        check.analysis_compile_targets(set(), records, commands, build, analyzer)
+
+
+def test_analysis_failure_removes_prior_completion(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Remove an older success before a real failed configure can leave misleading evidence."""
+    root = Path(__file__).resolve().parents[2]
+    monkeypatch.syspath_prepend(str(root / "support"))
+    from support import check
+
+    executable = tmp_path / ".venv/bin/cmake"
+    executable.parent.mkdir(parents=True)
+    executable.symlink_to(root / ".venv/bin/cmake")
+    report = tmp_path / "_build/reports/analysis-completion.json"
+    report.parent.mkdir(parents=True)
+    report.write_text('{"expected": 432, "completed": 432}\n')
+    monkeypatch.setattr(check, "ROOT", tmp_path)
+    monkeypatch.setattr(check, "DEADLINE", check.time.perf_counter() + 0.9)
+    monkeypatch.setattr(check, "run", partial(check.run, cwd=tmp_path))
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RuntimeError, match="check failed"):
+        check.analysis()
+    assert not report.exists()

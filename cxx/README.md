@@ -440,7 +440,16 @@ $ _build/tools/just/just docs
 
 Run clang-tidy across first-party units, both bindings, and the generated exposure contract. The isolated sanitizer fault probe is excluded because it deliberately leaks and accesses outside an allocation. A controlled division error proves analyzer findings remain fatal; reports retain other diagnostics for review.
 
-The dedicated `analysis` preset runs [target-scoped clang-tidy](https://cmake.org/cmake/help/v4.4/prop_tgt/LANG_CLANG_TIDY.html) before compilation. Ninja retains successful steps after an interruption. Source, header, compiler flags, analysis configuration, lock, or tool changes invalidate affected steps. Coverage preflight rejects any required unit without an analyzer compile step; installed C++ consumers are checked separately. A timed-out run remains a failure. Native targets disable module scanning because they use headers; normal header dependency tracking remains enabled.
+The dedicated `analysis` preset runs [target-scoped clang-tidy](https://cmake.org/cmake/help/v4.4/prop_tgt/LANG_CLANG_TIDY.html)
+before compiling each required object. Coverage preflight matches every authored
+source and object to its configured analyzer command. The gate builds those
+objects without linking products, then checks installed C++ consumer sources.
+It replaces prior completion evidence only after these checks succeed.
+
+Ninja retains successful steps after an interruption. Source, header, compiler
+flags, analysis configuration, lock, or tool changes invalidate affected steps.
+A timed-out run remains a failure. Native targets disable module scanning because
+they use headers; normal header dependency tracking remains enabled.
 
 ```console
 $ _build/tools/just/just analyze
