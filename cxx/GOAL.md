@@ -97,13 +97,24 @@ include the registry directly. Independent reviews and all eight configured
 gates pass. The [resize and declaration checkpoint](docs/progress.md#pane-resize-and-command-declaration-checkpoint)
 records the separate changes and their evidence.
 
-Cold analysis still exceeded five minutes after completing 420 of 434 objects.
-Resuming the missing objects passed and does not resolve that failure. Removing
-debug data produced only small sampled compiler savings; configuration remains
-unchanged. Reduce cold analysis cost before adding more tests. Profile the
-remaining expensive test units and assess whether separating their existing
-responsibilities reduces work or the final completion delay. Preserve every
-test, analyzer check, and budget; require matched evidence before adoption.
+Command-text parsing now owns quotation, argument, and source-line state while
+separating byte consumption from iteration. Three paired samples reduced median
+analyzer CPU time from 13.71 to 3.86 seconds; 188,194 compared inputs preserved
+the four parsing entry modes and their errors. Independent review and all eight
+configured gates pass for the runtime change. The
+[command-text checkpoint](docs/progress.md#command-text-parser-checkpoint)
+records the evidence and subsequent comment correction.
+
+Cold analysis still exceeded five minutes after completing 397 of 434 objects.
+The earlier failure at 420 objects remains recorded separately; these runs do
+not establish an aggregate regression or improvement. Resuming unfinished work
+and the comment-only parser rebuild restored complete coverage. Test profiles
+attribute most sampled cost to path exploration; three paired batches favor
+the configured ten workers over five. No test split, debug-data change, or
+worker-count change was adopted. Reduce cold analysis cost before adding more
+tests. Investigate shared compiler work and remaining expensive analysis paths,
+preserving every source, check, and budget. Require matched evidence before
+adopting a build or structural change.
 Other command hooks, explicit firing, observed key command lists, and public
 hook diagnostics remain unfinished. The complete objective extends beyond this
 hook milestone.

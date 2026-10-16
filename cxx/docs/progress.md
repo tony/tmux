@@ -3558,3 +3558,55 @@ Evidence is retained under `_build/analysis-investigation/resize-arguments/`,
 The parser and include changes are separate local commits `73a8a9135` and
 `cfb73b9a4`. Nothing was pushed. H4, H5, the cold-analysis budget, and the
 complete implementation objective remain open.
+
+## Command text parser checkpoint
+
+`CommandTextParser` owns quotation, argument, and physical-line state for the
+existing control and configuration grammars. Byte consumption has its own
+function; iteration and final validation retain their separate responsibility.
+The public parsing entry points, bounds, argument ownership, and error context
+are unchanged. Independent review found no material defect and corrected the
+field comment describing continued comments.
+
+Three alternating pairs reduced median analyzer CPU time from 13.713764 to
+3.855515 seconds. Compiler medians were 0.883486 and 0.900318 seconds, with
+overlapping ranges. A state-only candidate also had overlapping analyzer
+ranges; the adopted boundary separates byte consumption from iteration.
+
+The comparison matched 188,194 input cases through single-command, command-list,
+and both configuration filename modes. It compares acceptance, decoded bytes,
+physical locations, and every error field. A deliberate physical-line change
+broke the comparison. Unchecked optional access remained detectable; that
+negative probe alone makes the diagnostic fatal. Production analyzer policy
+and all nine observed warning texts remain unchanged. Seven existing focused
+tests passed.
+
+| Gate | Result | Whole-command seconds |
+|---|---|---:|
+| Mid checks | PASS | 18.33 |
+| Clang, GCC, C++26 matrix | PASS: 472 CTest entries each | 68.29 |
+| Incremental analysis | PASS: 434/434 sources; consumer checks | 6.87 |
+| Documentation and coverage probes | PASS | 161.09 |
+| Native and binding sanitizers | PASS | 76.26 |
+| Protocol, terminal, and format fuzzing | PASS | 5.00 |
+| Installed Python and Node consumers | PASS | 75.12 |
+| Independent source build and installed C++ consumers | PASS | 129.01 |
+| Cold analysis after removing all audited objects | FAIL: 397/434 completed | 300.22 |
+| Resumed analysis and comment-only parser rebuild | PASS: complete coverage | 122.83 |
+
+The eight product gates used unchanged tracked inputs. Subsequent source edits
+correct one comment and its formatting; no runtime tokens changed. The cold
+failure remains distinct from resumed completion and from the earlier failure
+at 420 objects. These separate runs do not establish an aggregate timing trend.
+
+Profiles attribute most sampled test-analysis cost to path exploration.
+Three alternating pairs over ten unchanged test sources took median batch
+times of 74.55 seconds with five workers and 48.97 seconds with ten. The worker
+pool experiment preserves flags and checks but does not reproduce the whole
+CMake gate. Keep ten workers; no test split or build configuration change was
+adopted.
+
+Evidence is retained under `_build/analysis-investigation/command-text-bytes/`,
+`test-phase-costs/`, `test-function-costs/`, and `test-concurrency/`.
+Raw research remains uncommitted. The cold-analysis budget, H4, H5, and the
+complete implementation objective remain open.
