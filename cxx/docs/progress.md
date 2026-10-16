@@ -3263,3 +3263,46 @@ execution context for window selection, hook formats, explicit firing, and
 observed key command lists. H5 public completion and hook diagnostics remain
 open. Preserve the full acceptance contract in `GOAL.md`; this checkpoint does
 not establish full tmux compatibility.
+
+## Window-selection after-hook checkpoint
+
+Implementation resumed on 2026-10-16. `select-window`, `next-window`, and
+`previous-window` declare `after-select-window` beside their typed adapters.
+The immutable hook catalog coalesces identical declarations and rejects scope
+conflicts. `AfterHookTargets` separates assignment lookup from the hook's
+initial command context. An unchanged selection still fires the target
+session's hook while retaining the caller's context, including linked windows.
+Hook-local selection preserves the caller's context and suppresses recursive
+automatic after-hooks; failed selection fires none.
+
+Omitted format targets use the existing session activity model after live
+command defaults and client attachment. Capture retains that fallback without
+changing the admission. Activity-based ambiguous linked-identity resolution
+remains outside the declared subset.
+
+The focused native tests and real tmux 3.4/3.7 comparisons pass. Controlled
+removal of the format fallback makes its regression fail; restoring it passes.
+An independent review found no defects in the complete increment. All eight
+configured gates passed with these whole-command timings:
+
+| Gate | Evidence | Seconds |
+|---|---|---:|
+| Mid | Native, Python, Node, typing, generation, formatting, integration | 17.394 |
+| Compiler matrix | Clang, GCC, and C++26; 465 CTest entries each | 215.487 |
+| Documentation | Reader/internal output, callable coverage, negative probes | 139.632 |
+| Analysis | 432 translation units and fatal-diagnostic negative probe | 229.607 |
+| Sanitizers | Instrumented native and binding checks | 147.378 |
+| Fuzzing | Protocol, terminal, and format boundaries | 4.948 |
+| Packages | Installed Python and Node runtime/type consumers | 66.179 |
+| Standalone | Independent source and installed native consumers | 111.548 |
+
+Evidence is under `_build/hook-runtime/window-after-hooks/`. Product inputs
+remained unchanged during verification; only local research notes changed.
+The research report separates command argument formats from captured entity
+facts and records pane-window field differences between the pinned sources.
+Its check passed with six findings, 24 sources, and four open questions;
+these additional format contracts still need owned binary probes.
+
+H4 remains incomplete: broader command hooks, hook formats, explicit firing,
+and observed key command lists are required. H5 public completion and bounded
+hook diagnostics remain open. The complete implementation goal stays active.

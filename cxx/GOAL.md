@@ -1,6 +1,6 @@
 # Independent C++23 tmux implementation goal
 
-Status: paused at the user's request on 2026-10-16 after local checkpoint commits. The user activated the complete supplied objective on 2026-10-05. This acceptance contract retains the original implementation scope and the approved architecture, naming, documentation, tooling, and compatibility requirements. Resume from the [pause checkpoint](docs/progress.md#local-commit-and-pause-checkpoint); full tmux compatibility remains unfinished.
+Status: active, resumed from the 2026-10-16 [local checkpoint](docs/progress.md#local-commit-and-pause-checkpoint). The user activated the complete supplied objective on 2026-10-05. This acceptance contract retains the original implementation scope and the approved architecture, naming, documentation, tooling, and compatibility requirements. Full tmux compatibility remains unfinished.
 
 Implement an independently buildable C++23-or-newer tmux implementation
 entirely inside `cxx/`. Deliver a working terminal multiplexer, compatibility
@@ -54,8 +54,12 @@ Hook contexts distinguish command arguments from committed entity facts, and
 all queue routes retain bounded hook diagnostics. Native regressions, real
 tmux 3.4/3.7 comparisons, and all configured gates cover this first command;
 the [checkpoint](docs/progress.md#first-command-after-hook-checkpoint) records
-the evidence and narrow analysis timing margin. Window-selection reference
-measurements now require separate hook lookup ownership and execution context.
+the evidence and narrow analysis timing margin. Window-selection hooks now
+separate assignment lookup ownership from execution context. Focused native
+and real tmux 3.4/3.7 tests pass for unchanged, changed, next, and previous
+selection. All configured gates and independent review pass for this increment;
+the [window-hook checkpoint](docs/progress.md#window-selection-after-hook-checkpoint)
+records its evidence.
 Other command hooks, hook formats, explicit firing, observed key command lists,
 and public hook diagnostics remain unfinished. The complete objective extends
 beyond this hook milestone.
@@ -74,6 +78,9 @@ H4 implementation order:
    arguments and flags from committed entity-event subjects; neither may borrow
    a transient request or live entity. Add explicit firing through shared hook
    lookup and queue admission.
+   Compare parsed argument rendering, repeated flag values, and suspended format
+   contexts on both stock releases. Verify pane-event window fields before
+   declaring their release-specific availability or an explicit adaptation.
 4. Route configurable key command lists through observed admissions. Verify
    automatic after-hook suppression, server-queue event suppression, and
    explicit firing independently, including resumed continuations. Compare
@@ -84,7 +91,7 @@ H4 implementation order:
 Goal: `C-b :` opens a client-owned editor that submits registered commands
 through the existing command queue. Printed results use pane view mode;
 errors remain recoverable client messages. The complete acceptance contract
-remains unchanged while work is paused.
+remains unchanged as implementation continues.
 
 - [x] P0: Add bounded `PaneCommandOutput` backing reused by copy/view mode.
   Distinguish its source from captured terminal history, preserve navigation
