@@ -8,30 +8,35 @@
 /** @brief Retained terminal cells and parser state independent of PTY lifetime and client
  * viewports. */
 namespace tmux_cxx::terminal {
-/** @brief Describe terminal dimensions in character cells rather than client or pixel metrics. */
+/** @brief Describe terminal dimensions in character cells rather than client or pixel metrics.
+ * @ingroup terminal */
 struct CellSize {
     std::uint16_t rows;    ///< Positive terminal row count.
     std::uint16_t columns; ///< Positive terminal column count.
     /** @brief Compare terminal cell dimensions without interpreting viewport policy. */
     bool operator==(const CellSize &) const = default;
 };
-/** @brief Locate a cursor or cell using zero-based terminal coordinates. */
+/** @brief Locate a cursor or cell using zero-based terminal coordinates.
+ * @ingroup terminal */
 struct CellPosition {
     std::uint16_t row;    ///< Zero-based terminal row.
     std::uint16_t column; ///< Zero-based terminal column.
     /** @brief Compare zero-based terminal positions. */
     bool operator==(const CellPosition &) const = default;
 };
-/** @brief Distinguish terminal defaults, palette indices, and explicit RGB colors. */
+/** @brief Distinguish terminal defaults, palette indices, and explicit RGB colors.
+ * @ingroup terminal */
 enum class TerminalColorKind { default_color, indexed, rgb };
-/** @brief Preserve symbolic default and palette colors until client rendering resolves them. */
+/** @brief Preserve symbolic default and palette colors until client rendering resolves them.
+ * @ingroup terminal */
 struct TerminalColor {
     TerminalColorKind kind; ///< Color interpretation rather than an assumed client palette.
     std::uint32_t value;    ///< Palette index or packed 0xRRGGBB; zero for a symbolic default.
     /** @brief Compare terminal colors while preserving their symbolic interpretation. */
     bool operator==(const TerminalColor &) const = default;
 };
-/** @brief Own one terminal cell's Unicode sequence, display width, colors, and rendition. */
+/** @brief Own one terminal cell's Unicode sequence, display width, colors, and rendition.
+ * @ingroup terminal */
 struct TerminalCell {
     std::u32string
         text; ///< Owned base and combining code points; empty for a wide-cell continuation.
@@ -54,7 +59,8 @@ struct TerminalCell {
     bool operator==(const TerminalCell &) const = default;
 };
 /** @brief Materialize the active terminal screen independently of raw bytes and client delivery
- * state. */
+ * state.
+ * @ingroup terminal */
 struct TerminalSnapshot {
     CellSize size;          ///< Program terminal dimensions in cells.
     CellPosition cursor;    ///< Zero-based cursor within the active screen.

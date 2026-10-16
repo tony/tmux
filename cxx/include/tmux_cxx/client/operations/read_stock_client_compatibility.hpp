@@ -5,7 +5,8 @@
 #include <tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed client.read_stock_compatibility operation and its native identity. */
+/** @copybrief tmux_cxx::ReadStockClientCompatibility::execute
+ * @ingroup clients */
 struct ReadStockClientCompatibility {
     /** @brief Identify the live stock client whose selected protocol policy should be copied. */
     struct Request {

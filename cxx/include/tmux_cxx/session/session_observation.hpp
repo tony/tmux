@@ -7,7 +7,7 @@
 
 namespace tmux_cxx {
 /** @brief Pair materialized sessions with the first committed session event after their snapshot.
- */
+ * @ingroup sessions */
 struct SessionObservation {
     /** @brief Sessions materialized at one server-thread boundary. */
     std::vector<SessionSnapshot> sessions;

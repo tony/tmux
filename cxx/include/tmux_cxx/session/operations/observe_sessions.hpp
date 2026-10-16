@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_observation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed session.observe operation and its stable native identity. */
+/** @copybrief tmux_cxx::ObserveSessions::execute
+ * @ingroup sessions */
 struct ObserveSessions {
     /** @brief Argument-free request for one session catalog observation boundary. */
     struct Request {};

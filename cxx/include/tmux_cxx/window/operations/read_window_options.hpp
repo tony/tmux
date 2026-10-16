@@ -4,7 +4,8 @@
 #include <tmux_cxx/window/window_options_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe observation of global defaults or one shared window's effective options. */
+/** @brief Describe observation of global defaults or one shared window's effective options.
+ * @ingroup windows */
 struct ReadWindowOptions {
     /** @brief Identify the live option owner without retaining an internal entity pointer. */
     struct Request {

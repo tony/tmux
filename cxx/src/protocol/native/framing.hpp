@@ -11,10 +11,6 @@
 #include <cstddef>
 #include <span>
 
-/** @namespace tmux_cxx::protocol
- * @brief Wire contracts and adapters independent of server entity behavior.
- */
-/** @brief Bounded framing and registration for the C++ server's native API. */
 namespace tmux_cxx::protocol::native {
 constexpr std::size_t header_size = 12;      ///< Native framing prefix measured in bytes.
 constexpr std::size_t max_payload = 1048576; ///< Maximum payload bytes admitted per native frame.

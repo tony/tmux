@@ -4,7 +4,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Copy server-global paste-buffer metadata without retaining its stored bytes. */
+/** @brief Copy server-global paste-buffer metadata without retaining its stored bytes.
+ * @ingroup pastebuffers */
 struct PasteBufferSnapshot {
     /** @brief Name resolved against the current server store. */
     std::string name;

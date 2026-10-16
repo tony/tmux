@@ -5,7 +5,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Materialized window state shared by all sessions linked to that window. */
+/** @brief Materialized window state shared by all sessions linked to that window.
+ * @ingroup windows */
 struct WindowSnapshot {
     /** @brief Stable window identity within the observed server. */
     WindowId id;

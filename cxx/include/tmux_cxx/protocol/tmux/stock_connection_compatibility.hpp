@@ -5,18 +5,24 @@
 #include <vector>
 
 namespace tmux_cxx::protocol::tmux {
-/** @brief Distinguish the two stock adapter roles without sharing their connection state. */
+/** @brief Distinguish the two stock adapter roles without sharing their connection state.
+ * @ingroup protocols */
 enum class ProtocolDirection { stock_client_to_cxx_server, cxx_client_to_stock_server };
-/** @brief Identify command exchange, interactive attachment, or stock control grammar. */
+/** @brief Identify command exchange, interactive attachment, or stock control grammar.
+ * @ingroup protocols */
 enum class ConnectionMode { command, interactive, control };
-/** @brief Separate capability fidelity from release support tiers and verification. */
+/** @brief Separate capability fidelity from release support tiers and verification.
+ * @ingroup protocols */
 enum class CapabilitySupport { supported, adapted, limited, unsupported, unknown };
-/** @brief Classify declared release support independently of individual capabilities. */
+/** @brief Classify declared release support independently of individual capabilities.
+ * @ingroup protocols */
 enum class SupportTier { unsupported, general, baseline };
-/** @brief Keep connection support declarations separate from actual compatibility evidence. */
+/** @brief Keep connection support declarations separate from actual compatibility evidence.
+ * @ingroup protocols */
 enum class CompatibilityVerification { unverified, tested_subset, passed_baseline };
 /** @brief Report selected framing, unknown release evidence, effective support, and active
- * adaptations. */
+ * adaptations.
+ * @ingroup protocols */
 struct StockConnectionCompatibility {
     /** @brief Selected wire layout identity, separate from a tmux release. */
     std::string profile;
@@ -113,6 +119,7 @@ constexpr std::string_view compatibility_verification_name(CompatibilityVerifica
 } // namespace tmux_cxx::protocol::tmux
 
 namespace tmux_cxx {
-/** @brief Public value alias for stock-tmux compatibility reports exposed by server operations. */
+/** @brief Public value alias for stock-tmux compatibility reports exposed by server operations.
+ * @ingroup protocols */
 using StockConnectionCompatibility = protocol::tmux::StockConnectionCompatibility;
 } // namespace tmux_cxx

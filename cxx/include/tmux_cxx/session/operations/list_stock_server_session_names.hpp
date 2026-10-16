@@ -9,7 +9,8 @@
 namespace tmux_cxx {
 class StockServerConnection;
 
-/** @brief Describe the bounded session-name observation supported against stock tmux servers. */
+/** @brief Describe the bounded session-name observation supported against stock tmux servers.
+ * @ingroup sessions */
 struct ListStockServerSessionNames {
     /** @brief Argument-free stock session-name observation. */
     struct Request {};

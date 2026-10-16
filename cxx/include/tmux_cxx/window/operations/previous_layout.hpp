@@ -4,7 +4,8 @@
 #include <tmux_cxx/window/window_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Declare previous named-layout selection for one shared window. */
+/** @brief Declare previous named-layout selection for one shared window.
+ * @ingroup windows */
 struct PreviousLayout {
     /** @brief Retain the shared window identity resolved when cycling executes. */
     struct Request {

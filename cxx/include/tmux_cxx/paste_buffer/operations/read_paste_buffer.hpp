@@ -3,7 +3,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed paste_buffer.read operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::read_paste_buffer
+ * @ingroup pastebuffers */
 struct ReadPasteBuffer {
     /** @brief Identify one server-global named paste buffer. */
     struct Request {

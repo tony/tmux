@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe automatic paste-buffer creation and its stable native identity. */
+/** @copybrief tmux_cxx::AddPasteBuffer::execute
+ * @ingroup pastebuffers */
 struct AddPasteBuffer {
     /** @brief Own arbitrary bytes for a server-assigned automatic buffer name. */
     struct Request {

@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Clear character selection while retaining copy mode and its backing. */
+/** @brief Clear character selection while retaining copy mode and its backing.
+ * @ingroup panes */
 struct ClearCopySelection {
     /** @brief Own a pane target until server execution. */
     struct Request {

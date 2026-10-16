@@ -7,7 +7,7 @@
 
 namespace tmux_cxx {
 /** @brief Own interpreted pane text and freshness independently of raw bytes and client rendering.
- */
+ * @ingroup panes */
 struct PaneTextSnapshot {
     /** @brief Server instance owning this text observation. */
     std::string server_instance;

@@ -4,7 +4,8 @@
 #include <tmux_cxx/window/window_zoom_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe window.zoom and its stable native identity. */
+/** @copybrief tmux_cxx::ReadWindowZoom::execute
+ * @ingroup windows */
 struct ReadWindowZoom {
     /** @brief Identify the shared window whose zoom state is copied. */
     struct Request {

@@ -4,7 +4,8 @@
 #include <cstdint>
 
 namespace tmux_cxx {
-/** @brief Locate a cell in chronological frozen copy-mode backing, including retained history. */
+/** @brief Locate a cell in chronological frozen copy-mode backing, including retained history.
+ * @ingroup panes */
 struct CopyPosition {
     /** @brief Absolute zero-based backing row. */
     std::uint32_t row;

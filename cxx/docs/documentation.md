@@ -49,7 +49,26 @@ Doxygen 1.18.0 is the latest stable release verified on 2026-10-07. Resolve and 
 | `WARN_AS_ERROR` | `FAIL_ON_WARNINGS` |
 | `GENERATE_HTML`, `GENERATE_XML` | `YES` |
 
-This keeps missing-member diagnostics, validates tags, and avoids forcing redundant parameter/return blocks. Separate public navigation from the complete internal coverage inventory. Scope inputs to first-party code and keep generated documentation under `_build/docs/`.
+This keeps missing-member diagnostics, validates tags, and avoids forcing redundant parameter/return blocks. Scope inputs to first-party code and keep generated documentation under `_build/docs/`.
+
+`support/Doxyfile` retains complete extraction for the internal HTML reference
+and XML coverage inputs. `support/Doxyfile.reader` selects public headers and
+`docs/reference/`, disables private and anonymous extraction, and writes the
+default HTML site. Reader XML is separate from coverage XML. Regeneration
+removes the reader output first so deleted internal pages cannot survive there.
+
+Domain groups live in `docs/reference/groups.dox`; public declarations name
+their group with `@ingroup`. Operation summaries reuse canonical callable
+contracts with resolved `@copybrief` links. Keep group introductions about
+ownership and use, with links to related entities. The reader check rejects
+anonymous namespaces in its XML, navigation, or search and verifies that core
+operations remain discoverable through their owning groups.
+
+The layout preserves Doxygen 1.18's entries so layout validation stays fatal.
+Only navigation, group introductions, and presentation differ. Keep custom
+styles in `HTML_EXTRA_STYLESHEET`; review narrow layouts and both color schemes
+when changing the stylesheet. Full callable coverage and its controlled
+negatives continue to include private helpers, bindings, and tests.
 
 Reference: [Doxygen configuration](https://doxygen.nl/manual/config.html). Keep configuration and its negative tests version-locked.
 

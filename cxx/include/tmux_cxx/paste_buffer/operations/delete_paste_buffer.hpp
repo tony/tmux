@@ -3,7 +3,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed paste_buffer.delete operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::delete_paste_buffer
+ * @ingroup pastebuffers */
 struct DeletePasteBuffer {
     /** @brief Identify one server-global named paste buffer. */
     struct Request {

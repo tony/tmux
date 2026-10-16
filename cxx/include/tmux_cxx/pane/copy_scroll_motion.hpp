@@ -5,7 +5,8 @@
 #include <string_view>
 
 namespace tmux_cxx {
-/** @brief Select counted line, half-page, or page movement within frozen copy-mode backing. */
+/** @brief Select counted line, half-page, or page movement within frozen copy-mode backing.
+ * @ingroup panes */
 enum class CopyScrollMotion : std::uint32_t {
     line_up = 0,
     line_down = 1,
@@ -14,7 +15,8 @@ enum class CopyScrollMotion : std::uint32_t {
     page_up = 4,
     page_down = 5
 };
-/** @brief Pair a scroll motion with its native-language spelling. */
+/** @brief Pair a scroll motion with its native-language spelling.
+ * @ingroup panes */
 struct CopyScrollMotionDescription {
     CopyScrollMotion motion; ///< Typed direction and viewport step.
     std::string_view name;   ///< Stable public choice spelling.

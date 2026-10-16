@@ -3,7 +3,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed paste_buffer.set operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::set_paste_buffer
+ * @ingroup pastebuffers */
 struct SetPasteBuffer {
     /** @brief Carry one explicit buffer name and copied arbitrary bytes. */
     struct Request {

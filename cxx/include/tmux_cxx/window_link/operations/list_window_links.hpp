@@ -4,7 +4,8 @@
 #include <tmux_cxx/window_link/window_link_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Declare observation of the indexed window memberships belonging to one session. */
+/** @brief Declare observation of the indexed window memberships belonging to one session.
+ * @ingroup windowlinks */
 struct ListWindowLinks {
     /** @brief Observe memberships of a session resolved at execution time. */
     struct Request {

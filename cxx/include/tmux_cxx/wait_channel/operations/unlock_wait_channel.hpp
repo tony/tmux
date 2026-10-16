@@ -5,7 +5,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Transfer a named global lock to its oldest waiter or release it. */
+/** @brief Transfer a named global lock to its oldest waiter or release it.
+ * @ingroup waitchannels */
 struct UnlockWaitChannel {
     /** @brief Retain the exact channel name. */
     struct Request {

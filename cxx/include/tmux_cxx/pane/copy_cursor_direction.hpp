@@ -5,9 +5,11 @@
 #include <string_view>
 
 namespace tmux_cxx {
-/** @brief Select counted relative movement of the copy-mode cursor. */
+/** @brief Select counted relative movement of the copy-mode cursor.
+ * @ingroup panes */
 enum class CopyCursorDirection : std::uint32_t { left = 0, right = 1, up = 2, down = 3 };
-/** @brief Pair a counted cursor direction with its native-language spelling. */
+/** @brief Pair a counted cursor direction with its native-language spelling.
+ * @ingroup panes */
 struct CopyCursorDirectionDescription {
     CopyCursorDirection direction; ///< Typed relative cursor direction.
     std::string_view name;         ///< Stable public choice spelling.

@@ -5,7 +5,8 @@
 
 namespace tmux_cxx {
 /** @brief Describe owner-qualified interpreted pane text without equating it with raw-output
- * retention. */
+ * retention.
+ * @ingroup panes */
 struct ReadPaneText {
     /** @brief Resolve one pane against the current server instance. */
     struct Request {

@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe paste_buffer.paste_into_pane and its stable native identity. */
+/** @copybrief tmux_cxx::PasteBufferIntoPane::execute
+ * @ingroup pastebuffers */
 struct PasteBufferIntoPane {
     /** @brief Identify one named buffer and its destination pane. */
     struct Request {

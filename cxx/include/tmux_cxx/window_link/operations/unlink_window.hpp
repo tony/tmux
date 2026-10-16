@@ -4,7 +4,8 @@
 #include <tmux_cxx/window_link/window_link_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Declare explicit removal of one session-to-window membership. */
+/** @brief Declare explicit removal of one session-to-window membership.
+ * @ingroup windowlinks */
 struct UnlinkWindow {
     /** @brief Resolve this membership against current server state at execution. */
     struct Request {

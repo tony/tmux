@@ -8,9 +8,11 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tomllib
+import xml.etree.ElementTree as ET
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from pathlib import Path
@@ -383,6 +385,40 @@ def cpp_contracts(entries: list[dict[str, object]]) -> list[dict[str, object]]:
     return resolved
 
 
+def check_reader_reference(xml: Path, html: Path) -> None:
+    """Require tmux groups and exclude anonymous namespaces from reader navigation and search."""
+    compounds = ET.parse(xml / "index.xml").getroot().findall("compound")
+    names = [entry.findtext("name", "") for entry in compounds]
+    if any("anonymous_namespace" in name for name in names):
+        raise RuntimeError("anonymous namespaces leaked into the reader reference")
+    if 'id="doxygen-config"' not in (html / "index.html").read_text():
+        raise RuntimeError("reader search is missing Doxygen initialization metadata")
+    groups = {entry.attrib["refid"] for entry in compounds if entry.attrib["kind"] == "group"}
+    navigation = (html / "navtreedata.js").read_text() + (html / "topics.js").read_text()
+    for group, symbol in (
+        ("server", "Server"),
+        ("sessions", "RenameSession"),
+        ("windowlinks", "LinkWindow"),
+        ("windows", "CreateWindow"),
+        ("panes", "SplitPane"),
+        ("clients", "AttachClient"),
+        ("connections", "ServerConnection"),
+        ("protocols", "StockConnectionCompatibility"),
+    ):
+        reference = f"group__{group}"
+        if reference not in groups or f"{reference}.html" not in navigation:
+            raise RuntimeError(f"reader navigation is missing {group}")
+        document = ET.parse(xml / f"{reference}.xml")
+        members = [entry.text or "" for entry in document.findall(".//innerclass")]
+        if not any(name.endswith(f"::{symbol}") for name in members):
+            raise RuntimeError(f"{symbol} is missing from the {group} reference")
+        if not (html / f"{reference}.html").is_file():
+            raise RuntimeError(f"reader link is missing its {group} page")
+    for path in (*html.glob("*.js"), *(html / "search").glob("*.js")):
+        if "anonymous_namespace" in path.read_text():
+            raise RuntimeError(f"anonymous namespaces leaked into {path.name}")
+
+
 def main() -> None:
     """Build documentation from real compiler settings and reject missing callable briefs."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -415,6 +451,15 @@ def main() -> None:
     configuration = ROOT / "_build/docs/Doxyfile"
     configuration.write_text("@INCLUDE = support/Doxyfile\n")
     if not arguments.inventory_only:
+        for name in ("html", "reader_xml"):
+            output = ROOT / "_build/docs" / name
+            if output.exists():
+                shutil.rmtree(output)
+        subprocess.run(
+            [str(ROOT / "_build/tools/doxygen/bin/doxygen"), "support/Doxyfile.reader"],
+            check=True,
+        )
+        check_reader_reference(ROOT / "_build/docs/reader_xml", ROOT / "_build/docs/html")
         subprocess.run(
             [str(ROOT / "_build/tools/doxygen/bin/doxygen"), str(configuration)], check=True
         )

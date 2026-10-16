@@ -7,13 +7,16 @@
 #include <variant>
 
 namespace tmux_cxx {
-/** @brief Select the server-owned defaults inherited by every session option table. */
+/** @brief Select the server-owned defaults inherited by every session option table.
+ * @ingroup sessions */
 struct GlobalSessionOptions {};
 
-/** @brief Select either global session defaults or one live session's local overrides. */
+/** @brief Select either global session defaults or one live session's local overrides.
+ * @ingroup sessions */
 using SessionOptionTarget = std::variant<GlobalSessionOptions, SessionId>;
 
-/** @brief Describe the typed session.set_option operation and its native identity. */
+/** @copybrief tmux_cxx::SetSessionOption::execute
+ * @ingroup sessions */
 struct SetSessionOption {
     /** @brief Carry one resolved option-table target, canonical name, and tmux text value. */
     struct Request {

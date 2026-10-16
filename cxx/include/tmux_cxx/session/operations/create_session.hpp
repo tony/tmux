@@ -7,7 +7,8 @@
 #include <optional>
 
 namespace tmux_cxx {
-/** @brief Describe the typed session.create operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::create_session
+ * @ingroup sessions */
 struct CreateSession {
     /** @brief Session name and shell command owned before process creation. */
     struct Request {

@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_event.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed session.wait_events operation and its stable native identity. */
+/** @copybrief tmux_cxx::WaitSessionEvents::execute
+ * @ingroup sessions */
 struct WaitSessionEvents {
     /** @brief Owner-qualified cursor and bounded wait duration for one event batch. */
     struct Request {

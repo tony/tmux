@@ -7,7 +7,8 @@
 
 namespace tmux_cxx {
 /** @brief Store selected cells in an automatic buffer before applying the requested mode
- * disposition. */
+ * disposition.
+ * @ingroup panes */
 struct CopySelection {
     /** @brief Own a pane target and validated copy-mode arguments until server execution. */
     struct Request {

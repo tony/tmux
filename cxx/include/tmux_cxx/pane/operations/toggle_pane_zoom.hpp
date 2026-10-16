@@ -4,7 +4,8 @@
 #include <tmux_cxx/window/window_zoom_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe pane.toggle_zoom and its stable native identity. */
+/** @copybrief tmux_cxx::TogglePaneZoom::execute
+ * @ingroup panes */
 struct TogglePaneZoom {
     /** @brief Identify a pane whose owning window toggles zoom. */
     struct Request {

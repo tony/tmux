@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed client.attach operation and its stable native identity. */
+/** @copybrief tmux_cxx::AttachClient::execute
+ * @ingroup clients */
 struct AttachClient {
     /** @brief Identify the live client relationship and retained target session. */
     struct Request {

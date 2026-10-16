@@ -5,7 +5,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Copy a shared window's complete and displayed partitions in tmux layout syntax. */
+/** @brief Copy a shared window's complete and displayed partitions in tmux layout syntax.
+ * @ingroup windows */
 struct WindowLayoutSnapshot {
     /** @brief Server instance owning this window identity. */
     std::string server_instance;

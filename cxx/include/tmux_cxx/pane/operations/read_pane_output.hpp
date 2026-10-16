@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed pane.read_output operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::read_pane_output
+ * @ingroup panes */
 struct ReadPaneOutput {
     /** @brief Pane identity resolved against current server state. */
     struct Request {

@@ -19,19 +19,22 @@ using Clock =
     std::chrono::steady_clock; ///< Monotonic request deadlines independent of wall-clock changes.
 class NativePayloadReader;
 
-/** @brief Identify a registered native API operation within one protocol version. */
+/** @brief Identify a registered native API operation within one protocol version.
+ * @ingroup protocols */
 struct OperationId {
     std::uint16_t value{}; ///< Native API identity within the protocol version.
     /** @brief Compare native operation identities without conflating them with entity identities.
      */
     auto operator<=>(const OperationId &) const = default;
 };
-/** @brief Distinguish observation, server mutation, and program-input effects. */
+/** @brief Distinguish observation, server mutation, and program-input effects.
+ * @ingroup protocols */
 enum class OperationEffect { query, mutation, program_input };
-/** @brief Declare local scheduling needs without extending the native wire contract. */
+/** @brief Declare local scheduling needs without extending the native wire contract.
+ * @ingroup protocols */
 enum class OperationExecution { immediate, may_wait };
 /** @brief Describe immutable native operation metadata borrowed during startup and runtime lookup.
- */
+ * @ingroup protocols */
 struct OperationDescription {
     OperationId id;                          ///< Wire identity validated before lookup freezes.
     std::string_view name;                   ///< Stable entity/action name used in error context.
@@ -41,7 +44,8 @@ struct OperationDescription {
 };
 
 /** @brief A pending request owns its deadline and continuation; scheduling does not reverse prior
- * effects. */
+ * effects.
+ * @ingroup protocols */
 struct PendingReply {
     Clock::time_point deadline; ///< Absolute steady-clock deadline owned by the operation.
     std::move_only_function<Result<std::optional<Bytes>>(Server &)>

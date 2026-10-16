@@ -3,7 +3,8 @@
 #include <tmux_cxx/identity.hpp>
 
 namespace tmux_cxx {
-/** @brief Materialized membership assigning a shared window an index within one session. */
+/** @brief Materialized membership assigning a shared window an index within one session.
+ * @ingroup windowlinks */
 struct WindowLinkSnapshot {
     /** @brief Stable membership identity within the observed server. */
     WindowLinkId id;

@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed session.kill operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::kill_session
+ * @ingroup sessions */
 struct KillSession {
     /** @brief Session identity resolved when deletion executes. */
     struct Request {

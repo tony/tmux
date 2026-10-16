@@ -7,7 +7,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Acquire a global channel lock or own one bounded FIFO lock wait. */
+/** @brief Acquire a global channel lock or own one bounded FIFO lock wait.
+ * @ingroup waitchannels */
 struct LockWaitChannel {
     /** @brief Retain the exact channel name and optional native wait duration. */
     struct Request {

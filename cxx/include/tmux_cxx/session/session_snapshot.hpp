@@ -5,7 +5,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief A session value that survives deletion and connection disposal. */
+/** @brief A session value that survives deletion and connection disposal.
+ * @ingroup sessions */
 struct SessionSnapshot {
     /** @brief Stable session identity within the observed server instance. */
     SessionId id;

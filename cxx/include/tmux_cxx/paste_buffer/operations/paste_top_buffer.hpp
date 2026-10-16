@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe default automatic-buffer paste and its stable native identity. */
+/** @copybrief tmux_cxx::PasteTopBuffer::execute
+ * @ingroup pastebuffers */
 struct PasteTopBuffer {
     /** @brief Identify the live pane receiving the newest automatic buffer. */
     struct Request {

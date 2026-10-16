@@ -6,7 +6,8 @@
 #include <utility>
 
 namespace tmux_cxx {
-/** @brief Select one named tmux arrangement without identifying a mutable layout tree. */
+/** @brief Select one named tmux arrangement without identifying a mutable layout tree.
+ * @ingroup windows */
 enum class WindowLayoutPreset : std::uint32_t {
     even_horizontal = 0,          ///< Divide columns equally in logical pane order.
     even_vertical = 1,            ///< Divide rows equally in logical pane order.
@@ -17,7 +18,8 @@ enum class WindowLayoutPreset : std::uint32_t {
     tiled = 6,                    ///< Arrange row-major panes in a near-square grid.
 };
 
-/** @brief Associate one typed preset with its exact stock command name. */
+/** @brief Associate one typed preset with its exact stock command name.
+ * @ingroup windows */
 struct WindowLayoutPresetDescription {
     WindowLayoutPreset preset; ///< Closed arrangement exposed by native bindings.
     std::string_view name;     ///< Exact tmux spelling shared by command adapters.

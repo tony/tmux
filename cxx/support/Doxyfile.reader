@@ -1,0 +1,26 @@
+@INCLUDE = support/Doxyfile
+INPUT = include docs/reference
+FILE_PATTERNS = *.hpp *.dox *.md
+USE_MDFILE_AS_MAINPAGE = docs/reference/index.md
+EXTRACT_PRIVATE = NO
+EXTRACT_PRIV_VIRTUAL = NO
+EXTRACT_STATIC = NO
+EXTRACT_LOCAL_CLASSES = NO
+EXTRACT_ANON_NSPACES = NO
+HTML_OUTPUT = html
+XML_OUTPUT = reader_xml
+WARN_LOGFILE = _build/reports/doxygen-reader-warnings.log
+LAYOUT_FILE = support/doxygen/layout.xml
+HTML_EXTRA_STYLESHEET = support/doxygen/reader.css
+HTML_COLORSTYLE = TOGGLE
+GENERATE_TREEVIEW = YES
+TREEVIEW_WIDTH = 280
+PAGE_OUTLINE_PANEL = NO
+# Doxygen 1.18 emits search initialization metadata with the index.
+DISABLE_INDEX = NO
+HIDE_COMPOUND_REFERENCE = YES
+SORT_GROUP_NAMES = NO
+REPEAT_BRIEF = NO
+SHOW_NAMESPACES = NO
+SHOW_FILES = NO
+SOURCE_BROWSER = NO

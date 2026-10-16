@@ -3,7 +3,8 @@
 #include <tmux_cxx/identity.hpp>
 
 namespace tmux_cxx {
-/** @brief Materialize one pane's window ownership, layout geometry, and selection state. */
+/** @brief Materialize one pane's window ownership, layout geometry, and selection state.
+ * @ingroup panes */
 struct PaneSnapshot {
     /** @brief Stable pane identity within the observed server. */
     PaneId id;

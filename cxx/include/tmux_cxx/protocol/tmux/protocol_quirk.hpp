@@ -6,7 +6,8 @@
 #include <string_view>
 
 namespace tmux_cxx::protocol::tmux {
-/** @brief Identify a declared compatibility adjustment independently of its active report text. */
+/** @brief Identify a declared compatibility adjustment independently of its active report text.
+ * @ingroup protocols */
 enum class ProtocolQuirk : std::uint8_t {
     zero_terminal_dimensions_use_defaults,
     unattached_control_channel_stays_open,
@@ -18,7 +19,8 @@ enum class ProtocolQuirk : std::uint8_t {
     first_identified_client_starts_configuration,
 };
 
-/** @brief Declare where one adjustment applies and the fidelity change users can observe. */
+/** @brief Declare where one adjustment applies and the fidelity change users can observe.
+ * @ingroup protocols */
 struct ProtocolQuirkDescription {
     ProtocolQuirk id;            ///< Stable typed identity used by the adapter.
     std::string_view name;       ///< Stable public spelling exposed in compatibility reports.

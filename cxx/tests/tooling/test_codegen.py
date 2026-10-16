@@ -4,7 +4,15 @@ from dataclasses import replace
 
 import pytest
 
-from support.codegen.exposure import compiled_contract, field, load, snapshot_brief
+from support.codegen.exposure import canonical_brief, compiled_contract, field, load, snapshot_brief
+
+
+@pytest.mark.parametrize("tag", ["@ingroup panes", r"\ingroup panes", "@see PaneSnapshot"])
+def test_binding_briefs_exclude_doxygen_tags(tag: str) -> None:
+    """Wrapped binding briefs preserve prose while excluding trailing documentation metadata."""
+    assert (
+        canonical_brief(f"Copy retained pane\n * state.\n * {tag}") == "Copy retained pane state."
+    )
 
 
 def test_snapshot_brief_is_scoped_to_its_declaring_type() -> None:

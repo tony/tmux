@@ -7,7 +7,8 @@
 
 namespace tmux_cxx {
 /** @brief Stable failure classifications preserved across the native protocol and both language
- * bindings. */
+ * bindings.
+ * @ingroup identities */
 enum class TmuxErrorCode : std::uint16_t {
     none,
     not_found,
@@ -27,14 +28,15 @@ enum class TmuxErrorCode : std::uint16_t {
 };
 
 /** @brief A recoverable tmux failure; context identifies the request, without promising rollback.
- */
+ * @ingroup identities */
 struct TmuxError {
     TmuxErrorCode code;            ///< Stable machine-readable failure classification.
     std::string message;           ///< Human-readable context from the failed operation.
     std::string operation{};       ///< Requested operation identity when known.
     std::string server_instance{}; ///< Observed server identity when a reply supplied it.
 };
-/** @brief Return recoverable tmux failures explicitly while retaining operation context. */
+/** @brief Return recoverable tmux failures explicitly while retaining operation context.
+ * @ingroup identities */
 template <class Value> using Result = std::expected<Value, TmuxError>;
 
 /** @brief Return the stable machine-readable name of a tmux failure classification. */

@@ -30,9 +30,11 @@
 /** @brief Stock tmux framing, compatibility evidence, and adapters with separate connection roles.
  */
 namespace tmux_cxx::protocol::tmux {
-/** @brief Distinguish stock imsg layouts that share the same protocol integer. */
+/** @brief Distinguish stock imsg layouts that share the same protocol integer.
+ * @ingroup protocols */
 enum class ImsgHeaderLayout { length16_flags16, length32_fd_marker };
-/** @brief Declare the host payload ABI required by copied stock tmux layouts. */
+/** @brief Declare the host payload ABI required by copied stock tmux layouts.
+ * @ingroup protocols */
 struct TmuxPayloadAbi {
     std::endian byte_order;          ///< Host order used for integral payload fields.
     std::uint8_t int_bytes;          ///< Width of stock int and unsigned int payload fields.
@@ -40,7 +42,8 @@ struct TmuxPayloadAbi {
     std::uint8_t pid_bytes;          ///< Width of the process identity carried in the imsg header.
     bool descriptors_use_scm_rights; ///< Descriptor ownership travels through SCM_RIGHTS.
 };
-/** @brief Name the client identity value encoded by one identification step. */
+/** @brief Name the client identity value encoded by one identification step.
+ * @ingroup protocols */
 enum class TmuxIdentificationValue {
     client_flags,
     terminal_type,
@@ -54,7 +57,8 @@ enum class TmuxIdentificationValue {
     environment,
     completion,
 };
-/** @brief Name control-related stock client flags carried during identification. */
+/** @brief Name control-related stock client flags carried during identification.
+ * @ingroup protocols */
 enum class StockClientFlag : std::uint64_t {
     control_mode = 0x2000,
     control_mode_echo_disabled = 0x4000,
@@ -66,19 +70,22 @@ enum class StockClientFlag : std::uint64_t {
 constexpr bool has_stock_client_flag(std::uint64_t flags, StockClientFlag flag) noexcept {
     return (flags & static_cast<std::uint64_t>(flag)) != 0;
 }
-/** @brief Bind one ordered identification message to its client-owned value source. */
+/** @brief Bind one ordered identification message to its client-owned value source.
+ * @ingroup protocols */
 struct TmuxIdentificationStep {
     TmuxMessage message;           ///< Message emitted at this sequence position.
     TmuxIdentificationValue value; ///< Identity value encoded by this step.
 };
-/** @brief Declare the messages and traffic bound that complete stock client identification. */
+/** @brief Declare the messages and traffic bound that complete stock client identification.
+ * @ingroup protocols */
 struct TmuxIdentificationProfile {
     std::span<const TmuxMessage> messages; ///< Message identities admitted before completion.
     std::span<const TmuxIdentificationStep> sequence; ///< Ordered sender sequence for this profile.
     TmuxMessage completion; ///< Message that freezes identification and its selected profile.
     std::size_t max_bytes;  ///< Maximum identification traffic observed before rejection.
 };
-/** @brief Declare stock control-mode guards independently of whether an adapter supports them. */
+/** @brief Declare stock control-mode guards independently of whether an adapter supports them.
+ * @ingroup protocols */
 struct TmuxControlModeProfile {
     std::string_view grammar;     ///< Stable grammar identity for policy and conformance fixtures.
     std::string_view begin_guard; ///< Prefix opening one command-output block.
@@ -86,9 +93,11 @@ struct TmuxControlModeProfile {
     std::string_view error_guard; ///< Prefix completing a failed command-output block.
     bool pause_continue_notifications; ///< Grammar carries pane pause and continue notifications.
 };
-/** @brief Name the codec family implementing a profile's framing and payload declarations. */
+/** @brief Name the codec family implementing a profile's framing and payload declarations.
+ * @ingroup protocols */
 enum class TmuxCodecFamily { host_order_imsg_v8 };
-/** @brief Declare a stock wire layout and host ABI independently of release support policy. */
+/** @brief Declare a stock wire layout and host ABI independently of release support policy.
+ * @ingroup protocols */
 struct TmuxProtocolProfile {
     std::string_view name;   ///< Stable profile identity, separate from a tmux release.
     ImsgHeaderLayout layout; ///< Length and descriptor-marker layout within the 16-byte header.

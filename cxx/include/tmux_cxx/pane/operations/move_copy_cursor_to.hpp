@@ -5,7 +5,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Move a copy cursor directly to a logical-line or history boundary. */
+/** @brief Move a copy cursor directly to a logical-line or history boundary.
+ * @ingroup panes */
 struct MoveCopyCursorTo {
     /** @brief Own a pane target and validated copy-mode arguments until server execution. */
     struct Request {

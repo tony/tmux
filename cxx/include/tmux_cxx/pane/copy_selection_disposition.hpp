@@ -5,13 +5,15 @@
 #include <string_view>
 
 namespace tmux_cxx {
-/** @brief Select the pane's mode effect after copied bytes are successfully stored. */
+/** @brief Select the pane's mode effect after copied bytes are successfully stored.
+ * @ingroup panes */
 enum class CopySelectionDisposition : std::uint32_t {
     keep_selection = 0,
     clear_selection = 1,
     cancel_mode = 2
 };
-/** @brief Pair a successful-copy disposition with its native-language spelling. */
+/** @brief Pair a successful-copy disposition with its native-language spelling.
+ * @ingroup panes */
 struct CopySelectionDispositionDescription {
     CopySelectionDisposition disposition; ///< Typed post-storage selection or mode effect.
     std::string_view name;                ///< Stable public choice spelling.

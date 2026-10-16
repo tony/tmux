@@ -4,7 +4,8 @@
 #include <tmux_cxx/window/window_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Declare renaming of one shared window independently of its session memberships. */
+/** @brief Declare renaming of one shared window independently of its session memberships.
+ * @ingroup windows */
 struct RenameWindow {
     /** @brief Retain a live window identity and an explicit replacement name until execution. */
     struct Request {

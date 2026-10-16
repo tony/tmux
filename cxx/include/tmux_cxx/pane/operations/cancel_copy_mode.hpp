@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Leave copy mode and display the current program screen. */
+/** @brief Leave copy mode and display the current program screen.
+ * @ingroup panes */
 struct CancelCopyMode {
     /** @brief Own a pane target until server execution. */
     struct Request {

@@ -5,7 +5,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Copy terminal storage and completed-program facts for one pane. */
+/** @brief Copy terminal storage and completed-program facts for one pane.
+ * @ingroup panes */
 struct PaneStatusSnapshot {
     /** @brief Server instance owning this pane identity. */
     std::string server_instance;

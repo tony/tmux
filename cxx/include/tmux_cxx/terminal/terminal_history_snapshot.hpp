@@ -3,7 +3,8 @@
 #include <tmux_cxx/terminal/terminal_snapshot.hpp>
 
 namespace tmux_cxx::terminal {
-/** @brief Own one retained terminal row and its logical-line boundary. */
+/** @brief Own one retained terminal row and its logical-line boundary.
+ * @ingroup terminal */
 struct TerminalLine {
     std::vector<TerminalCell> cells; ///< Copied cells at the row's original width.
     bool continuation;               ///< This row continues the preceding logical line.
@@ -11,7 +12,8 @@ struct TerminalLine {
         0; ///< Raw occupied extent, including written spaces and wide padding.
 };
 
-/** @brief Capture chronological retained history followed by the active visible screen. */
+/** @brief Capture chronological retained history followed by the active visible screen.
+ * @ingroup terminal */
 struct TerminalHistorySnapshot {
     CellSize size;               ///< Active program terminal dimensions in cells.
     CellPosition cursor;         ///< Cursor within the active visible screen.

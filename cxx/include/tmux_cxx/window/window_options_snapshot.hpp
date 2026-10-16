@@ -7,7 +7,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Copy effective window options with their server owner and mutation revision. */
+/** @brief Copy effective window options with their server owner and mutation revision.
+ * @ingroup windows */
 struct WindowOptionsSnapshot {
     /** @brief Server lifetime owning these options. */
     std::string server_instance;

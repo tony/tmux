@@ -2,8 +2,10 @@
 
 #include <cstdint>
 
+/** @brief Bounded framing and registration for the C++ server's native API. */
 namespace tmux_cxx::protocol::native {
-/** @brief Identify native server behavior independently of terminal feature flags. */
+/** @brief Identify native server behavior independently of terminal feature flags.
+ * @ingroup protocols */
 enum class Capability : std::uint64_t {
     session_lifecycle = 1,
     session_names = 2,

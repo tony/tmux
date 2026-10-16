@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed pane.select operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::select_pane
+ * @ingroup panes */
 struct SelectPane {
     /** @brief Identify the live pane selected when the operation executes. */
     struct Request {

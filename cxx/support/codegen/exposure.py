@@ -317,9 +317,10 @@ def load(path: Path = ROOT / "api/exposure.toml") -> Exposure:
 
 
 def canonical_brief(document: str) -> str:
-    """Read a brief paragraph without copying Doxygen comment stars into language documentation."""
+    """Read wrapped brief prose before detail paragraphs or Doxygen commands."""
     text = re.sub(r"(?m)^\s*\* ?", "", document)
-    return " ".join(text.split("\n\n", maxsplit=1)[0].split())
+    paragraph = re.split(r"\n\s*(?:\n|[@\\]\w)", text, maxsplit=1)[0]
+    return " ".join(paragraph.split())
 
 
 def callable_brief(header: str, method: str) -> str:

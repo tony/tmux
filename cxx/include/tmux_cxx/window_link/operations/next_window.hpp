@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Declare next window selection through the session's ordered memberships. */
+/** @brief Declare next window selection through the session's ordered memberships.
+ * @ingroup windowlinks */
 struct NextWindow {
     /** @brief Resolve one session's current membership at execution. */
     struct Request {

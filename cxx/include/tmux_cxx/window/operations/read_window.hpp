@@ -4,7 +4,8 @@
 #include <tmux_cxx/window/window_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Declare observation of shared window state independently of its session memberships. */
+/** @brief Declare observation of shared window state independently of its session memberships.
+ * @ingroup windows */
 struct ReadWindow {
     /** @brief Resolve this shared window against current server state. */
     struct Request {

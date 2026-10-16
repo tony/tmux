@@ -40,7 +40,7 @@ namespace protocol::native {
 class NativePayloadWriter;
 }
 /** @brief Control a persistent C++ server through shared native admission without owning sessions.
- */
+ * @ingroup connections */
 class ServerConnection {
   public:
     /** @brief Bind native requests to the named server endpoint without starting a daemon. */

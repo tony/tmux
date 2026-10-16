@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Doxygen 1.18 defaults; domain navigation and group introductions precede symbol lists. -->
+<doxygenlayout version="2.0">
+  <navindex>
+    <tab type="mainpage" title="Overview" />
+    <tab type="topics" title="tmux model" />
+    <tab type="classes" title="C++ types">
+      <tab type="classlist" title="Types" />
+      <tab type="classmembers" title="Members" />
+    </tab>
+    <tab type="user" title="Internal reference" url="internal/index.html" />
+  </navindex>
+  <class>
+    <briefdescription />
+    <includes visible="$SHOW_HEADERFILE" />
+    <inheritancegraph />
+    <collaborationgraph />
+    <memberdecl>
+      <nestedclasses />
+      <publictypes />
+      <services />
+      <interfaces />
+      <publicslots />
+      <signals />
+      <publicmethods />
+      <publicstaticmethods />
+      <publicattributes />
+      <publicstaticattributes />
+      <protectedtypes />
+      <protectedslots />
+      <protectedmethods />
+      <protectedstaticmethods />
+      <protectedattributes />
+      <protectedstaticattributes />
+      <packagetypes />
+      <packagemethods />
+      <packagestaticmethods />
+      <packageattributes />
+      <packagestaticattributes />
+      <properties />
+      <events />
+      <privatetypes />
+      <privateslots />
+      <privatemethods />
+      <privatestaticmethods />
+      <privateattributes />
+      <privatestaticattributes />
+      <friends />
+      <related />
+      <membergroups />
+    </memberdecl>
+    <detaileddescription />
+    <memberdef>
+      <inlineclasses />
+      <typedefs />
+      <enums />
+      <services />
+      <interfaces />
+      <constructors />
+      <functions />
+      <related />
+      <variables />
+      <properties />
+      <events />
+    </memberdef>
+    <allmemberslink />
+    <usedfiles visible="$SHOW_USED_FILES" />
+    <authorsection />
+  </class>
+  <namespace>
+    <briefdescription />
+    <memberdecl>
+      <nestednamespaces />
+      <constantgroups />
+      <interfaces />
+      <classes />
+      <concepts />
+      <structs />
+      <exceptions />
+      <typedefs />
+      <sequences />
+      <dictionaries />
+      <enums />
+      <functions />
+      <variables />
+      <properties />
+      <membergroups />
+    </memberdecl>
+    <detaileddescription />
+    <memberdef>
+      <inlineclasses />
+      <typedefs />
+      <sequences />
+      <dictionaries />
+      <enums />
+      <functions />
+      <variables />
+      <properties />
+    </memberdef>
+    <authorsection />
+  </namespace>
+  <concept>
+    <briefdescription />
+    <includes visible="$SHOW_HEADERFILE" />
+    <definition />
+    <detaileddescription />
+    <authorsection />
+  </concept>
+  <file>
+    <briefdescription />
+    <includes visible="$SHOW_INCLUDE_FILES" />
+    <includegraph />
+    <includedbygraph />
+    <sourcelink />
+    <memberdecl>
+      <interfaces />
+      <classes />
+      <structs />
+      <exceptions />
+      <namespaces />
+      <concepts />
+      <constantgroups />
+      <defines />
+      <typedefs />
+      <sequences />
+      <dictionaries />
+      <enums />
+      <functions />
+      <variables />
+      <properties />
+      <membergroups />
+    </memberdecl>
+    <detaileddescription />
+    <memberdef>
+      <inlineclasses />
+      <defines />
+      <typedefs />
+      <sequences />
+      <dictionaries />
+      <enums />
+      <functions />
+      <variables />
+      <properties />
+    </memberdef>
+    <authorsection />
+  </file>
+  <group>
+    <briefdescription />
+    <detaileddescription title="Ownership and use" />
+    <groupgraph />
+    <memberdecl>
+      <nestedgroups title="Related concepts" />
+      <modules />
+      <dirs />
+      <files />
+      <namespaces />
+      <concepts />
+      <classes title="Types and operations" />
+      <defines />
+      <typedefs />
+      <sequences />
+      <dictionaries />
+      <enums />
+      <enumvalues />
+      <functions />
+      <variables />
+      <signals />
+      <publicslots />
+      <protectedslots />
+      <privateslots />
+      <events />
+      <properties />
+      <friends />
+      <membergroups />
+    </memberdecl>
+    <memberdef>
+      <pagedocs />
+      <inlineclasses />
+      <defines />
+      <typedefs />
+      <sequences />
+      <dictionaries />
+      <enums />
+      <enumvalues />
+      <functions />
+      <variables />
+      <signals />
+      <publicslots />
+      <protectedslots />
+      <privateslots />
+      <events />
+      <properties />
+      <friends />
+    </memberdef>
+    <authorsection />
+  </group>
+  <module>
+    <briefdescription />
+    <exportedmodules />
+    <memberdecl>
+      <concepts />
+      <classes />
+      <enums />
+      <typedefs />
+      <functions />
+      <variables />
+      <membergroups />
+    </memberdecl>
+    <detaileddescription />
+    <memberdecl>
+      <files />
+    </memberdecl>
+  </module>
+  <directory>
+    <briefdescription />
+    <directorygraph />
+    <memberdecl>
+      <dirs />
+      <files />
+    </memberdecl>
+    <detaileddescription />
+  </directory>
+</doxygenlayout>

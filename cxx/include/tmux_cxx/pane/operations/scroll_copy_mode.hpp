@@ -5,7 +5,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Scroll a frozen copy viewport by counted line or page steps. */
+/** @brief Scroll a frozen copy viewport by counted line or page steps.
+ * @ingroup panes */
 struct ScrollCopyMode {
     /** @brief Own a pane target and validated copy-mode arguments until server execution. */
     struct Request {

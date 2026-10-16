@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp>
 
 namespace tmux_cxx::protocol::tmux {
-/** @brief Declare adapter support independently of mandatory wire rules and detected releases. */
+/** @brief Declare adapter support independently of mandatory wire rules and detected releases.
+ * @ingroup protocols */
 class TmuxCompatibilityPolicy {
   public:
     static constexpr std::string_view baseline_release =

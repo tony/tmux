@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed session.list operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::sessions
+ * @ingroup sessions */
 struct ListSessions {
     /** @brief Argument-free materialized session observation. */
     struct Request {};

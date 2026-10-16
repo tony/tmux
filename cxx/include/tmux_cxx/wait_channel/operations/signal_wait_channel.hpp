@@ -5,7 +5,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Wake current named-channel waiters or apply tmux's remembered-signal transition. */
+/** @brief Wake current named-channel waiters or apply tmux's remembered-signal transition.
+ * @ingroup waitchannels */
 struct SignalWaitChannel {
     /** @brief Retain the exact channel name. */
     struct Request {

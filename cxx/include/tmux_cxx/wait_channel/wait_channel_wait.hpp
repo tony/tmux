@@ -13,7 +13,8 @@ struct WaitChannelCompletion;
 
 /** @brief Own one wait registration without retaining the server or unlocking acquired global
  * locks.
- * Poll and disposal require the same serialized access as Server mutations. */
+ * Poll and disposal require the same serialized access as Server mutations.
+ * @ingroup waitchannels */
 class WaitChannelWait {
   public:
     /** @brief Cancel only this pending registration when its owner is released. */

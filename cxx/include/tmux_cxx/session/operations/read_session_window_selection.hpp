@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_window_selection_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Declare an effect-free observation of session-owned membership selection. */
+/** @brief Declare an effect-free observation of session-owned membership selection.
+ * @ingroup sessions */
 struct ReadSessionWindowSelection {
     /** @brief Identify the live session whose membership selection is observed. */
     struct Request {

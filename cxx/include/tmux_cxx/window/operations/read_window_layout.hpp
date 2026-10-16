@@ -4,7 +4,8 @@
 #include <tmux_cxx/window/window_layout_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe window.layout and its stable native query identity. */
+/** @copybrief tmux_cxx::ReadWindowLayout::execute
+ * @ingroup windows */
 struct ReadWindowLayout {
     /** @brief Identify the shared window whose complete and displayed partitions are copied. */
     struct Request {

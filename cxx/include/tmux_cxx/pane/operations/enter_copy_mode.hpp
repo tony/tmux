@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Freeze retained terminal backing for a pane without replacing an existing mode. */
+/** @brief Freeze retained terminal backing for a pane without replacing an existing mode.
+ * @ingroup panes */
 struct EnterCopyMode {
     /** @brief Own a pane target until server execution. */
     struct Request {

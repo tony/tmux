@@ -6,7 +6,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Copy the server-owned zoom target of one shared window. */
+/** @brief Copy the server-owned zoom target of one shared window.
+ * @ingroup windows */
 struct WindowZoomSnapshot {
     /** @brief Server lifetime owning this window. */
     std::string server_instance;

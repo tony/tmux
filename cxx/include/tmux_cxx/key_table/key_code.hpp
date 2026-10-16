@@ -3,8 +3,10 @@
 #include <compare>
 #include <cstdint>
 
+/** @brief Model named tmux key tables and their operation or command bindings. */
 namespace tmux_cxx::key_table {
-/** @brief Preserve closed combinations of terminal modifiers independently of byte encoding. */
+/** @brief Preserve closed combinations of terminal modifiers independently of byte encoding.
+ * @ingroup keys */
 enum class KeyModifier : std::uint8_t {
     none = 0,
     shift = 1,
@@ -22,7 +24,8 @@ constexpr KeyModifier operator|(KeyModifier left, KeyModifier right) {
                                     static_cast<std::uint8_t>(right));
 }
 
-/** @brief Carry one normalized tmux key identity independently of its terminal encoding. */
+/** @brief Carry one normalized tmux key identity independently of its terminal encoding.
+ * @ingroup keys */
 struct KeyCode {
     std::uint32_t value; ///< Unicode scalar, existing C0 identity, or named special key.
     KeyModifier modifiers = KeyModifier::none; ///< Modifiers participating in binding identity.

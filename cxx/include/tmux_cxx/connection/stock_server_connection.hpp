@@ -13,7 +13,8 @@
 namespace tmux_cxx {
 struct ListStockServerSessionNames;
 
-/** @brief Expose typed bounded operations against one explicitly profiled stock tmux server. */
+/** @brief Expose typed bounded operations against one explicitly profiled stock tmux server.
+ * @ingroup connections */
 class StockServerConnection {
   public:
     /** @brief Select a declared profile and endpoint without contacting the stock server.

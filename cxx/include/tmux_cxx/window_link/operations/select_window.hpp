@@ -7,7 +7,8 @@
 #include <optional>
 
 namespace tmux_cxx {
-/** @brief Declare selection of a shared window through one session-owned membership. */
+/** @brief Declare selection of a shared window through one session-owned membership.
+ * @ingroup windowlinks */
 struct SelectWindow {
     /** @brief Resolve this membership against the server's current graph at execution. */
     struct Request {

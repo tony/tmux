@@ -6,7 +6,8 @@
 #include <vector>
 
 namespace tmux_cxx {
-/** @brief Copy a pane's displayed cells and cursor independently of its program terminal facts. */
+/** @brief Copy a pane's displayed cells and cursor independently of its program terminal facts.
+ * @ingroup panes */
 struct PaneScreenSnapshot {
     terminal::CellSize size;       ///< Display dimensions in character cells.
     terminal::CellPosition cursor; ///< Zero-based cursor within the displayed cells.

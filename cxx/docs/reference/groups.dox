@@ -1,0 +1,114 @@
+/** @defgroup server Server
+ * @brief Own persistent tmux state and coordinate its lifetime.
+ *
+ * tmux_cxx::Server owns sessions, shared windows, clients, and paste buffers.
+ * Its operations validate identities against current state. Destruction stops
+ * owned programs with bounded shutdown; connection disposal preserves them.
+ */
+
+/** @defgroup sessions Sessions
+ * @brief Name persistent work and select windows through session-local links.
+ *
+ * Use tmux_cxx::ServerConnection::create_session to start a session,
+ * tmux_cxx::ServerConnection::rename_session to change its name, and
+ * tmux_cxx::ServerConnection::kill_session to remove it explicitly.
+ * Deleting a session preserves windows linked into another session.
+ *
+ * tmux_cxx::SessionSnapshot is a copied value. Session observation couples a
+ * snapshot with its event cursor; a cursor gap requires a fresh baseline.
+ * See @ref windowlinks for membership and @ref connections for disposal.
+ */
+
+/** @defgroup windowlinks Window links
+ * @brief Give a shared window a membership and index within one session.
+ *
+ * Linking adds a membership; unlinking removes that membership. A window can
+ * be linked into several sessions, with different indices and selections.
+ * The window's pane layout remains shared. See @ref sessions and @ref windows.
+ */
+
+/** @defgroup windows Windows
+ * @brief Own pane membership, layout, and shared zoom state.
+ *
+ * Create and rename windows through tmux_cxx::ServerConnection. Session-local
+ * selection follows a window link; pane selection and zoom belong to the
+ * shared window. A zoomed pane fills the visible layout while other panes
+ * retain their programs and saved geometry. See @ref windowlinks and @ref panes.
+ */
+
+/** @defgroup panes Panes
+ * @brief Keep a program, its terminal state, and observations distinct.
+ *
+ * Split and resize panes, send program input, or enter copy mode through
+ * tmux_cxx::ServerConnection. Raw output cursors, interpreted text snapshots,
+ * and screen cells describe different observations. A new screen snapshot
+ * cannot recover discarded raw bytes. See @ref terminal and @ref pastebuffers.
+ */
+
+/** @defgroup clients Clients
+ * @brief Attach terminals to sessions without owning persistent work.
+ *
+ * Attach, detach, and resize operate on a live tmux client identity.
+ * Detachment restores its terminal and preserves the session. Client
+ * snapshots describe server-side clients; tmux_cxx::ServerConnection is the
+ * native controller interface. See @ref connections and @ref protocols.
+ */
+
+/** @defgroup pastebuffers Paste buffers
+ * @brief Store named and automatic byte buffers independently of panes.
+ *
+ * Named buffers require explicit selection. Default paste selects the newest
+ * automatic buffer. Buffer snapshots carry metadata; reading a buffer copies
+ * its bytes. Pasting targets a live pane and cannot retract delivered input.
+ */
+
+/** @defgroup terminal Terminal state
+ * @brief Describe retained screen cells, cursor positions, and scrollback.
+ *
+ * Snapshots describe interpreted terminal state at an observation boundary.
+ * Raw program bytes and a client's composed display have separate lifetimes
+ * and recovery contracts. See @ref panes for output observations.
+ */
+
+/** @defgroup connections Connections
+ * @brief Control a server with explicit request and disposal lifetimes.
+ *
+ * tmux_cxx::ServerConnection addresses the C++ daemon; construction does not
+ * start it. Disposing a connection preserves sessions. Scoped requests carry
+ * cancellation and deadline state. Cancellation cannot undo completed effects.
+ * tmux_cxx::StockServerConnection uses the declared stock-server subset.
+ */
+
+/** @defgroup protocols Protocols and compatibility
+ * @brief Describe native operations and evidence-based stock-tmux support.
+ *
+ * Stock profiles declare framing and ABI requirements. Compatibility reports
+ * separate direction, mode, support, verification, uncertainty, and quirks.
+ * A protocol integer alone does not establish a release. A tested subset does
+ * not establish full tmux parity.
+ *
+ * tmux_cxx::protocol::tmux::StockConnectionCompatibility reports selected
+ * support and limitations. Native operation descriptions declare stable
+ * identities, effects, and required capabilities.
+ */
+
+/** @defgroup waitchannels Wait channels
+ * @brief Coordinate named signals and locks without blocking other clients.
+ *
+ * Wait objects retain one registration. Cancellation retires that registration;
+ * it does not roll back a delivered signal or release a separately held lock.
+ */
+
+/** @defgroup identities Identities and errors
+ * @brief Distinguish entity identities, copied values, and recoverable failures.
+ *
+ * Identities are scoped to one server instance. Operations resolve them
+ * against live state; a retained snapshot does not keep its entity alive.
+ * tmux_cxx::TmuxError carries classified failures through native and language APIs.
+ */
+
+/** @defgroup keys Keys
+ * @brief Represent decoded terminal keys before command or program routing.
+ *
+ * Key identities retain modifiers and special keys separately from raw bytes.
+ */

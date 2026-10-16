@@ -5,7 +5,8 @@
 
 /** @brief Independent terminal multiplexer and its native connection interface. */
 namespace tmux_cxx {
-/** @brief An entity identity scoped to one server instance; zero does not identify an entity. */
+/** @brief An entity identity scoped to one server instance; zero does not identify an entity.
+ * @ingroup identities */
 template <class Entity> struct Identity {
     std::uint64_t value{}; ///< Numeric identity within one server instance.
     /** @brief Compare identities of the same entity kind. */

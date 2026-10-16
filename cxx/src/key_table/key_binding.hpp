@@ -16,7 +16,6 @@ class Server;
 namespace commands {
 class CommandCatalog;
 }
-/** @brief Model named tmux key tables and their operation or command bindings. */
 namespace key_table {
 /** @brief Declare one key-table entry and its operation or command prerequisites. */
 struct KeyBindingDescription {

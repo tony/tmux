@@ -6,7 +6,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Own one completed stock-server command's status and byte-preserving output streams. */
+/** @brief Own one completed stock-server command's status and byte-preserving output streams.
+ * @ingroup connections */
 struct StockCommandResult {
     std::int32_t exit_status = 0;    ///< Host-ABI status returned by the stock server.
     protocol::Bytes standard_output; ///< Bytes delivered through stock stream descriptor 1.

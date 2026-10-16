@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed client.detach operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::detach_client
+ * @ingroup clients */
 struct DetachClient {
     /** @brief Identify the live client whose attachment should end. */
     struct Request {

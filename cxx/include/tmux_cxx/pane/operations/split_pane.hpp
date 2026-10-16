@@ -5,7 +5,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed pane.split operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::split_pane
+ * @ingroup panes */
 struct SplitPane {
     /** @brief Target pane, ordered arrangement, and copied shell command. */
     struct Request {

@@ -8,7 +8,8 @@
 #include <string_view>
 
 namespace tmux_cxx::protocol::tmux {
-/** @brief Name stock tmux message identities without conflating them with native API operations. */
+/** @brief Name stock tmux message identities without conflating them with native API operations.
+ * @ingroup protocols */
 enum class TmuxMessage : std::uint32_t {
     version = 12,
     identify_flags = 100,
@@ -54,11 +55,14 @@ enum class TmuxMessage : std::uint32_t {
     write_done = 308,
 };
 
-/** @brief Describe roles sharing an identical stock message contract. */
+/** @brief Describe roles sharing an identical stock message contract.
+ * @ingroup protocols */
 enum class TmuxMessageDirection { client_to_server, server_to_client, bidirectional };
-/** @brief Describe descriptor ownership required by one stock message. */
+/** @brief Describe descriptor ownership required by one stock message.
+ * @ingroup protocols */
 enum class TmuxDescriptorRule { forbidden, required };
-/** @brief Name payload layouts whose host-ABI validation belongs to the stock codec. */
+/** @brief Name payload layouts whose host-ABI validation belongs to the stock codec.
+ * @ingroup protocols */
 enum class TmuxPayloadLayout {
     empty,
     host_u32,
@@ -76,7 +80,8 @@ enum class TmuxPayloadLayout {
     opaque_bytes,
 };
 
-/** @brief Declare one role's payload and descriptor contract for a stock message. */
+/** @brief Declare one role's payload and descriptor contract for a stock message.
+ * @ingroup protocols */
 struct TmuxMessageContract {
     /** @brief Host-ABI payload layout validated before role-specific behavior. */
     TmuxPayloadLayout payload;
@@ -84,7 +89,8 @@ struct TmuxMessageContract {
     TmuxDescriptorRule descriptor;
 };
 
-/** @brief Declare one stock message's identity and role-specific wire contracts. */
+/** @brief Declare one stock message's identity and role-specific wire contracts.
+ * @ingroup protocols */
 struct TmuxMessageDescription {
     TmuxMessage message;   ///< Stable wire identity in the selected profile.
     std::string_view name; ///< Source-level name retained for diagnostics and evidence.

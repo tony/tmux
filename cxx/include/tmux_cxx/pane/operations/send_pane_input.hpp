@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed pane.send_input operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::send_pane_input
+ * @ingroup panes */
 struct SendPaneInput {
     /** @brief Pane identity and copied raw program-input bytes. */
     struct Request {

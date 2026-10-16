@@ -1,0 +1,115 @@
+html {
+  --page-background-color: #f8fafc;
+  --page-foreground-color: #22313d;
+  --page-link-color: #275886;
+  --page-visited-link-color: #275886;
+  --page-external-link-color: #275886;
+  --header-background-color: #f0f4f8;
+  --header-separator-color: #ced8e2;
+  --title-background-color: #f8fafc;
+  --title-separator-color: #ced8e2;
+  --group-header-color: #22313d;
+  --group-header-separator-color: #ced8e2;
+  --nav-background-color: #f0f4f8;
+  --nav-foreground-color: #22313d;
+  --nav-text-normal-color: #22313d;
+  --nav-border-color: #ced8e2;
+  --nav-splitbar-bg-color: #ced8e2;
+  --memdecl-background-color: #f0f4f8;
+  --memdecl-foreground-color: #536474;
+  --memdecl-border-color: #ced8e2;
+  --memdef-title-background-color: #f0f4f8;
+  --memdef-proto-background-color: #f0f4f8;
+  --memdef-proto-text-color: #22313d;
+  --memdef-border-color: #ced8e2;
+  --font-family-normal: "Segoe UI", Ubuntu, Cantarell, system-ui, sans-serif;
+  --font-family-title: var(--font-family-normal);
+  --font-family-nav: var(--font-family-normal);
+  --font-family-monospace: "Cascadia Code", "DejaVu Sans Mono", monospace;
+}
+
+html.dark-mode {
+  --page-background-color: #18232d;
+  --page-foreground-color: #e0e8ef;
+  --page-link-color: #a6ccec;
+  --page-visited-link-color: #a6ccec;
+  --page-external-link-color: #a6ccec;
+  --header-background-color: #1e2d39;
+  --header-separator-color: #3c5060;
+  --title-background-color: #18232d;
+  --title-separator-color: #3c5060;
+  --group-header-color: #e0e8ef;
+  --group-header-separator-color: #3c5060;
+  --nav-background-color: #1e2d39;
+  --nav-foreground-color: #e0e8ef;
+  --nav-text-normal-color: #e0e8ef;
+  --nav-border-color: #3c5060;
+  --nav-splitbar-bg-color: #3c5060;
+  --memdecl-background-color: #1e2d39;
+  --memdecl-foreground-color: #bacbd8;
+  --memdecl-border-color: #3c5060;
+  --memdef-title-background-color: #1e2d39;
+  --memdef-proto-background-color: #1e2d39;
+  --memdef-proto-text-color: #e0e8ef;
+  --memdef-border-color: #3c5060;
+}
+
+body, table, div, p, dl {
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+#projectname { font-size: 24px; font-weight: 650; letter-spacing: -0.03em; }
+#projectbrief { font-size: 13px; }
+#titlearea { padding: 12px 20px; box-sizing: border-box; }
+#nav-tree { padding-top: 12px; }
+#nav-tree .item { padding: 3px 0; }
+#nav-tree .label { font-family: var(--font-family-nav); font-size: 14px; }
+#side-nav { width: 280px !important; }
+#splitbar { display: none; }
+#doc-content { margin-left: 280px !important; }
+div.contents { margin: 28px 36px; max-width: 72rem; }
+.contents > p, .textblock > p { max-width: 76ch; }
+div.header { background: var(--page-background-color); padding: 24px 36px 12px; }
+div.title { margin: 0; font-size: 30px; line-height: 1.25; font-weight: 650; letter-spacing: -0.025em; }
+h1 { font-size: 25px; margin-top: 1.7em; }
+h2, h2.groupheader { font-size: 21px; margin-top: 1.6em; font-weight: 600; }
+h3 { font-size: 17px; }
+code, .memname, .memItemLeft, .memItemRight { font-size: 13px; }
+div.fragment { padding: 14px 18px; border-radius: 5px; overflow-x: auto; }
+.memproto { box-shadow: none; overflow-x: auto; }
+.memdoc { box-shadow: none; padding: 14px 18px; }
+.memtitle { font-size: 17px; }
+.memberdecls td { padding-top: 6px; padding-bottom: 6px; }
+.memItemRight { white-space: normal; overflow-wrap: anywhere; }
+.memItemLeft { text-align: left; white-space: nowrap; }
+.mdescLeft, .mdescRight { font-size: 14px; }
+/* Type names already link to the full contract, including brief-only pages. */
+.mdescRight a[href$="#details"] { display: none; }
+table.markdownTable { width: 100%; border-collapse: collapse; margin: 18px 0; }
+table.markdownTable td, table.markdownTable th { padding: 12px 16px; text-align: left; border: 0; border-bottom: 1px solid var(--header-separator-color); }
+table.markdownTable th { background: var(--header-background-color); color: var(--page-foreground-color); }
+table.markdownTable tr { background: transparent; }
+a:focus-visible, input:focus-visible { outline: 2px solid var(--page-link-color); outline-offset: 3px; }
+
+@media (max-width: 900px) {
+  div.contents { margin: 20px; }
+  div.header { padding: 20px; }
+  table.markdownTable td, table.markdownTable th { padding: 8px; }
+}
+
+@media (max-width: 640px) {
+  body { overflow: auto; }
+  #top, #nav-path { position: static; }
+  #top { height: auto !important; }
+  #side-nav { position: static; width: auto !important; height: auto !important; float: none; }
+  #nav-tree { height: auto !important; max-height: 12rem; overflow: auto; padding-bottom: 12px; }
+  #splitbar, #nav-sync { display: none; }
+  #doc-content { margin-left: 0 !important; height: auto !important; overflow: visible; }
+  #projectbrief { max-width: 18rem; }
+  #titlearea tr, #titlearea td { display: block; }
+  #projectrow { height: auto; }
+  #MSearchBox { position: relative; inset: auto; margin: 0; }
+  dark-mode-toggle { top: auto; bottom: 12px; }
+  div.title { font-size: 26px; }
+}

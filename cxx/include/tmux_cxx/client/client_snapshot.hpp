@@ -7,7 +7,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Copy one client's attachment and terminal size without exposing live resources. */
+/** @brief Copy one client's attachment and terminal size without exposing live resources.
+ * @ingroup clients */
 struct ClientSnapshot {
     /** @brief Stable identity for this server-side client lifetime. */
     ClientId id;

@@ -5,7 +5,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Move a copy cursor by counted relative cell steps. */
+/** @brief Move a copy cursor by counted relative cell steps.
+ * @ingroup panes */
 struct MoveCopyCursor {
     /** @brief Own a pane target and validated copy-mode arguments until server execution. */
     struct Request {

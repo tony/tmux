@@ -7,7 +7,8 @@
 
 namespace tmux_cxx {
 /** @brief Copy session-owned current and previous membership selection without changing shared
- * windows. */
+ * windows.
+ * @ingroup sessions */
 struct SessionWindowSelectionSnapshot {
     /** @brief Server lifetime owning these memberships. */
     std::string server_instance;

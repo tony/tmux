@@ -7,7 +7,8 @@
 #include <optional>
 
 namespace tmux_cxx {
-/** @brief Declare creation of a shared window, its first membership, and one owned PTY program. */
+/** @brief Declare creation of a shared window, its first membership, and one owned PTY program.
+ * @ingroup windows */
 struct CreateWindow {
     /** @brief Create an unselected window with explicit values or engine-owned creation defaults.
      */

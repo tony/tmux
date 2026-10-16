@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed client.resize operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::resize_client
+ * @ingroup clients */
 struct ResizeClient {
     /** @brief Identify the attached client whose retained TTY must be remeasured. */
     struct Request {

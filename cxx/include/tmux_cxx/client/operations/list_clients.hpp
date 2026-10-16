@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed client.list operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::clients
+ * @ingroup clients */
 struct ListClients {
     /** @brief Argument-free materialized client observation. */
     struct Request {};

@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Begin character selection at the frozen copy cursor. */
+/** @brief Begin character selection at the frozen copy cursor.
+ * @ingroup panes */
 struct BeginCopySelection {
     /** @brief Own a pane target until server execution. */
     struct Request {

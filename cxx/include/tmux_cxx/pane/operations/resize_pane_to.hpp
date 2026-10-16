@@ -6,7 +6,8 @@
 #include <optional>
 
 namespace tmux_cxx {
-/** @brief Describe pane.resize_to and its stable native identity. */
+/** @copybrief tmux_cxx::ResizePaneTo::execute
+ * @ingroup panes */
 struct ResizePaneTo {
     /** @brief Identify a pane and at least one positive absolute interior dimension. */
     struct Request {

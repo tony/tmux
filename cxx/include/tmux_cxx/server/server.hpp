@@ -47,7 +47,8 @@ class SessionSelection;
 class SessionActivity;
 class ServerHookTables;
 /** @brief Own persistent sessions and PTYs; mutation belongs to the server thread.
- * Callers must leave child reaping and owned process-group signaling to this server. */
+ * Callers must leave child reaping and owned process-group signaling to this server.
+ * @ingroup server */
 class Server {
   public:
     /** @brief Establish an unpredictable identity for this server lifetime. */

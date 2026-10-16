@@ -6,7 +6,8 @@
 #include <vector>
 
 namespace tmux_cxx {
-/** @brief Describe paste-buffer enumeration and its stable native identity. */
+/** @copybrief tmux_cxx::ListPasteBuffers::execute
+ * @ingroup pastebuffers */
 struct ListPasteBuffers {
     /** @brief Request all retained paste-buffer metadata without a target. */
     struct Request {};

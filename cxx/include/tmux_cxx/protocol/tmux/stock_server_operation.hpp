@@ -10,14 +10,16 @@
 namespace tmux_cxx {
 class StockServerConnection;
 namespace protocol::tmux {
-/** @brief Declare one typed C++ operation adapted to a stock tmux server command. */
+/** @brief Declare one typed C++ operation adapted to a stock tmux server command.
+ * @ingroup protocols */
 struct StockServerOperationDescription {
     std::string_view name;    ///< Stable tmux operation identity used in failures.
     std::string_view command; ///< Stock command spelling fixed by the operation adapter.
     ConnectionMode mode;      ///< Stock connection mode required by this adapter.
 };
 
-/** @brief Require a typed request and result for an operation adapted to a stock server. */
+/** @brief Require a typed request and result for an operation adapted to a stock server.
+ * @ingroup protocols */
 template <class Operation>
 concept RegisteredStockServerOperation =
     requires(StockServerConnection &connection, typename Operation::Request request) {

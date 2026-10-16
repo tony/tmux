@@ -7,13 +7,16 @@
 #include <variant>
 
 namespace tmux_cxx {
-/** @brief Select server-wide defaults inherited by shared windows without local overrides. */
+/** @brief Select server-wide defaults inherited by shared windows without local overrides.
+ * @ingroup windows */
 struct GlobalWindowOptions {};
 
-/** @brief Select global window defaults or one live shared window's local overrides. */
+/** @brief Select global window defaults or one live shared window's local overrides.
+ * @ingroup windows */
 using WindowOptionTarget = std::variant<GlobalWindowOptions, WindowId>;
 
-/** @brief Describe assignment of one implemented window option through the shared server. */
+/** @brief Describe assignment of one implemented window option through the shared server.
+ * @ingroup windows */
 struct SetWindowOption {
     /** @brief Carry a resolved option owner and its canonical tmux name and value. */
     struct Request {

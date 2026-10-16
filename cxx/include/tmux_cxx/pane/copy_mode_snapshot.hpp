@@ -10,7 +10,8 @@
 #include <vector>
 
 namespace tmux_cxx {
-/** @brief Copy an explicit character selection in frozen backing coordinates. */
+/** @brief Copy an explicit character selection in frozen backing coordinates.
+ * @ingroup panes */
 struct CopySelectionSnapshot {
     /** @brief Absolute backing cell where character selection began. */
     CopyPosition anchor;
@@ -19,7 +20,8 @@ struct CopySelectionSnapshot {
     CopyPosition end;
 };
 
-/** @brief Own the copy viewport, selection, and explicit program or command source evidence. */
+/** @brief Own the copy viewport, selection, and explicit program or command source evidence.
+ * @ingroup panes */
 struct CopyModeStateSnapshot {
     /** @brief Current copy viewport height in character cells. */
     std::uint32_t rows;
@@ -43,7 +45,8 @@ struct CopyModeStateSnapshot {
     std::vector<std::string> lines;
 };
 
-/** @brief Observe one pane's copy mode without borrowing server or backing storage. */
+/** @brief Observe one pane's copy mode without borrowing server or backing storage.
+ * @ingroup panes */
 struct CopyModeSnapshot {
     /** @brief Server instance owning this pane and copy observation. */
     std::string server_instance;

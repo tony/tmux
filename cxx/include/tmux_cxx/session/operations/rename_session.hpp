@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed session.rename operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::rename_session
+ * @ingroup sessions */
 struct RenameSession {
     /** @brief Session identity and replacement name resolved during execution. */
     struct Request {

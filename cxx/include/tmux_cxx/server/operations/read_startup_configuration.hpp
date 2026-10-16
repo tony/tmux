@@ -4,7 +4,8 @@
 #include <tmux_cxx/server/startup_configuration_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe non-destructive observation of server-owned startup configuration. */
+/** @brief Describe non-destructive observation of server-owned startup configuration.
+ * @ingroup server */
 struct ReadStartupConfiguration {
     /** @brief Observe the server's startup state without selecting another file. */
     struct Request {};

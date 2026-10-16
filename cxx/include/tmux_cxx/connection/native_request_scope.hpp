@@ -9,7 +9,8 @@ namespace tmux_cxx {
 class NativeRequestTransport;
 class NativeServerChannel;
 
-/** @brief Describe conservative server effects observed during one native request. */
+/** @brief Describe conservative server effects observed during one native request.
+ * @ingroup connections */
 enum class NativeRequestEffects : std::uint32_t {
     none = 0,             ///< No complete side-effecting request frame was sent.
     possible = 1,         ///< Complete request frame was sent; effects may have occurred.
@@ -17,7 +18,7 @@ enum class NativeRequestEffects : std::uint32_t {
 };
 
 /** @brief Own one request's cancellation, absolute deadline, and conservative effect observations.
- */
+ * @ingroup connections */
 class NativeRequestScope {
   public:
     /** @brief Establish an admission-time deadline from a timeout of 1 through 900 milliseconds. */

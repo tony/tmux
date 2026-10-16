@@ -5,7 +5,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Observe frozen copy state separately from live program terminal facts. */
+/** @brief Observe frozen copy state separately from live program terminal facts.
+ * @ingroup panes */
 struct ReadCopyMode {
     /** @brief Own a pane target until server execution. */
     struct Request {

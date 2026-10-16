@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_event.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed session.read_events operation and its stable native identity. */
+/** @copybrief tmux_cxx::ReadSessionEvents::execute
+ * @ingroup sessions */
 struct ReadSessionEvents {
     /** @brief Owner-qualified next-event position supplied by one observer. */
     struct Request {

@@ -5,7 +5,8 @@
 #include <tmux_cxx/window/window_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Declare selection of a named layout for one shared window. */
+/** @brief Declare selection of a named layout for one shared window.
+ * @ingroup windows */
 struct SelectLayout {
     /** @brief Retain the live window identity and the requested tmux layout preset. */
     struct Request {

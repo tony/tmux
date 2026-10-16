@@ -5,10 +5,12 @@
 #include <string_view>
 
 namespace tmux_cxx {
-/** @brief Select the window's emacs or vi copy-mode key conventions. */
+/** @brief Select the window's emacs or vi copy-mode key conventions.
+ * @ingroup windows */
 enum class WindowModeKeys : std::uint32_t { emacs = 0, vi = 1 };
 
-/** @brief Pair one closed mode-key value with its exact tmux option spelling. */
+/** @brief Pair one closed mode-key value with its exact tmux option spelling.
+ * @ingroup windows */
 struct WindowModeKeysDescription {
     WindowModeKeys mode_keys; ///< Typed copy-mode key convention.
     std::string_view name;    ///< Canonical tmux choice name.

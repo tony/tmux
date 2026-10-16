@@ -4,7 +4,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe pane.status and its stable native query identity. */
+/** @copybrief tmux_cxx::ReadPaneStatus::execute
+ * @ingroup panes */
 struct ReadPaneStatus {
     /** @brief Identify the pane whose retained terminal and completed-program facts are copied. */
     struct Request {

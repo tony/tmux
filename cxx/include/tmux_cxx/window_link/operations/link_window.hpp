@@ -4,7 +4,8 @@
 #include <tmux_cxx/window_link/window_link_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Declare a window membership mutation using server-local window and session identities. */
+/** @brief Declare a window membership mutation using server-local window and session identities.
+ * @ingroup windowlinks */
 struct LinkWindow {
     /** @brief Assign an existing window to an unused index within the destination session. */
     struct Request {

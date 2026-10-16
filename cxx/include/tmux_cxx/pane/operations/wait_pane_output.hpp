@@ -4,7 +4,8 @@
 #include <tmux_cxx/session/session_snapshot.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe the typed pane.wait_output operation and its stable native identity. */
+/** @copybrief tmux_cxx::WaitPaneOutput::execute
+ * @ingroup panes */
 struct WaitPaneOutput {
     /** @brief Pane identity, copied byte pattern, and millisecond deadline. */
     struct Request {

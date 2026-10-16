@@ -5,7 +5,8 @@
 #include <tmux_cxx/protocol/native/operation.hpp>
 
 namespace tmux_cxx {
-/** @brief Describe pane.resize and its stable native identity. */
+/** @copybrief tmux_cxx::ResizePane::execute
+ * @ingroup panes */
 struct ResizePane {
     /** @brief Identify a pane border, movement direction, and maximum cell transfer. */
     struct Request {

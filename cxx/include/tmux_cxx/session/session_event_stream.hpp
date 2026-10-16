@@ -14,7 +14,8 @@ namespace tmux_cxx {
 class NativeServerChannel;
 class ServerConnection;
 
-/** @brief Report discarded session history together with its replacement atomic observation. */
+/** @brief Report discarded session history together with its replacement atomic observation.
+ * @ingroup sessions */
 struct SessionEventGap {
     /** @brief Cursor whose unread session-event prefix is no longer retained. */
     SessionEventCursor missed_from;
@@ -22,10 +23,12 @@ struct SessionEventGap {
     SessionObservation replacement;
 };
 
-/** @brief Deliver one committed session fact or an explicit snapshot recovery boundary. */
+/** @brief Deliver one committed session fact or an explicit snapshot recovery boundary.
+ * @ingroup sessions */
 using SessionEventStreamItem = std::variant<SessionEventRecord, SessionEventGap>;
 
-/** @brief Own one session observer's cursor, buffered batch, cancellation, and recovery path. */
+/** @brief Own one session observer's cursor, buffered batch, cancellation, and recovery path.
+ * @ingroup sessions */
 class SessionEventStream {
   public:
     /** @brief Cancel admitted observation work without changing persistent sessions. */

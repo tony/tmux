@@ -7,7 +7,8 @@
 #include <string>
 
 namespace tmux_cxx {
-/** @brief Consume a remembered signal or own one bounded wait for a named server channel. */
+/** @brief Consume a remembered signal or own one bounded wait for a named server channel.
+ * @ingroup waitchannels */
 struct WaitForSignal {
     /** @brief Retain the exact channel name and optional native wait duration. */
     struct Request {

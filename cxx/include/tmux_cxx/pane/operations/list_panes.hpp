@@ -6,7 +6,8 @@
 #include <vector>
 
 namespace tmux_cxx {
-/** @brief Describe the typed pane.list operation and its stable native identity. */
+/** @copybrief tmux_cxx::Server::panes
+ * @ingroup panes */
 struct ListPanes {
     /** @brief Identify the shared window whose layout is observed. */
     struct Request {
