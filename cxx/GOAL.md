@@ -83,9 +83,18 @@ run still exceeded five minutes after completing 375 of 434 objects. The
 [state dependency checkpoint](docs/progress.md#server-state-dependency-checkpoint)
 records the limited local CPU improvement and the remaining timing failure.
 
-Reduce cold analysis cost before adding more tests. Profile the remaining
-expensive sources by compiler and analyzer phase before choosing another
-dependency change; keep analyzer coverage and budgets intact.
+Pane target resolution now separates observation from membership selection.
+Three paired samples reduced median analyzer CPU time from 14.28 to 4.60
+seconds; existing target tests and all configured gates pass. The
+[membership checkpoint](docs/progress.md#pane-membership-selection-checkpoint)
+records the local result and the still-open cold budget.
+
+Reduce cold analysis cost before adding more tests. Profiles identify
+optional-state analysis as a major cost in pane resize parsing. A separate
+command-declaration dependency probe shows smaller analyzer improvements and
+mixed compiler results. Measure repeatability and affected-source cost before
+adopting that wider change as a timing improvement; keep coverage and budgets
+intact. The research notes retain the necessary direct-consumer includes.
 Other command hooks, explicit firing, observed key command lists, and public
 hook diagnostics remain unfinished. The complete objective extends beyond this
 hook milestone.

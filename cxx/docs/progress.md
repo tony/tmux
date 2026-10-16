@@ -3466,3 +3466,42 @@ changed after the configured gates.
 The next measurement separates compiler and analyzer cost for the remaining
 expensive sources. H4 command hooks and H5 public completion/diagnostics remain
 unfinished, as does the complete application objective.
+
+## Pane membership selection checkpoint
+
+Pane target resolution observes topology before selecting its window membership.
+The private selection helper preserves attached-session priority, current-link
+preference, and ambiguity across containing sessions. Query order and error
+propagation are unchanged; the borrowed result is consumed while the observed
+memberships remain alive. Independent review found no critical or important
+issue.
+
+Three alternating pairs reduced median analyzer CPU time from 14.279633 to
+4.596948 seconds. The ranges were 14.081315–14.288475 and 4.518706–4.656304.
+Compiler CPU medians increased from 0.988337 to 1.046725 seconds. These local
+samples do not prove a whole-gate speedup or resolve the cold-analysis failure.
+
+| Gate | Result | Whole-command seconds |
+|---|---|---:|
+| Focused target, split, zoom, and hook ownership tests | PASS: 16 tests | 0.07 |
+| Mid checks | PASS | 26.30 |
+| Clang, GCC, C++26 matrix | PASS: 472 CTest entries each | 96.40 |
+| Incremental analysis | PASS: 434/434 sources and consumers | 11.60 |
+| Documentation and coverage probes | PASS | 199.38 |
+| Native and binding sanitizers | PASS | 80.65 |
+| Protocol, terminal, and format fuzzing | PASS | 5.18 |
+| Installed Python and Node consumers | PASS | 92.17 |
+| Independent source build and installed C++ consumers | PASS | 163.70 |
+
+All eight configured gates completed sequentially with unchanged tracked
+inputs. Evidence is retained under
+`_build/analysis-investigation/pane-membership/`. The analysis-phase research
+report passes live verification with five captured sources; raw study files
+remain uncommitted.
+
+The initial command-declaration probe replaces registration includes with
+description includes in three isolated commands. All samples compile and
+analyze, but compiler results are mixed and the resize analyzer cost barely
+changes. Production command headers remain unchanged pending broader evidence.
+The prior cold failure at 375 of 434 objects remains unresolved. H4, H5, and
+the complete implementation objective remain active.
