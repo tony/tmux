@@ -131,7 +131,7 @@ def analysis() -> None:
     """Analyze every authored compile command without rebuilding native objects or products."""
     build = ROOT / "_build/analysis"
     analyzer = ROOT / "_build/tools/llvm/bin/clang-tidy"
-    driver = analyzer.with_name("run-clang-tidy")
+    driver = ROOT / "support/run_clang_tidy.py"
     config = ROOT / ".clang-tidy"
     run([str(ROOT / ".venv/bin/cmake"), "--preset", "analysis"])
     expected = {path.resolve() for path in native_sources() if path.suffix == ".cpp"}

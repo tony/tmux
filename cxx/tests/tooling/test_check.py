@@ -210,3 +210,68 @@ def test_analysis_completions_reject_incomplete_or_inconsistent_runs(
             check.verify_analysis_completions(output, sources, command)
     with pytest.raises(RuntimeError, match="analysis completion"):
         check.verify_analysis_completions("", set(), command)
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_analysis_scheduler_preserves_every_result(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fails: bool
+) -> None:
+    """Preserve analysis order and complete evidence when a real analyzer command fails."""
+    root = Path(__file__).resolve().parents[2]
+    monkeypatch.syspath_prepend(str(root / "support"))
+    from support import check
+
+    small = tmp_path / "small.cpp"
+    large = tmp_path / "large.cpp"
+    medium = tmp_path / "medium.cpp"
+    small.write_text("int main() { return 0; }\n")
+    large.write_text(
+        "int main() { int divisor = 0; return 10 / divisor; }\n"
+        if fails
+        else "int main() { return 0; }\n"
+    )
+    with large.open("a") as source:
+        source.write("/*" + "large source " * 50 + "*/\n")
+    medium.write_text("int main() { return 0; } /* additional source text */\n")
+    sources = [small, large, medium]
+    compiler = root / "_build/tools/llvm/bin/clang++"
+    analyzer = compiler.with_name("clang-tidy")
+    config = root / ".clang-tidy"
+    (tmp_path / "compile_commands.json").write_text(
+        json.dumps(
+            [
+                {
+                    "directory": str(tmp_path),
+                    "file": str(source),
+                    "arguments": [str(compiler), "-std=c++23", "-c", str(source)],
+                }
+                for source in sources
+            ]
+        )
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(root / "support/run_clang_tidy.py"),
+            "-j",
+            "1",
+            "-p",
+            str(tmp_path),
+            "-clang-tidy-binary",
+            str(analyzer),
+            "-config-file",
+            str(config),
+            "-quiet",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=0.9,
+    )
+    assert result.returncode == int(fails), result.stdout + result.stderr
+    command = [str(analyzer), f"-p={tmp_path}", "-quiet", f"--config-file={config}"]
+    assert check.verify_analysis_completions(result.stdout, set(sources), command) == set(sources)
+    records = [line for line in result.stdout.splitlines() if line.startswith("[")]
+    assert records[0].endswith(shlex.join([str(large)]))
+    assert ("clang-analyzer-core.DivideZero" in result.stdout) == fails
+    if fails:
+        assert f"{large}: clang-tidy failed with status 1" in result.stdout
