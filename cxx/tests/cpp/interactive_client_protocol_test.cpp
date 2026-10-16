@@ -195,6 +195,75 @@ TEST(InteractiveClientProtocol, SuspensionResumeResizeAndLocalExitAreExplicit) {
     EXPECT_EQ(finished->completed_exit->status, 1);
 }
 
+/** @brief Retain early termination until attachment restoration or command completion is
+ * acknowledged.
+ */
+TEST(InteractiveClientProtocol, EarlyTerminationWaitsForServerOwnership) {
+    for (const auto &profile : {legacy_profile, modern_profile}) {
+        for (const bool attaches : {false, true}) {
+            InteractiveClientProtocol client(profile);
+            ASSERT_TRUE(client.begin({}, attach_arguments));
+            for (int repeat = 0; repeat < 2; ++repeat) {
+                const auto requested = client.request_exit();
+                ASSERT_TRUE(requested);
+                EXPECT_TRUE(requested->empty());
+                EXPECT_EQ(client.phase(), InteractiveClientProtocol::Phase::awaiting);
+            }
+            if (attaches) {
+                const auto ready = client.receive_server_traffic(
+                    encode_imsg(message_number(TmuxMessage::ready), {}, profile));
+                ASSERT_TRUE(ready);
+                EXPECT_TRUE(ready->attachment_started);
+                EXPECT_FALSE(ready->completed_exit);
+                ASSERT_EQ(ready->client_replies.size(), 1U);
+                EXPECT_EQ(ready->client_replies.front().bytes,
+                          encode_imsg(message_number(TmuxMessage::exiting), {}, profile));
+                EXPECT_EQ(client.phase(), InteractiveClientProtocol::Phase::exiting);
+            }
+            const auto completed = client.receive_server_traffic(encode_imsg(
+                message_number(attaches ? TmuxMessage::exited : TmuxMessage::exit), {}, profile));
+            ASSERT_TRUE(completed && completed->completed_exit);
+            EXPECT_EQ(completed->completed_exit->status, 1);
+            EXPECT_EQ(completed->completed_exit->reason, "terminated");
+            EXPECT_EQ(client.phase(), InteractiveClientProtocol::Phase::finished);
+        }
+    }
+}
+
+/** @brief Crossing server departures retain one cancellation handshake without suspension or early
+ * completion. */
+TEST(InteractiveClientProtocol, CrossingDeparturesRetainPendingExit) {
+    for (const auto &profile : {legacy_profile, modern_profile}) {
+        for (const auto message : {TmuxMessage::exit, TmuxMessage::shutdown, TmuxMessage::detach,
+                                   TmuxMessage::detachkill, TmuxMessage::suspend}) {
+            InteractiveClientProtocol client(profile);
+            ASSERT_TRUE(client.begin({}, attach_arguments));
+            ASSERT_TRUE(client.request_exit());
+            auto traffic = encode_imsg(message_number(TmuxMessage::ready), {}, profile);
+            const auto payload =
+                message == TmuxMessage::detach || message == TmuxMessage::detachkill ? Bytes{'s', 0}
+                                                                                     : Bytes{};
+            const auto departure = encode_imsg(message_number(message), payload, profile);
+            traffic.insert(traffic.end(), departure.begin(), departure.end());
+            const auto received = client.receive_server_traffic(traffic);
+            ASSERT_TRUE(received) << received.error().message;
+            ASSERT_EQ(received->client_replies.size(), 1U);
+            EXPECT_EQ(received->client_replies.front().bytes,
+                      encode_imsg(message_number(TmuxMessage::exiting), {}, profile));
+            EXPECT_FALSE(received->suspension_requested || received->completed_exit);
+            const auto repeated = client.receive_server_traffic(departure);
+            ASSERT_TRUE(repeated);
+            EXPECT_TRUE(repeated->client_replies.empty());
+            EXPECT_FALSE(repeated->suspension_requested || repeated->completed_exit);
+            const auto acknowledged = client.receive_server_traffic(
+                encode_imsg(message_number(TmuxMessage::exited), {}, profile));
+            ASSERT_TRUE(acknowledged && acknowledged->completed_exit);
+            EXPECT_EQ(acknowledged->completed_exit->status, 1);
+            EXPECT_EQ(acknowledged->completed_exit->reason, "terminated");
+        }
+    }
+}
+
 /** @brief Refuse arbitrary server file writes and bound cumulative output across readiness turns.
  */
 TEST(InteractiveClientProtocol, StreamAdmissionAndCumulativeOutputAreBounded) {

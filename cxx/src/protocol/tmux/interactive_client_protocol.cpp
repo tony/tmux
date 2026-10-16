@@ -168,11 +168,20 @@ Result<void> InteractiveClientProtocol::handle_server_message(TmuxMessage messag
     case TmuxMessage::ready:
         if (phase() != Phase::awaiting)
             break;
-        outcome.client_replies.push_back(encode_stock_client_frame(profile_, TmuxMessage::resize));
         outcome.attachment_started = true;
-        state_ = Attached{};
+        if (std::get<Awaiting>(state_).exit_requested) {
+            outcome.client_replies.push_back(
+                encode_stock_client_frame(profile_, TmuxMessage::exiting));
+            state_ = Exiting{{1, "terminated"}};
+        } else {
+            outcome.client_replies.push_back(
+                encode_stock_client_frame(profile_, TmuxMessage::resize));
+            state_ = Attached{};
+        }
         return {};
     case TmuxMessage::suspend:
+        if (phase() == Phase::exiting)
+            return {};
         if (phase() != Phase::attached)
             break;
         state_ = Suspended{};
@@ -180,6 +189,8 @@ Result<void> InteractiveClientProtocol::handle_server_message(TmuxMessage messag
         return {};
     case TmuxMessage::detach:
     case TmuxMessage::detachkill:
+        if (phase() == Phase::exiting)
+            return {};
         if (phase() == Phase::awaiting || phase() == Phase::attached ||
             phase() == Phase::suspended) {
             outcome.client_replies.push_back(
@@ -193,13 +204,18 @@ Result<void> InteractiveClientProtocol::handle_server_message(TmuxMessage messag
     case TmuxMessage::exit:
     case TmuxMessage::shutdown:
         if (phase() == Phase::awaiting) {
-            finish(decode_exit(profile_, payload), outcome);
+            finish(std::get<Awaiting>(state_).exit_requested ? Exit{1, "terminated"}
+                                                             : decode_exit(profile_, payload),
+                   outcome);
             return {};
         }
-        if (phase() == Phase::attached || phase() == Phase::suspended) {
+        if (phase() == Phase::attached || phase() == Phase::suspended ||
+            phase() == Phase::exiting) {
             if (message == TmuxMessage::shutdown && !payload.empty())
                 return std::unexpected(
                     TmuxError{TmuxErrorCode::protocol, "attached shutdown payload is not empty"});
+            if (phase() == Phase::exiting)
+                return {};
             auto result = message == TmuxMessage::shutdown ? Exit{1, "server exited"}
                                                            : decode_exit(profile_, payload);
             if (message == TmuxMessage::exit && payload.size() <= profile_.payload_abi.int_bytes)
@@ -271,6 +287,10 @@ InteractiveClientProtocol::receive_server_traffic(std::span<const std::uint8_t> 
 
 Result<std::vector<StockClientFrame>> InteractiveClientProtocol::request_exit() {
     try {
+        if (auto *awaiting = std::get_if<Awaiting>(&state_)) {
+            awaiting->exit_requested = true;
+            return std::vector<StockClientFrame>{};
+        }
         if (phase() == Phase::exiting)
             return std::vector<StockClientFrame>{};
         if (phase() != Phase::attached && phase() != Phase::suspended)

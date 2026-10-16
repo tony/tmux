@@ -1,21 +1,28 @@
 """Exercise the C++ terminal client against owned C++ and pinned stock servers."""
 
+import array
 import fcntl
 import os
 import re
 import selectors
 import signal
+import socket
 import struct
 import subprocess
 import termios
+import tty
 from collections.abc import Generator
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 
 import pytest
 import tmux_cxx
 
-from tests.compat.test_stock_clients import discard_terminal_output, read_terminal_until
+from tests.compat.test_stock_clients import (
+    discard_terminal_output,
+    read_terminal_until,
+    receive_stock_frame,
+)
 from tests.compat.test_stock_reads import owned_read_reference
 from tests.conftest import (
     OwnedServer,
@@ -109,6 +116,70 @@ def client_marker(master: int, client: subprocess.Popen[bytes], marker: bytes) -
             raise
         assert client.stderr is not None
         raise AssertionError(f"{failure}; client stderr: {client.stderr.read()!r}") from None
+
+
+def test_termination_before_ready_waits_for_terminal_release(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Await server restoration before returning borrowed flags when termination precedes READY."""
+    endpoint = tmp_path_factory.mktemp("c-ready") / "socket"
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(str(endpoint))
+        listener.listen()
+        listener.settimeout(0.7)
+        with terminal_client(str(endpoint), "imsg-16-linux-x86_64", "pending") as (
+            master,
+            inspection,
+            client,
+        ):
+            peer, _ = listener.accept()
+            with peer, ExitStack() as descriptors:
+                peer.settimeout(0.7)
+                inbound = bytearray()
+                terminal_descriptors: list[int] = []
+                command_received = False
+                while not command_received:
+                    data, ancillary, flags, _ = peer.recvmsg(65536, socket.CMSG_SPACE(8))
+                    assert data and not flags
+                    for level, kind, payload in ancillary:
+                        assert (level, kind) == (socket.SOL_SOCKET, socket.SCM_RIGHTS)
+                        received = array.array("i")
+                        received.frombytes(payload)
+                        for descriptor in received:
+                            descriptors.callback(os.close, descriptor)
+                            terminal_descriptors.append(descriptor)
+                    inbound.extend(data)
+                    while len(inbound) >= 16:
+                        kind, packed_length, version, _ = struct.unpack("<IIII", inbound[:16])
+                        length = packed_length & 0xFFFF
+                        assert version == 8 and 16 <= length <= 65535
+                        if len(inbound) < length:
+                            break
+                        del inbound[:length]
+                        command_received |= kind == 200
+                assert len(terminal_descriptors) == 2 and not inbound
+                terminal = terminal_descriptors[0]
+                saved_mode = termios.tcgetattr(terminal)
+                saved_flags = fcntl.fcntl(terminal, fcntl.F_GETFL)
+                tty.setraw(terminal, termios.TCSANOW)
+                os.write(terminal_descriptors[1], b"attachment-started")
+                client_marker(master, client, b"attachment-started")
+                client.send_signal(signal.SIGSTOP)
+                _, stopped = os.waitpid(client.pid, os.WUNTRACED)
+                assert os.WIFSTOPPED(stopped)
+                try:
+                    client.send_signal(signal.SIGTERM)
+                    peer.sendall(struct.pack("<IIII", 207, 16, 8, os.getpid()))
+                finally:
+                    client.send_signal(signal.SIGCONT)
+                try:
+                    assert receive_stock_frame(peer) == (205, b"")
+                finally:
+                    termios.tcsetattr(terminal, termios.TCSANOW, saved_mode)
+                    fcntl.fcntl(terminal, fcntl.F_SETFL, saved_flags)
+                peer.sendall(struct.pack("<IIII", 204, 16, 8, os.getpid()))
+                assert client.wait(timeout=0.7) == 1
+                assert not fcntl.fcntl(inspection, fcntl.F_GETFL) & os.O_NONBLOCK
 
 
 @pytest.mark.parametrize(

@@ -526,10 +526,6 @@ class ClientProcess {
                 replies = protocol_.resume();
             }
         } else {
-            if (protocol_.phase() == InteractiveClientProtocol::Phase::awaiting) {
-                return std::unexpected(
-                    TmuxError{TmuxErrorCode::cancelled, "client cancelled before attachment"});
-            }
             replies = protocol_.request_exit();
             if (!deadline_) {
                 deadline_ = Clock::now() + handshake_timeout;

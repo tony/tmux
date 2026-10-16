@@ -39,7 +39,8 @@ class InteractiveClientProtocol {
                                                 std::span<const std::string> arguments);
     /** @brief Validate bounded traffic and advance attachment without reading or writing a TTY. */
     Result<ServerTrafficOutcome> receive_server_traffic(std::span<const std::uint8_t> server_bytes);
-    /** @brief Ask an attached server to restore the terminal and acknowledge process departure. */
+    /** @brief Retain departure until attachment resolves, then await server terminal restoration.
+     */
     Result<std::vector<StockClientFrame>> request_exit();
     /** @brief Notify an attached server after SIGCONT, including resumption from its suspend
      * request. */
@@ -55,7 +56,9 @@ class InteractiveClientProtocol {
     /** @brief Retain no protocol traffic before begin succeeds. */
     struct BeforeBegin {};
     /** @brief Await READY or a command failure while allowing bounded output streams. */
-    struct Awaiting {};
+    struct Awaiting {
+        bool exit_requested = false; ///< Defer cancellation until server ownership is known.
+    };
     /** @brief Retain the active attachment while the server owns terminal input and redraw. */
     struct Attached {};
     /** @brief Await outer-process continuation after a server suspend request. */
