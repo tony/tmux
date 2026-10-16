@@ -9,9 +9,43 @@
 
 #include <algorithm>
 #include <charconv>
+#include <span>
 #include <vector>
 
 namespace tmux_cxx {
+namespace {
+/** @brief Borrow the pane's membership in the attached session, or in its sole containing session.
+ * @details Null means no unambiguous membership; the result borrows from memberships. */
+const WindowLinkSnapshot *pane_window_membership(WindowId window, std::optional<SessionId> attached,
+                                                 std::span<const SessionSnapshot> sessions,
+                                                 std::span<const WindowLinkSnapshot> memberships) {
+    const WindowLinkSnapshot *chosen = nullptr;
+    bool ambiguous = false;
+    for (const auto &session : sessions) {
+        const WindowLinkSnapshot *candidate = nullptr;
+        for (const auto &link : memberships) {
+            if (link.session != session.id || link.window != window)
+                continue;
+            if (candidate == nullptr)
+                candidate = &link;
+            if (link.id == session.link) {
+                candidate = &link;
+                break;
+            }
+        }
+        if (candidate == nullptr)
+            continue;
+        if (attached == session.id)
+            return candidate;
+        if (chosen != nullptr)
+            ambiguous = true;
+        else
+            chosen = candidate;
+    }
+    return ambiguous ? nullptr : chosen;
+}
+} // namespace
+
 std::optional<PaneId> parse_pane_target(std::string_view target) {
     if (target.size() < 2 || target.front() != '%') {
         return std::nullopt;
@@ -63,32 +97,8 @@ Result<ResolvedPaneTarget> resolve_pane_target(commands::CommandInvocation &invo
     }
     if (!observed)
         return std::unexpected(TmuxError{TmuxErrorCode::not_found, "pane no longer exists"});
-    const WindowLinkSnapshot *chosen = nullptr;
-    bool ambiguous = false;
-    for (const auto &session : *sessions) {
-        const WindowLinkSnapshot *candidate = nullptr;
-        for (const auto &link : memberships) {
-            if (link.session != session.id || link.window != observed->window)
-                continue;
-            if (candidate == nullptr)
-                candidate = &link;
-            if (link.id == session.link) {
-                candidate = &link;
-                break;
-            }
-        }
-        if (candidate == nullptr)
-            continue;
-        if (attached == session.id)
-            return ResolvedPaneTarget{*observed,
-                                      commands::CommandTarget{candidate->session, candidate->id,
-                                                              observed->window, observed->id}};
-        if (chosen != nullptr)
-            ambiguous = true;
-        else
-            chosen = candidate;
-    }
-    if (ambiguous || chosen == nullptr)
+    const auto *chosen = pane_window_membership(observed->window, attached, *sessions, memberships);
+    if (chosen == nullptr)
         return ResolvedPaneTarget{*observed, std::nullopt};
     return ResolvedPaneTarget{*observed, commands::CommandTarget{chosen->session, chosen->id,
                                                                  observed->window, observed->id}};
