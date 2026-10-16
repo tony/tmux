@@ -1,6 +1,9 @@
 #include "client/client_key_input.hpp"
+#include "client/client_status.hpp"
 #include "client/client_terminal.hpp"
 #include "client/client_terminal_routing.hpp"
+#include "client/client_view.hpp"
+#include "client/client_view_refresh.hpp"
 #include "client/operations/detach_client_key_binding.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "key_table/key_binding_registry.hpp"
@@ -80,6 +83,19 @@ struct RootFallbackBinding {
     static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
         return KeyBindingEffect::client_selection_changed;
     }
+};
+
+/** @brief Exercise canonical command prerequisites without substituting native wire identities. */
+template <bool Alias> struct CommandDependencyBinding : RootFallbackBinding {
+    static constexpr std::array commands{Alias ? std::string_view{"ls"}
+                                               : std::string_view{"list-sessions"}};
+    ///< Registration fixture referencing a command or its deliberately rejected alias.
+    static constexpr KeyBindingDescription description{.table = "prefix",
+                                                       .key = KeyCode{':'},
+                                                       .command = "dependency-probe",
+                                                       .operations = {},
+                                                       .commands = commands};
+    ///< Metadata-only fixture; inherited execution is not exercised here.
 };
 
 /** @brief Reject an empty support note before the valid root binding reserves its key. */
@@ -169,6 +185,38 @@ TEST(KeyBindingRegistry, StartupValidationPrecedesImmutableLookup) {
     const auto rejected = std::move(invalid).freeze(*operation_catalog);
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
+}
+
+/** @brief Reject missing or alias-only dependencies while retaining the actual canonical command.
+ */
+TEST(KeyBindingRegistry, ValidatesCanonicalCommandDependencies) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    KeyBindingRegistry missing;
+    ASSERT_TRUE(missing.add<CommandDependencyBinding<false>>());
+    const auto unavailable = std::move(missing).freeze(catalogs->native_operations);
+    ASSERT_FALSE(unavailable);
+    EXPECT_EQ(unavailable.error().code, TmuxErrorCode::invalid_argument);
+    KeyBindingRegistry alias;
+    ASSERT_TRUE(alias.add<CommandDependencyBinding<true>>());
+    const auto noncanonical =
+        std::move(alias).freeze(catalogs->native_operations, &catalogs->stock_commands);
+    ASSERT_FALSE(noncanonical);
+    EXPECT_EQ(noncanonical.error().code, TmuxErrorCode::invalid_argument);
+    KeyBindingRegistry valid;
+    ASSERT_TRUE(valid.add<CommandDependencyBinding<false>>());
+    const auto frozen =
+        std::move(valid).freeze(catalogs->native_operations, &catalogs->stock_commands);
+    ASSERT_TRUE(frozen);
+    EXPECT_TRUE(frozen->contains("prefix", KeyCode{':'}));
+    frozen->for_each_binding(
+        /** @brief Check that discovery retains command prerequisites without fabricated wire IDs.
+         */
+        [](const KeyBindingDescription &description) {
+            EXPECT_TRUE(description.operations.empty());
+            ASSERT_EQ(description.commands.size(), 1U);
+            EXPECT_EQ(description.commands.front(), "list-sessions");
+        });
 }
 
 /** @brief Discovery retains borrowed descriptions in table/key order after rejecting an empty
@@ -474,6 +522,7 @@ TEST(ClientTerminalRouting, PermanentActionFailureKeepsAttachmentAndReportsError
     ASSERT_TRUE(retained->mode);
     EXPECT_EQ(retained->display_revision, before->display_revision);
     EXPECT_EQ(retained->mode->lines, before->mode->lines);
+    ASSERT_TRUE(ClientViewRefresh::queue_invalidated(server).empty());
     auto routes = ClientTerminalRouting::capture(server);
     ASSERT_EQ(routes.size(), 1U);
     EXPECT_TRUE(routes.front().output_pending);
@@ -482,7 +531,7 @@ TEST(ClientTerminalRouting, PermanentActionFailureKeepsAttachmentAndReportsError
     EXPECT_EQ(ClientTerminalRouting::route_ready_io(server, *client, *key_tables, 0, POLLOUT),
               ClientTerminalRouteOutcome::routed);
     EXPECT_EQ(failed_binding_calls, 1);
-    std::array<char, 512> message{};
+    std::array<char, 8192> message{};
     const auto received = ::read(master_owner.get(), message.data(), message.size());
     ASSERT_GT(received, 0);
     EXPECT_NE(std::string_view(message.data(), static_cast<std::size_t>(received))
@@ -522,9 +571,29 @@ TEST(ClientTerminal, LatestErrorSurvivesFullOutputQueue) {
     ASSERT_TRUE((*terminal)->activate());
     const std::string view(1048576, 'v');
     ASSERT_TRUE((*terminal)->queue_output(view));
-    (*terminal)->queue_error({TmuxErrorCode::invalid_argument, "superseded error"});
-    (*terminal)->queue_error(
-        {TmuxErrorCode::invalid_argument, "latest\x1b[2J error\x7f\n", "copy-selection"});
+    ClientStatus status;
+    ASSERT_TRUE(status.show_error({TmuxErrorCode::invalid_argument, "superseded error"}));
+    ASSERT_TRUE(status.show_error(
+        {TmuxErrorCode::invalid_argument, "latest\x1b[2J error\x7f\n", "copy-selection"}));
+    const auto size = (*terminal)->size();
+    ClientWindowViewSnapshot window{
+        WindowId{1},
+        1,
+        size,
+        {{{PaneId{1}, 0, 0, size},
+          {size,
+           {},
+           false,
+           true,
+           1,
+           std::vector<terminal::TerminalCell>(static_cast<std::size_t>(size.rows) * size.columns)},
+          true}}};
+    ClientView renderer;
+    renderer.record_queued_redraw(window, size);
+    const auto redraw = renderer.compose_redraw(window, size, status.snapshot());
+    ASSERT_TRUE(redraw);
+    EXPECT_FALSE((*terminal)->queue_output(*redraw));
+    EXPECT_TRUE(renderer.needs_redraw(window, size, status.snapshot()));
     std::size_t zero_budget = 0;
     ASSERT_TRUE((*terminal)->flush_output(zero_budget));
     EXPECT_TRUE((*terminal)->output_pending());
@@ -532,7 +601,13 @@ TEST(ClientTerminal, LatestErrorSurvivesFullOutputQueue) {
     std::string delivered;
     delivered.reserve(view.size() + 512);
     std::array<char, 8192> bytes{};
-    for (unsigned turn = 0; turn < 512 && (*terminal)->output_pending(); ++turn) {
+    for (unsigned turn = 0; turn < 512 && ((*terminal)->output_pending() ||
+                                           renderer.needs_redraw(window, size, status.snapshot()));
+         ++turn) {
+        if (!(*terminal)->output_pending()) {
+            ASSERT_TRUE((*terminal)->queue_output(*redraw));
+            renderer.record_queued_redraw(window, size, status.snapshot());
+        }
         std::size_t budget = 4096;
         ASSERT_TRUE((*terminal)->flush_output(budget));
         for (;;) {
@@ -553,7 +628,7 @@ TEST(ClientTerminal, LatestErrorSurvivesFullOutputQueue) {
     ASSERT_GE(delivered.size(), view.size());
     EXPECT_EQ(std::string_view(delivered).substr(0, view.size()), view);
     const auto error = std::string_view(delivered).substr(view.size());
-    EXPECT_NE(error.find("copy-selection: latest[2J error"), std::string_view::npos);
+    EXPECT_NE(error.find("copy-selection: latest^[[2J error^?^J"), std::string_view::npos);
     EXPECT_EQ(error.find("superseded error"), std::string_view::npos);
     EXPECT_EQ(error.find("latest\x1b[2J"), std::string_view::npos);
     EXPECT_EQ(error.find('\x7f'), std::string_view::npos);

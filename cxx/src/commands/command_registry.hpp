@@ -1,5 +1,6 @@
 #pragma once
 
+#include "client/client_action_catalog.hpp"
 #include "commands/command_catalog.hpp"
 #include "protocol/native/operation_catalog.hpp"
 
@@ -21,7 +22,7 @@ concept RegisteredCommand =
                                   Result<CommandReply>>;
     };
 
-/** @brief Validate stock spellings and native references before freezing command lookup. */
+/** @brief Validate stock spellings and typed prerequisites before freezing command lookup. */
 class CommandRegistry {
   public:
     /** @brief Register one typed command whose immutable description outlives the resulting
@@ -63,9 +64,11 @@ class CommandRegistry {
         };
         return add_registration(StockCommand::description, command_adapter);
     }
-    /** @brief Consume registrations after every command's required native operations are available.
+    /** @brief Consume registrations after every required native operation and client action is
+     * available.
      */
-    Result<CommandCatalog> freeze(const protocol::native::OperationCatalog &operations) &&;
+    Result<CommandCatalog> freeze(const protocol::native::OperationCatalog &operations,
+                                  const ClientActionCatalog &client_actions = {}) &&;
 
   private:
     /** @brief Retain one canonical command before validating and expanding its spellings. */

@@ -503,12 +503,12 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
                 startup_configuration.observe(*event);
             }
         }
-        for (const auto client : ClientViewRefresh::queue_invalidated(server)) {
-            close_stock_client_transport(connections, client);
-        }
         advance_stock_client_protocols(server, connections, api_catalogs->stock_commands,
                                        control_command_sequence);
         dispose_closed_connections(server, connections, now);
+        for (const auto client : ClientViewRefresh::queue_invalidated(server)) {
+            close_stock_client_transport(connections, client);
+        }
         if (initial_stock_descriptor >= 0 && connections.empty() && server.sessions().empty() &&
             (!startup_configuration.started() || startup_configuration.finished()))
             break;
@@ -682,8 +682,9 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
             if (ClientTerminalRouting::route_ready_io(
                     server, client_routes[i].client_id, api_catalogs->key_tables,
                     poll_descriptors[client_offset + 2 * i].revents,
-                    poll_descriptors[client_offset + 2 * i + 1].revents) ==
-                ClientTerminalRouteOutcome::failed) {
+                    poll_descriptors[client_offset + 2 * i + 1].revents,
+                    TerminalKeyDecoder::Clock::now(),
+                    &api_catalogs->stock_commands) == ClientTerminalRouteOutcome::failed) {
                 close_stock_client_transport(connections, client_routes[i].client_id);
             }
         }

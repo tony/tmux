@@ -1,5 +1,6 @@
 #pragma once
 
+#include "client/client_action.hpp"
 #include "commands/command.hpp"
 
 #include <tmux_cxx/protocol/native/operation.hpp>
@@ -23,5 +24,7 @@ struct CommandDescription {
     bool default_command = false; ///< Select this command for argument-free stock startup.
     std::span<const std::string_view> notes{};
     ///< Entity-owned support facts whose storage outlives the catalog.
+    std::span<const ClientActionId> client_actions{};
+    ///< Client-local prerequisites, independent of native wire exposure.
 };
 } // namespace tmux_cxx::commands

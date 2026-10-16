@@ -207,8 +207,10 @@ TEST(ClientView, PromptAdmissionPreservesFrozenPaneChanges) {
     ASSERT_TRUE(initial);
     ASSERT_TRUE(rendered.ingest_program_output(*initial));
     client.view.record_queued_redraw(window, {2, 8});
-    ASSERT_TRUE(client.begin_prompt({}));
-    auto status = client.status_snapshot();
+    auto lease = client.status.begin_prompt({});
+    ASSERT_TRUE(lease);
+    ASSERT_TRUE(*lease);
+    auto status = client.status.snapshot();
     const auto opened = client.view.compose_redraw(window, {2, 8}, status);
     ASSERT_TRUE(opened);
     EXPECT_EQ(opened->find("\x1b[2J"), std::string::npos);
@@ -232,8 +234,8 @@ TEST(ClientView, PromptAdmissionPreservesFrozenPaneChanges) {
     ASSERT_TRUE(pane.terminal.ingest_program_output("\rNEW"));
     window.panes.front().screen = pane.screen_snapshot();
     EXPECT_FALSE(client.view.needs_redraw(window, {2, 8}, status));
-    ASSERT_EQ(client.handle_prompt_key({'x'}, history).value(), PromptKeyResult::changed);
-    status = client.status_snapshot();
+    ASSERT_EQ(client.status.handle_prompt_key({'x'}, history).value(), PromptKeyResult::changed);
+    status = client.status.snapshot();
     const auto edited = client.view.compose_redraw(window, {2, 8}, status);
     ASSERT_TRUE(edited);
     EXPECT_EQ(edited->find("\x1b[?1049h"), std::string::npos);
@@ -247,11 +249,13 @@ TEST(ClientView, PromptAdmissionPreservesFrozenPaneChanges) {
     ++resized.window_revision;
     EXPECT_TRUE(client.view.needs_redraw(resized, {2, 8}, status));
 
-    ASSERT_TRUE(client.clear_prompt());
-    ASSERT_TRUE(client.begin_prompt({}));
-    EXPECT_TRUE(client.view.needs_redraw(window, {2, 8}, client.status_snapshot()));
-    ASSERT_TRUE(client.clear_prompt());
-    status = client.status_snapshot();
+    ASSERT_TRUE(client.status.clear_prompt());
+    lease = client.status.begin_prompt({});
+    ASSERT_TRUE(lease);
+    ASSERT_TRUE(*lease);
+    EXPECT_TRUE(client.view.needs_redraw(window, {2, 8}, client.status.snapshot()));
+    ASSERT_TRUE(client.status.clear_prompt());
+    status = client.status.snapshot();
     ASSERT_TRUE(client.view.needs_redraw(window, {2, 8}, status));
     const auto restored = client.view.compose_redraw(window, {2, 8}, status);
     ASSERT_TRUE(restored);

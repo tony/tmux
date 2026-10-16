@@ -50,7 +50,12 @@ def terminal_server(
 
 @contextmanager
 def terminal_client(
-    socket: str, profile: str | None, target: str, *, stock_binary: str | None = None
+    socket: str,
+    profile: str | None,
+    target: str,
+    *,
+    stock_binary: str | None = None,
+    startup_commands: tuple[str, ...] = (),
 ) -> Generator[tuple[int, int, subprocess.Popen[bytes]]]:
     """Own a real terminal attachment and verify complete terminal restoration after its exit."""
     master, slave = os.openpty()
@@ -68,6 +73,7 @@ def terminal_client(
             arguments = [stock_binary, "-N", "-f", "/dev/null", "-S", socket]
             environment = stock_fixture_environment(stock_binary)
         arguments.extend(["attach", "-t", target])
+        arguments.extend(startup_commands)
         environment["TERM"] = "xterm-256color"
         with subprocess.Popen(
             arguments,

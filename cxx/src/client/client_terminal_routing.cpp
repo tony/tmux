@@ -10,29 +10,16 @@ namespace {
 constexpr short route_failure = POLLERR | POLLHUP | POLLNVAL; ///< Terminal route closure events.
 }
 
-Result<void> ClientTerminalRouting::report_command_error(Server &server, ClientId client_id,
-                                                         const TmuxError &error) {
-    const auto entry = server.state_->clients.find(client_id);
-    if (entry == server.state_->clients.end()) {
-        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
-    }
-    auto &client = *entry->second;
-    if (!client.terminal || !client.terminal->active()) {
-        return std::unexpected(TmuxError{TmuxErrorCode::closed, "client has no active terminal"});
-    }
-    client.terminal->queue_error(error);
-    return {};
-}
-
 std::vector<ClientTerminalRoute> ClientTerminalRouting::capture(const Server &server) {
     std::vector<ClientTerminalRoute> routes;
     for (const auto &[client_id, client] : server.state_->clients) {
         if (client->session && client->terminal && client->terminal->active()) {
-            routes.push_back(
-                {client_id, client->terminal->input_descriptor(),
-                 client->terminal->output_descriptor(), client->key_input.read_capacity() != 0,
-                 client->terminal->output_pending(), client->key_input.routing_deferred(),
-                 client->key_input.next_key_deadline()});
+            routes.push_back({client_id, client->terminal->input_descriptor(),
+                              client->terminal->output_descriptor(),
+                              client->key_input.read_capacity() != 0,
+                              client->terminal->output_pending(),
+                              client->key_input.routing_deferred(client->status.has_prompt()),
+                              client->key_input.next_key_deadline(client->status.has_prompt())});
         }
     }
     return routes;
@@ -40,7 +27,8 @@ std::vector<ClientTerminalRoute> ClientTerminalRouting::capture(const Server &se
 
 ClientTerminalRouteOutcome ClientTerminalRouting::route_ready_io(
     Server &server, ClientId client_id, const key_table::KeyTableCatalog &key_tables,
-    short input_events, short output_events, TerminalKeyDecoder::Clock::time_point now) {
+    short input_events, short output_events, TerminalKeyDecoder::Clock::time_point now,
+    const commands::CommandCatalog *command_catalog) {
     const auto client_entry = server.state_->clients.find(client_id);
     if (client_entry == server.state_->clients.end() || !client_entry->second->session ||
         !client_entry->second->terminal || !client_entry->second->terminal->active()) {
@@ -97,12 +85,13 @@ ClientTerminalRouteOutcome ClientTerminalRouting::route_ready_io(
             server, client_id,
             {session_entry->first, link_entry->first, window_entry->first, pane_entry->first},
             *prefix_keys, pane_entry->second->client_program_input_capacity(), key_tables,
-            pane_table, now);
+            pane_table, now, command_catalog);
         if (!key_input) {
             if (!client.key_input.failed_action_consumed()) {
                 return ClientTerminalRouteOutcome::failed;
             }
-            client.terminal->queue_error(key_input.error());
+            if (!client.status.show_error(key_input.error()))
+                return ClientTerminalRouteOutcome::failed;
             outcome = ClientTerminalRouteOutcome::action_failed;
             continue;
         }

@@ -45,7 +45,7 @@ std::vector<ClientId> ClientViewRefresh::queue_invalidated(Server &server) {
             continue;
         }
         const auto viewport = client->terminal->size();
-        const auto status = client->status_snapshot();
+        const auto status = client->status.snapshot();
         if (!client->view.needs_redraw(window_view, viewport, status)) {
             continue;
         }

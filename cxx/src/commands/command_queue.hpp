@@ -49,6 +49,16 @@ class CommandQueue {
     /** @brief Prepare independent requests and copy their context before atomic bounded admission.
      */
     Result<void> enqueue(const CommandList &list, CommandContext context, CommandSource source);
+    /** @brief Admit ordered lists atomically with one context and their original failure groups.
+     */
+    Result<void> enqueue(std::span<const CommandList> lists, CommandContext context,
+                         CommandSource source);
+    /** @brief Admit atomically and observe this root independently of other queued submissions. */
+    Result<CommandCompletion> enqueue_observed(const CommandList &list, CommandContext context,
+                                               CommandSource source);
+    /** @brief Observe all members and inserted descendants as one atomic admission. */
+    Result<CommandCompletion> enqueue_observed(std::span<const CommandList> lists,
+                                               CommandContext context, CommandSource source);
     /** @brief Admit one ordered preparation error without discarding earlier submissions. */
     Result<void> enqueue_error(TmuxError error, CommandSource source);
     /** @brief Execute or resume one head, publishing accepted children before retirement or
@@ -86,6 +96,8 @@ class CommandQueue {
         std::size_t remaining_items;                    ///< Direct items retaining this context.
         std::list<Admission>::iterator completion_root; ///< Original submission's retained owner.
         std::size_t outstanding_items; ///< Root-only count including every inserted descendant.
+        std::shared_ptr<CommandCompletionState>
+            completion{}; ///< Allocated only for observed roots.
     };
     /** @brief Own one command or diagnostic and retire its suspension before its context. */
     struct Item {
@@ -122,12 +134,17 @@ class CommandQueue {
     };
     /** @brief Check item and byte capacity including the active turn's accepted child batches. */
     bool has_capacity(std::size_t items, std::size_t bytes) const noexcept;
-    /** @brief Prepare request and context nodes before accepting their complete batch.
+    /** @brief Bound all lists before preparing requests with one shared admission context. */
+    Result<Batch> prepare(std::span<const CommandList> lists, CommandContext context,
+                          CommandSource source);
+    /** @brief Publish a complete admission with an optional externally observed completion value.
      */
-    static Batch prepare(const CommandList &list, CommandContext context, CommandSource source);
-    /** @brief Stage a whole child list after the executing head without changing published order.
+    Result<void> admit(std::span<const CommandList> lists, CommandContext context,
+                       CommandSource source,
+                       std::shared_ptr<CommandCompletionState> completion = {});
+    /** @brief Stage ordered child lists after the executing head without changing published order.
      */
-    Result<void> insert(const CommandList &list, CommandContext context);
+    Result<void> insert(std::span<const CommandList> lists, CommandContext context);
     /** @brief Stage every ungrouped file cause atomically after earlier accepted child batches. */
     Result<void>
     insert_source_file_diagnostics(std::vector<configuration::SourceFileDiagnostic> diagnostics);

@@ -1,8 +1,12 @@
+#include "client/operations/display_message_command.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_list.hpp"
 #include "commands/command_queue.hpp"
 #include "commands/command_registry.hpp"
 #include "protocol/native/operation_registry.hpp"
+#include "server/api_catalogs.hpp"
+#include "session/operations/has_session_command.hpp"
+#include "window_link/operations/select_window_command.hpp"
 
 #include <tmux_cxx/paste_buffer/operations/set_paste_buffer.hpp>
 #include <tmux_cxx/server/server.hpp>
@@ -169,7 +173,10 @@ struct InsertionState {
         wait; ///< Optional existing test-owned readiness and resource lease.
     std::optional<commands::CommandContext> replacement; ///< Explicit child-local context change.
     std::optional<commands::CommandInvocation>
-        saved_invocation;          ///< Invalid-borrow rejection probe.
+        saved_invocation;                                  ///< Invalid-borrow rejection probe.
+    std::optional<commands::CommandCompletion> completion; ///< Observed root when requested.
+    bool observe_completion = false;  ///< Retain the executing root without retaining its queue.
+    bool share_child_context = false; ///< Admit all members together with one mutable context.
     bool save_invocation = false;  ///< Capture a copy solely to test insertion between queue turns.
     bool insert_on_resume = false; ///< Delay insertion until a ready continuation receives context.
     bool insert_while_waiting = false;  ///< Accept a batch during an incomplete readiness turn.
@@ -199,10 +206,16 @@ struct InsertProbeCommand {
     }
     /** @brief Request each child batch in order while allowing the parent to handle rejection. */
     static void insert_children(commands::CommandInvocation &invocation, InsertionState &state) {
-        for (const auto &child : state.children) {
-            const auto inserted = invocation.insert(child, invocation.context);
+        if (state.share_child_context) {
+            const auto inserted = invocation.insert(state.children, invocation.context);
             state.admissions.push_back(inserted ? std::nullopt
                                                 : std::optional{inserted.error().code});
+        } else {
+            for (const auto &child : state.children) {
+                const auto inserted = invocation.insert(child, invocation.context);
+                state.admissions.push_back(inserted ? std::nullopt
+                                                    : std::optional{inserted.error().code});
+            }
         }
         if (!state.source_file_causes.empty()) {
             const auto inserted =
@@ -216,6 +229,12 @@ struct InsertProbeCommand {
     static Result<commands::CommandReply> execute(commands::CommandInvocation &invocation,
                                                   Request request) {
         auto &state = *request.state;
+        if (state.observe_completion) {
+            auto completion = invocation.completion();
+            if (!completion)
+                return std::unexpected(completion.error());
+            state.completion = std::move(*completion);
+        }
         if (state.save_invocation)
             state.saved_invocation.emplace(invocation);
         const auto stored = invocation.server.set_paste_buffer(request.label, request.label);
@@ -666,12 +685,14 @@ TEST(CommandQueue, InsertedBatchesWaitBehindParentAndPrecedeItsSuffix) {
     ASSERT_TRUE(grandchild);
     const auto child_state = std::make_shared<InsertionState>();
     child_state->children.push_back(*grandchild);
+    child_state->observe_completion = true;
     InsertProbeCommand::current = child_state;
     auto child = commands::CommandList::from_control_text(*catalog, "probe-insert child");
     auto second = commands::CommandList::from_control_text(*catalog, "pw second second");
     ASSERT_TRUE(child && second);
     const auto parent_state = std::make_shared<InsertionState>();
     parent_state->children = {*child, *second};
+    parent_state->observe_completion = true;
     parent_state->wait = std::make_shared<AwaitState>();
     InsertProbeCommand::current = parent_state;
     auto parent =
@@ -681,11 +702,15 @@ TEST(CommandQueue, InsertedBatchesWaitBehindParentAndPrecedeItsSuffix) {
     Server server;
     commands::CommandQueue queue;
     commands::CommandQueue sibling;
-    ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
+    const auto completion = queue.enqueue_observed(*parent, {}, commands::CommandSource::startup);
+    ASSERT_TRUE(completion);
     ASSERT_TRUE(sibling.enqueue(*sibling_list, {}, commands::CommandSource::submitted));
     const auto fired = next_command_event(queue, server);
     ASSERT_TRUE(fired.outcome);
     EXPECT_FALSE(fired.list_finished);
+    ASSERT_TRUE(parent_state->completion);
+    EXPECT_EQ(*parent_state->completion, *completion);
+    EXPECT_EQ(completion->state(), commands::CommandCompletionState::pending);
     ASSERT_EQ(parent_state->admissions.size(), 2U);
     ASSERT_FALSE(parent_state->admissions[0]);
     ASSERT_FALSE(parent_state->admissions[1]);
@@ -705,17 +730,23 @@ TEST(CommandQueue, InsertedBatchesWaitBehindParentAndPrecedeItsSuffix) {
     ASSERT_TRUE(resumed.outcome);
     EXPECT_EQ(resumed.kind, commands::CommandQueueEventKind::resumed);
     EXPECT_FALSE(resumed.list_finished);
+    EXPECT_EQ(completion->state(), commands::CommandCompletionState::pending);
     for (const auto label : {"child", "grandchild", "second", "third", "fourth", "suffix"}) {
         const auto event = next_command_event(queue, server);
         ASSERT_TRUE(event.outcome) << label;
         EXPECT_EQ(event.outcome->output, label);
         EXPECT_EQ(event.source, commands::CommandSource::startup);
         EXPECT_EQ(event.list_finished, std::string_view(label) == "suffix");
+        EXPECT_EQ(completion->state(), std::string_view(label) == "suffix"
+                                           ? commands::CommandCompletionState::finished
+                                           : commands::CommandCompletionState::pending);
         const auto stored = server.read_paste_buffer(label);
         ASSERT_TRUE(stored) << label;
         EXPECT_EQ(*stored, label);
     }
     EXPECT_TRUE(queue.empty());
+    ASSERT_TRUE(child_state->completion);
+    EXPECT_EQ(*child_state->completion, *completion);
     EXPECT_EQ(parent_state->wait->executions, 1U);
     EXPECT_EQ(parent_state->wait->retirements, 1U);
 }
@@ -731,6 +762,7 @@ TEST(CommandQueue, ParentFailureKeepsInsertedChildrenAndTheirCompletionBoundary)
     const auto state = std::make_shared<InsertionState>();
     state->children.push_back(*child);
     state->fail_after_insertion = true;
+    state->observe_completion = true;
     InsertProbeCommand::current = state;
     const auto parent =
         commands::CommandList::from_control_text(*catalog, "probe-insert parent; pw skipped never");
@@ -738,7 +770,8 @@ TEST(CommandQueue, ParentFailureKeepsInsertedChildrenAndTheirCompletionBoundary)
     Server server;
     commands::CommandQueue queue;
     ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
-    ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::submitted));
+    const auto pruned = queue.enqueue_observed(*parent, {}, commands::CommandSource::submitted);
+    ASSERT_TRUE(pruned);
     ASSERT_TRUE(queue.enqueue_error({TmuxErrorCode::invalid_argument, "retained diagnostic"},
                                     commands::CommandSource::submitted));
     ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
@@ -746,11 +779,15 @@ TEST(CommandQueue, ParentFailureKeepsInsertedChildrenAndTheirCompletionBoundary)
     ASSERT_FALSE(failed.outcome);
     EXPECT_EQ(failed.outcome.error().operation, "probe-insert");
     EXPECT_FALSE(failed.list_finished);
+    EXPECT_EQ(pruned->state(), commands::CommandCompletionState::finished);
+    ASSERT_TRUE(state->completion);
+    EXPECT_EQ(state->completion->state(), commands::CommandCompletionState::pending);
     const auto inserted = next_command_event(queue, server);
     ASSERT_TRUE(inserted.outcome);
     EXPECT_EQ(inserted.outcome->output, "child");
     EXPECT_EQ(inserted.source, commands::CommandSource::startup);
     EXPECT_TRUE(inserted.list_finished);
+    EXPECT_EQ(state->completion->state(), commands::CommandCompletionState::finished);
     const auto diagnostic = next_command_event(queue, server);
     ASSERT_FALSE(diagnostic.outcome);
     EXPECT_EQ(diagnostic.outcome.error().message, "retained diagnostic");
@@ -809,6 +846,59 @@ TEST(CommandQueue, InsertionBoundsIncludeEarlierAcceptedBatches) {
         ASSERT_TRUE(queue.enqueue(*last, {}, commands::CommandSource::submitted));
         ASSERT_TRUE(next_command_event(queue, server).outcome);
         EXPECT_TRUE(queue.empty());
+    }
+}
+
+/** @brief Reject every member when their combined item or byte charge exceeds available capacity.
+ */
+TEST(CommandQueue, MemberAdmissionRejectsWholeBatchAtBothBounds) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    for (const bool byte_bound : {false, true}) {
+        SCOPED_TRACE(byte_bound ? "member bytes" : "member items");
+        const auto first = commands::CommandList::from_arguments(
+            *catalog,
+            std::vector<std::string>{"pw", "forbidden", std::string(byte_bound ? 40000 : 1, 'a')});
+        const auto second = commands::CommandList::from_arguments(
+            *catalog,
+            std::vector<std::string>{"pw", "forbidden2", std::string(byte_bound ? 40000 : 1, 'b')});
+        ASSERT_TRUE(first && second);
+        const auto state = std::make_shared<InsertionState>();
+        state->children = {*first, *second};
+        state->share_child_context = true;
+        InsertProbeCommand::current = state;
+        const auto parent = commands::CommandList::from_control_text(
+            *catalog, "probe-insert parent; pw suffix suffix");
+        const auto filler = commands::CommandList::from_arguments(
+            *catalog,
+            std::vector<std::string>{"pw", "filler", std::string(byte_bound ? 64000 : 1, 'f')});
+        ASSERT_TRUE(parent && filler);
+        Server server;
+        commands::CommandQueue queue;
+        const auto completion =
+            queue.enqueue_observed(*parent, {}, commands::CommandSource::submitted);
+        ASSERT_TRUE(completion);
+        for (unsigned index = 0; index < (byte_bound ? 3U : 253U); ++index)
+            ASSERT_TRUE(queue.enqueue(*filler, {}, commands::CommandSource::submitted));
+        const auto rejected =
+            queue.enqueue_observed(state->children, {}, commands::CommandSource::submitted);
+        ASSERT_FALSE(rejected);
+        EXPECT_EQ(rejected.error().code, TmuxErrorCode::backpressure);
+        ASSERT_TRUE(next_command_event(queue, server).outcome);
+        EXPECT_EQ(state->admissions,
+                  (std::vector<std::optional<TmuxErrorCode>>{TmuxErrorCode::backpressure}));
+        EXPECT_EQ(completion->state(), commands::CommandCompletionState::pending);
+        const auto suffix = next_command_event(queue, server);
+        ASSERT_TRUE(suffix.outcome);
+        EXPECT_EQ(suffix.outcome->output, "suffix");
+        EXPECT_TRUE(suffix.list_finished);
+        EXPECT_EQ(completion->state(), commands::CommandCompletionState::finished);
+        while (!queue.empty())
+            ASSERT_TRUE(next_command_event(queue, server).outcome);
+        EXPECT_FALSE(server.read_paste_buffer("forbidden"));
+        EXPECT_FALSE(server.read_paste_buffer("forbidden2"));
+        EXPECT_TRUE(server.read_paste_buffer("filler"));
+        EXPECT_TRUE(server.read_paste_buffer("suffix"));
     }
 }
 
@@ -896,6 +986,84 @@ TEST(CommandQueue, InsertedContextsRemainIndependentAndDelayStartupCompletion) {
         EXPECT_EQ(event.list_finished, index == 2);
     }
     EXPECT_TRUE(queue.empty());
+}
+
+/** @brief Share target changes across waiting members and their failures while isolating the
+ * caller.
+ */
+TEST(CommandQueue, InsertedMembersShareTargetsAcrossWaitsAndFailures) {
+    const auto api = build_server_api_catalogs();
+    ASSERT_TRUE(api);
+    commands::CommandRegistry registry;
+    ASSERT_TRUE(registry.add<InsertProbeCommand>());
+    ASSERT_TRUE(registry.add<AwaitProbeCommand>());
+    ASSERT_TRUE(registry.add<SelectWindowCommand>());
+    ASSERT_TRUE(registry.add<HasSessionCommand>());
+    ASSERT_TRUE(registry.add<DisplayMessageCommand>());
+    const auto catalog = std::move(registry).freeze(api->native_operations);
+    ASSERT_TRUE(catalog);
+    for (const bool fail_first : {false, true}) {
+        SCOPED_TRACE(fail_first ? "failed member" : "successful member");
+        Server server;
+        const auto session = server.create_session("members", "/bin/cat");
+        ASSERT_TRUE(session);
+        ASSERT_TRUE(server.rename_window(session->window, "first"));
+        const auto second = server.create_window(session->id, 1, "second", "/bin/cat");
+        ASSERT_TRUE(second);
+        const auto ready = std::make_shared<AwaitState>();
+        AwaitProbeCommand::current = ready;
+        const auto first_member = commands::CommandList::from_control_text(
+            *catalog, fail_first ? "select-window -t members:1; probe-wait; "
+                                   "has-session -t absent; display-message -p forbidden"
+                                 : "select-window -t members:1; probe-wait");
+        const auto second_member = commands::CommandList::from_control_text(
+            *catalog, "display-message -p '#{window_name}'");
+        ASSERT_TRUE(first_member && second_member);
+        const auto state = std::make_shared<InsertionState>();
+        state->children = {*first_member, *second_member};
+        state->share_child_context = true;
+        InsertProbeCommand::current = state;
+        const auto parent = commands::CommandList::from_control_text(
+            *catalog, "probe-insert parent; display-message -p '#{window_name}'");
+        ASSERT_TRUE(parent);
+        const commands::CommandContext context{
+            .current = commands::CommandTarget{session->id, session->link, session->window,
+                                               session->pane}};
+        commands::CommandQueue queue;
+        const auto completion =
+            queue.enqueue_observed(*parent, context, commands::CommandSource::submitted);
+        ASSERT_TRUE(completion);
+        ASSERT_TRUE(next_command_event(queue, server).outcome);
+        ASSERT_TRUE(next_command_event(queue, server).outcome);
+        ASSERT_TRUE(next_command_event(queue, server).outcome);
+        ASSERT_TRUE(queue.waiting());
+        EXPECT_FALSE(queue.advance_one(server));
+        EXPECT_EQ(completion->state(), commands::CommandCompletionState::pending);
+        ASSERT_TRUE(server.select_window(session->link));
+        ready->ready = true;
+        const auto resumed = next_command_event(queue, server);
+        ASSERT_TRUE(resumed.outcome);
+        EXPECT_EQ(resumed.kind, commands::CommandQueueEventKind::resumed);
+        if (fail_first) {
+            const auto failed = next_command_event(queue, server);
+            ASSERT_FALSE(failed.outcome);
+            EXPECT_EQ(failed.outcome.error().operation, "has-session");
+            EXPECT_FALSE(failed.list_finished);
+        }
+        const auto member = next_command_event(queue, server);
+        ASSERT_TRUE(member.outcome);
+        EXPECT_EQ(member.outcome->output, "second\n");
+        EXPECT_FALSE(member.list_finished);
+        EXPECT_EQ(completion->state(), commands::CommandCompletionState::pending);
+        const auto caller = next_command_event(queue, server);
+        ASSERT_TRUE(caller.outcome);
+        EXPECT_EQ(caller.outcome->output, "first\n");
+        EXPECT_TRUE(caller.list_finished);
+        EXPECT_EQ(completion->state(), commands::CommandCompletionState::finished);
+        EXPECT_TRUE(queue.empty());
+        EXPECT_EQ(ready->executions, 1U);
+        EXPECT_EQ(ready->retirements, 1U);
+    }
 }
 
 /** @brief Insert on readiness with a fresh invocation and cancel published children with the head.
@@ -1003,5 +1171,72 @@ TEST(CommandQueue, EscapingExceptionsKeepAcceptedChildrenAndReleaseTheTurn) {
     const auto unqueued = direct.insert(*child, context);
     ASSERT_FALSE(unqueued);
     EXPECT_EQ(unqueued.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_EQ(direct.completion().error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_EQ(state->saved_invocation->completion().error().code, TmuxErrorCode::invalid_argument);
+}
+
+/** @brief Keep each observed admission pending independently of earlier and later queue work. */
+TEST(CommandQueue, CompletionIgnoresEarlierAndLaterAdmissions) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    const auto first = commands::CommandList::from_control_text(*catalog, "pw first first");
+    const auto second = commands::CommandList::from_control_text(*catalog, "pw second second");
+    const auto third = commands::CommandList::from_control_text(*catalog, "pw third third");
+    ASSERT_TRUE(first && second && third);
+    Server server;
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*first, {}, commands::CommandSource::startup));
+    const auto observed = queue.enqueue_observed(*second, {}, commands::CommandSource::submitted);
+    const auto later = queue.enqueue_observed(*third, {}, commands::CommandSource::submitted);
+    ASSERT_TRUE(observed && later);
+    EXPECT_NE(*observed, *later);
+    EXPECT_EQ(observed->state(), commands::CommandCompletionState::pending);
+    EXPECT_TRUE(next_command_event(queue, server).list_finished);
+    EXPECT_EQ(observed->state(), commands::CommandCompletionState::pending);
+    EXPECT_FALSE(server.read_paste_buffer("second"));
+    EXPECT_TRUE(next_command_event(queue, server).list_finished);
+    EXPECT_EQ(*server.read_paste_buffer("second"), "second");
+    EXPECT_EQ(observed->state(), commands::CommandCompletionState::finished);
+    EXPECT_EQ(later->state(), commands::CommandCompletionState::pending);
+    queue.clear();
+    EXPECT_EQ(observed->state(), commands::CommandCompletionState::finished);
+    EXPECT_EQ(later->state(), commands::CommandCompletionState::cancelled);
+    EXPECT_FALSE(server.read_paste_buffer("third"));
+}
+
+/** @brief Cancel unretired roots on queue destruction while preserving completed observations. */
+TEST(CommandQueue, CompletionOutlivesQueueWithoutRetainingWork) {
+    const auto catalog = probe_catalog();
+    ASSERT_TRUE(catalog);
+    const auto work = commands::CommandList::from_control_text(*catalog, "pw retained value");
+    const auto tail = commands::CommandList::from_control_text(*catalog, "pw tail tail");
+    const auto empty = commands::CommandList::from_configuration_text(*catalog, "", "empty.conf");
+    ASSERT_TRUE(work && tail && empty);
+    std::optional<commands::CommandCompletion> finished;
+    std::optional<commands::CommandCompletion> cancelled;
+    Server server;
+    {
+        commands::CommandQueue queue;
+        const auto no_work = queue.enqueue_observed(std::array{*empty, *empty}, {},
+                                                    commands::CommandSource::startup);
+        ASSERT_TRUE(no_work);
+        EXPECT_EQ(no_work->state(), commands::CommandCompletionState::finished);
+        EXPECT_TRUE(queue.empty());
+        auto first = queue.enqueue_observed(std::array{*empty, *work, *empty, *tail}, {},
+                                            commands::CommandSource::submitted);
+        ASSERT_TRUE(first);
+        finished = std::move(*first);
+        EXPECT_FALSE(next_command_event(queue, server).list_finished);
+        EXPECT_EQ(finished->state(), commands::CommandCompletionState::pending);
+        EXPECT_TRUE(next_command_event(queue, server).list_finished);
+        auto second = queue.enqueue_observed(std::array{*work, *tail}, {},
+                                             commands::CommandSource::submitted);
+        ASSERT_TRUE(second);
+        cancelled = std::move(*second);
+        EXPECT_NE(*finished, *cancelled);
+    }
+    EXPECT_EQ(finished->state(), commands::CommandCompletionState::finished);
+    EXPECT_EQ(cancelled->state(), commands::CommandCompletionState::cancelled);
+    EXPECT_EQ(*server.read_paste_buffer("retained"), "value");
 }
 } // namespace tmux_cxx

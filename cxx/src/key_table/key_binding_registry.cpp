@@ -1,4 +1,5 @@
 #include "key_table/key_binding_registry.hpp"
+#include "commands/command_catalog.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -14,9 +15,9 @@ Result<void> KeyBindingRegistry::add_registration(KeyBindingDescription descript
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "key binding description is incomplete"});
     }
-    if (description.operations.empty()) {
+    if (description.operations.empty() && description.commands.empty()) {
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                         "key binding requires at least one operation",
+                                         "key binding requires an operation or command",
                                          std::string(description.command)});
     }
     for (const auto note : description.notes) {
@@ -39,6 +40,14 @@ Result<void> KeyBindingRegistry::add_registration(KeyBindingDescription descript
                                              std::string(description.command)});
         }
     }
+    for (std::size_t index = 0; index < description.commands.size(); ++index) {
+        const auto name = description.commands[index];
+        const auto preceding = description.commands.first(index);
+        if (name.empty() || std::ranges::find(preceding, name) != preceding.end())
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "empty or duplicate command prerequisite",
+                                             std::string(description.command)});
+    }
     const auto duplicate = std::ranges::find_if(
         registrations_,
         /** @brief Match one existing registration by its tmux table and normalized key. */
@@ -55,13 +64,23 @@ Result<void> KeyBindingRegistry::add_registration(KeyBindingDescription descript
 }
 
 Result<KeyTableCatalog>
-KeyBindingRegistry::freeze(const protocol::native::OperationCatalog &operations) && {
+KeyBindingRegistry::freeze(const protocol::native::OperationCatalog &operations,
+                           const commands::CommandCatalog *command_catalog) && {
     registration_closed_ = true;
     if (registrations_.empty()) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "key binding registry is empty"});
     }
     for (const auto &registration : registrations_) {
+        for (const auto name : registration.description.commands) {
+            if (!command_catalog || std::ranges::find(command_catalog->descriptions(), name,
+                                                      &commands::CommandDescription::name) ==
+                                        command_catalog->descriptions().end())
+                return std::unexpected(
+                    TmuxError{TmuxErrorCode::invalid_argument,
+                              "key binding requires an unavailable canonical command",
+                              std::string(registration.description.command)});
+        }
         for (const auto operation : registration.description.operations) {
             if (!operations.contains(operation)) {
                 return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,

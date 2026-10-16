@@ -1,5 +1,6 @@
 #pragma once
 
+#include "commands/command_completion.hpp"
 #include "commands/command_context.hpp"
 #include "configuration/source_file_diagnostic.hpp"
 #include <tmux_cxx/tmux_error.hpp>
@@ -8,6 +9,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -38,6 +40,11 @@ struct CommandInvocation {
      * @details Admission includes waiting and staged work; rejection leaves existing work intact.
      */
     Result<void> insert(const CommandList &list, CommandContext child_context);
+    /** @brief Admit ordered child lists atomically with one context and their original failure
+     * groups. */
+    Result<void> insert(std::span<const CommandList> lists, CommandContext child_context);
+    /** @brief Observe this admission and every descendant during an active queue invocation. */
+    Result<CommandCompletion> completion() const;
     /** @brief Admit all sourced-file causes after accepted children without pruning the caller's
      * group. */
     Result<void>

@@ -30,6 +30,8 @@ struct Server::State {
     std::uint64_t next_session_name_ordinal = 0; ///< Persistent numeric-name allocation counter.
     std::uint64_t session_activity =
         0; ///< Ordered accepted session activity, separate from revisions.
+    std::uint64_t client_activity =
+        0; ///< Ordered accepted client activity, separate from revisions.
     std::uint64_t next_window_identity = 1;      ///< Window identity allocation counter.
     std::uint64_t next_window_link_identity = 1; ///< Window-link identity allocation counter.
     std::uint64_t next_pane_identity = 1;        ///< Pane identity allocation counter.

@@ -1,7 +1,7 @@
 #include "protocol/tmux/accepted_client_protocol.hpp"
 
+#include "client/client_command_output.hpp"
 #include "client/client_command_queue.hpp"
-#include "client/client_terminal_routing.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_catalog.hpp"
 #include "commands/command_list.hpp"
@@ -53,7 +53,8 @@ AcceptedClientProtocol::attached_terminal_admission() {
 
 bool AcceptedClientProtocol::command_queue_runnable(Server &server) const {
     if (!std::holds_alternative<RunningCommandListPhase>(phase_) &&
-        !std::holds_alternative<ControlModePhase>(phase_)) {
+        !std::holds_alternative<ControlModePhase>(phase_) &&
+        !std::holds_alternative<AttachedTerminalPhase>(phase_)) {
         return false;
     }
     if (ServerStartupConfiguration::borrow(server).blocks(client_id_))
@@ -82,10 +83,13 @@ void AcceptedClientProtocol::advance_commands(Server &server,
                                               const commands::CommandCatalog &catalog,
                                               control::CommandSequence &sequence) {
     if (!std::holds_alternative<RunningCommandListPhase>(phase_) &&
-        !std::holds_alternative<ControlModePhase>(phase_)) {
+        !std::holds_alternative<ControlModePhase>(phase_) &&
+        !std::holds_alternative<AttachedTerminalPhase>(phase_)) {
         return;
     }
     if (ServerStartupConfiguration::borrow(server).blocks(client_id_))
+        return;
+    if (attached_terminal_admission() && StockClientLifecycle::departure(server, client_id_))
         return;
     deliver_startup_configuration_causes(server);
     advance_file_reads(server);
@@ -105,6 +109,9 @@ void AcceptedClientProtocol::advance_commands(Server &server,
                                                              : control::CommandOrigin::initial);
         }
         auto event = queue->get().advance_one(server, &catalog);
+        // Departure owns cancellation and the exit handshake, including after this command.
+        if (attached_terminal_admission() && StockClientLifecycle::departure(server, client_id_))
+            return;
         if (!event) {
             break;
         }
@@ -182,6 +189,12 @@ void AcceptedClientProtocol::deliver_command_event(Server &server,
         }
         return;
     }
+    if (std::holds_alternative<AttachedTerminalPhase>(phase_)) {
+        if (auto delivered = ClientCommandOutput::deliver(server, client_id_, event.outcome);
+            !delivered)
+            throw std::runtime_error(delivered.error().message);
+        return;
+    }
     auto *running = std::get_if<RunningCommandListPhase>(&phase_);
     if (!running) {
         throw std::logic_error("command queue result has no receiving client role");
@@ -208,19 +221,14 @@ void AcceptedClientProtocol::deliver_command_event(Server &server,
         running->admission.compatibility = std::move(compatibility);
         running->attached = true;
     }
-    if (running->attached && !succeeded) {
-        if (auto reported = ClientTerminalRouting::report_command_error(server, client_id_,
-                                                                        event.outcome.error());
-            !reported) {
-            throw std::runtime_error(reported.error().message);
-        }
+    if (running->attached) {
+        if (auto delivered = ClientCommandOutput::deliver(server, client_id_, event.outcome);
+            !delivered)
+            throw std::runtime_error(delivered.error().message);
         return;
     }
     std::string output = succeeded ? std::move(event.outcome->output)
                                    : std::move(event.outcome.error().message) + "\n";
-    if (running->attached && !output.empty()) {
-        throw std::logic_error("attached command produced undeclared printed output");
-    }
     queue_command_output(std::move(output), succeeded);
 }
 

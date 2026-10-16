@@ -17,11 +17,26 @@ Result<std::size_t> error_bytes(const TmuxError &error) {
     return bytes;
 }
 } // namespace
+Result<CommandCompletion> CommandInvocation::completion() const {
+    if (!queue_ || !queue_->turn_)
+        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                         "completion requires an active queue invocation"});
+    auto &completion = queue_->turn_->head->admission->completion_root->completion;
+    if (!completion)
+        completion = std::make_shared<CommandCompletionState>(CommandCompletionState::pending);
+    return CommandCompletion{completion};
+}
+
 Result<void> CommandInvocation::insert(const CommandList &list, CommandContext child_context) {
+    return insert(std::span{&list, 1}, std::move(child_context));
+}
+
+Result<void> CommandInvocation::insert(std::span<const CommandList> lists,
+                                       CommandContext child_context) {
     if (!queue_ || !queue_->turn_)
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                          "command insertion requires an active queue invocation"});
-    return queue_->insert(list, std::move(child_context));
+    return queue_->insert(lists, std::move(child_context));
 }
 
 Result<void> CommandInvocation::insert_source_file_diagnostics(
@@ -46,31 +61,78 @@ bool CommandQueue::has_capacity(std::size_t items, std::size_t bytes) const noex
            bytes <= command_queue_byte_limit - argument_bytes_ - staged_bytes;
 }
 
-CommandQueue::Batch CommandQueue::prepare(const CommandList &list, CommandContext context,
-                                          CommandSource source) {
+Result<CommandQueue::Batch> CommandQueue::prepare(std::span<const CommandList> lists,
+                                                  CommandContext context, CommandSource source) {
+    std::size_t count = 0;
+    std::size_t bytes = 0;
+    for (const auto &list : lists) {
+        if (list.size() > command_queue_item_limit - count ||
+            list.argument_bytes() > command_queue_byte_limit - bytes)
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
+        count += list.size();
+        bytes += list.argument_bytes();
+    }
+    if (!has_capacity(count, bytes))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
     Batch batch;
-    const auto owner = batch.admissions.insert(
-        batch.admissions.end(), {std::move(context), source, list.size(), {}, list.size()});
+    if (count == 0)
+        return batch;
+    const auto owner = batch.admissions.insert(batch.admissions.end(),
+                                               {std::move(context), source, count, {}, count});
     owner->completion_root = owner;
-    for (const auto &entry : list.entries())
-        batch.items.push_back({owner, entry.group, entry.definition.prepare(),
-                               entry.definition.argument_bytes(), std::nullopt, entry.location});
-    batch.argument_bytes = list.argument_bytes();
+    for (const auto &list : lists)
+        for (const auto &entry : list.entries())
+            batch.items.push_back({owner, entry.group, entry.definition.prepare(),
+                                   entry.definition.argument_bytes(), std::nullopt,
+                                   entry.location});
+    batch.argument_bytes = bytes;
     return batch;
 }
 
 Result<void> CommandQueue::enqueue(const CommandList &list, CommandContext context,
                                    CommandSource source) {
-    if (list.size() == 0)
+    return enqueue(std::span{&list, 1}, std::move(context), source);
+}
+
+Result<void> CommandQueue::enqueue(std::span<const CommandList> lists, CommandContext context,
+                                   CommandSource source) {
+    return admit(lists, std::move(context), source);
+}
+
+Result<CommandCompletion> CommandQueue::enqueue_observed(const CommandList &list,
+                                                         CommandContext context,
+                                                         CommandSource source) {
+    return enqueue_observed(std::span{&list, 1}, std::move(context), source);
+}
+
+Result<CommandCompletion> CommandQueue::enqueue_observed(std::span<const CommandList> lists,
+                                                         CommandContext context,
+                                                         CommandSource source) {
+    auto completion = std::make_shared<CommandCompletionState>(CommandCompletionState::pending);
+    const auto admitted = admit(lists, std::move(context), source, completion);
+    if (!admitted)
+        return std::unexpected(admitted.error());
+    return CommandCompletion{std::move(completion)};
+}
+
+Result<void> CommandQueue::admit(std::span<const CommandList> lists, CommandContext context,
+                                 CommandSource source,
+                                 std::shared_ptr<CommandCompletionState> completion) {
+    auto batch = prepare(lists, std::move(context), source);
+    if (!batch)
+        return std::unexpected(batch.error());
+    if (batch->items.empty()) {
+        if (completion)
+            *completion = CommandCompletionState::finished;
         return {};
-    if (!has_capacity(list.size(), list.argument_bytes()))
-        return std::unexpected(
-            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
-    auto batch = prepare(list, std::move(context), source);
-    item_count_ += batch.items.size();
-    argument_bytes_ += batch.argument_bytes;
-    admissions_.splice(admissions_.end(), batch.admissions);
-    items_.splice(items_.end(), batch.items);
+    }
+    batch->admissions.front().completion = std::move(completion);
+    item_count_ += batch->items.size();
+    argument_bytes_ += batch->argument_bytes;
+    admissions_.splice(admissions_.end(), batch->admissions);
+    items_.splice(items_.end(), batch->items);
     return {};
 }
 
@@ -130,19 +192,18 @@ Result<void> CommandQueue::insert_source_file_diagnostics(
     return {};
 }
 
-Result<void> CommandQueue::insert(const CommandList &list, CommandContext context) {
-    if (list.size() == 0)
-        return {};
-    if (!has_capacity(list.size(), list.argument_bytes()))
-        return std::unexpected(
-            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
+Result<void> CommandQueue::insert(std::span<const CommandList> lists, CommandContext context) {
     const auto owner = turn_->head->admission;
-    auto batch = prepare(list, std::move(context), owner->source);
-    batch.admissions.front().completion_root = owner->completion_root;
-    batch.admissions.front().outstanding_items = 0;
-    turn_->staged.argument_bytes += batch.argument_bytes;
-    turn_->staged.admissions.splice(turn_->staged.admissions.end(), batch.admissions);
-    turn_->staged.items.splice(turn_->staged.items.end(), batch.items);
+    auto batch = prepare(lists, std::move(context), owner->source);
+    if (!batch)
+        return std::unexpected(batch.error());
+    if (batch->items.empty())
+        return {};
+    batch->admissions.front().completion_root = owner->completion_root;
+    batch->admissions.front().outstanding_items = 0;
+    turn_->staged.argument_bytes += batch->argument_bytes;
+    turn_->staged.admissions.splice(turn_->staged.admissions.end(), batch->admissions);
+    turn_->staged.items.splice(turn_->staged.items.end(), batch->items);
     return {};
 }
 
@@ -171,8 +232,11 @@ bool CommandQueue::retire(std::list<Item>::iterator item) noexcept {
     const auto finished = --root->outstanding_items == 0;
     if (owner != root && owner->remaining_items == 0)
         admissions_.erase(owner);
-    if (finished)
+    if (finished) {
+        if (root->completion)
+            *root->completion = CommandCompletionState::finished;
         admissions_.erase(root);
+    }
     return finished;
 }
 
@@ -278,6 +342,9 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server,
 }
 
 void CommandQueue::clear() noexcept {
+    for (const auto &admission : admissions_)
+        if (admission.completion)
+            *admission.completion = CommandCompletionState::cancelled;
     items_.clear();
     admissions_.clear();
     item_count_ = 0;

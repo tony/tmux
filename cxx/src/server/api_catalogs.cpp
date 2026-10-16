@@ -1,5 +1,6 @@
 #include "server/api_catalogs.hpp"
 
+#include "client/operations/open_client_prompt.hpp"
 #include "client/register_commands.hpp"
 #include "client/register_key_bindings.hpp"
 #include "client/register_operations.hpp"
@@ -32,6 +33,9 @@
 
 namespace tmux_cxx {
 Result<ServerApiCatalogs> build_server_api_catalogs() {
+    auto client_actions = ClientActionCatalog::from_actions<OpenClientPrompt>();
+    if (!client_actions)
+        return std::unexpected(client_actions.error());
     protocol::native::OperationRegistry native_registry;
     if (auto registration = register_server_operations(native_registry); !registration) {
         return std::unexpected(registration.error());
@@ -88,7 +92,7 @@ Result<ServerApiCatalogs> build_server_api_catalogs() {
     if (auto registration = register_window_link_commands(command_registry); !registration) {
         return std::unexpected(registration.error());
     }
-    auto command_catalog = std::move(command_registry).freeze(*native_operations);
+    auto command_catalog = std::move(command_registry).freeze(*native_operations, *client_actions);
     if (!command_catalog) {
         return std::unexpected(command_catalog.error());
     }
@@ -110,11 +114,11 @@ Result<ServerApiCatalogs> build_server_api_catalogs() {
         !registration) {
         return std::unexpected(registration.error());
     }
-    auto key_tables = std::move(key_binding_registry).freeze(*native_operations);
+    auto key_tables = std::move(key_binding_registry).freeze(*native_operations, &*command_catalog);
     if (!key_tables) {
         return std::unexpected(key_tables.error());
     }
     return ServerApiCatalogs{std::move(*native_operations), std::move(*command_catalog),
-                             std::move(*key_tables)};
+                             std::move(*key_tables), std::move(*client_actions)};
 }
 } // namespace tmux_cxx

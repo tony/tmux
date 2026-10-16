@@ -1,6 +1,7 @@
 #include <tmux_cxx/client/operations/attach_client.hpp>
 
 #include "client/client.hpp"
+#include "client/client_activity.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/state.hpp"
 #include "session/session_activity.hpp"
@@ -39,6 +40,7 @@ Result<ClientSnapshot> Server::attach_client(ClientId client, SessionId session)
         }
     }
     SessionActivity::record(*this, session);
+    ClientActivity::record(*this, client);
     if (client_state.session == session) {
         return state_->client_snapshot(client_state);
     }

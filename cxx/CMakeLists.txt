@@ -267,9 +267,15 @@ add_library(tmux_cxx_server STATIC
   src/session/session_activity.cpp src/session/session_selection.cpp
   src/client/client.cpp src/client/client_terminal.cpp src/client/client_terminal_routing.cpp
   src/client/client_key_input.cpp
+  src/client/client_activity.cpp src/client/prompt_client_selection.cpp
   src/client/client_prompt.cpp src/client/prompt_history.cpp
+  src/client/client_status.cpp src/client/prompt_edit.cpp
+  src/client/operations/open_client_prompt.cpp
+  src/client/operations/command_prompt_command.cpp
+  src/client/operations/command_prompt_key_binding.cpp
   src/client/client_status_line.cpp
   src/client/client_command_queue.cpp
+  src/client/client_command_output.cpp
   src/client/client_view.cpp src/client/client_view_refresh.cpp src/client/stock_client_lifecycle.cpp
   src/client/register_operations.cpp
   src/client/register_key_bindings.cpp src/client/operations/detach_client_key_binding.cpp
@@ -636,6 +642,8 @@ if(BUILD_TESTING)
     tests/cpp/tmux_protocol_test.cpp tests/cpp/terminal_state_test.cpp tests/cpp/pane_program_input_test.cpp
     tests/cpp/pane_program_test.cpp tests/cpp/pane_pty_io_test.cpp tests/cpp/client_test.cpp
     tests/cpp/client_prompt_test.cpp
+    tests/cpp/prompt_client_selection_test.cpp
+    tests/cpp/prompt_edit_test.cpp
     tests/cpp/paste_buffer_test.cpp)
   target_sources(server_test PRIVATE tests/cpp/interactive_client_protocol_test.cpp
     tests/cpp/stock_client_transport_test.cpp tests/cpp/server_startup_test.cpp)
@@ -705,7 +713,8 @@ if(BUILD_TESTING)
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_clients.py")
     add_test(NAME python-cpp-terminal-client COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-cclient"
-      "${CMAKE_SOURCE_DIR}/tests/compat/test_cpp_terminal_client.py")
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_cpp_terminal_client.py"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_client_prompt.py")
     add_test(NAME python-cpp-server-startup COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-cstart"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_cpp_server_startup.py")

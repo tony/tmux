@@ -5,6 +5,10 @@
 
 #include <concepts>
 
+namespace tmux_cxx::commands {
+class CommandCatalog;
+}
+
 namespace tmux_cxx::key_table {
 /**
  * @brief Require immutable binding metadata and typed operation execution.
@@ -24,9 +28,10 @@ class KeyBindingRegistry {
     template <RegisteredKeyBinding Binding> Result<void> add() {
         return add_registration(Binding::description, &Binding::execute);
     }
-    /** @brief Consume registrations after every binding prerequisite resolves to a native
-     * operation. */
-    Result<KeyTableCatalog> freeze(const protocol::native::OperationCatalog &operations) &&;
+    /** @brief Consume registrations after native operations and canonical command prerequisites
+     * resolve. */
+    Result<KeyTableCatalog> freeze(const protocol::native::OperationCatalog &operations,
+                                   const commands::CommandCatalog *command_catalog = nullptr) &&;
 
   private:
     /** @brief Retain one mutable startup registration until validation completes. */

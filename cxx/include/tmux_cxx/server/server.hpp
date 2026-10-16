@@ -247,6 +247,12 @@ class Server {
   private:
     friend class StockClientLifecycle;
     friend class ClientCommandQueue;
+    friend class ClientCommandOutput;
+    friend class ClientActivity;
+    friend class PromptClientSelection;
+    friend struct OpenClientPrompt;
+    friend struct CommandPromptKeyBinding;
+    friend class ClientKeyInput;
     friend class ServerSourceFiles;
     friend class ServerCommandQueue;
     friend class ServerStartupConfiguration;

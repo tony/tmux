@@ -1,3 +1,5 @@
+#include "client/client_action_catalog.hpp"
+#include "client/operations/open_client_prompt.hpp"
 #include "client/register_commands.hpp"
 #include "client/register_operations.hpp"
 #include "client/stock_client_lifecycle.hpp"
@@ -28,6 +30,23 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Exercise client-action dependency validation independently of command execution. */
+struct ClientActionDependencyCommand : ListSessionsCommand {
+    static constexpr std::array actions{OpenClientPrompt::description.id};
+    ///< Real linked action whose availability must be checked before catalog publication.
+    static constexpr commands::CommandDescription description{.name = "action-dependency",
+                                                              .syntax = "action-dependency",
+                                                              .aliases = {},
+                                                              .operations = {},
+                                                              .client_actions = actions};
+    ///< Registration fixture; inherited command execution is not exercised here.
+};
+
+/** @brief Supply a malformed action identity without introducing an alternate implementation. */
+struct UnnamedClientAction : OpenClientPrompt {
+    static constexpr ClientActionDescription description{{}, ClientActionEffect::prompt};
+    ///< Invalid metadata rejected during immutable catalog construction.
+};
 /** @brief Supply unfamiliar command metadata that must survive canonical and alias registration.
  */
 struct CatalogMetadataCommand : ListSessionsCommand {
@@ -138,6 +157,33 @@ struct UnknownCommandOutput : CreateSessionCommand {
         static_cast<commands::CommandOutput>(255)}; ///< Controlled invalid output metadata.
 };
 } // namespace
+
+/** @brief Require actual linked client actions while preserving native-only command registration.
+ */
+TEST(CommandRegistry, ValidatesClientActionDependencies) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    const auto actions = ClientActionCatalog::from_actions<OpenClientPrompt>();
+    ASSERT_TRUE(actions);
+    EXPECT_TRUE(actions->contains(OpenClientPrompt::description.id));
+    EXPECT_FALSE(actions->contains(ClientActionId{"client.missing"}));
+    EXPECT_FALSE((ClientActionCatalog::from_actions<OpenClientPrompt, OpenClientPrompt>()));
+    EXPECT_FALSE(ClientActionCatalog::from_actions<UnnamedClientAction>());
+    commands::CommandRegistry absent;
+    ASSERT_TRUE(absent.add<ClientActionDependencyCommand>());
+    const auto rejected = std::move(absent).freeze(catalogs->native_operations);
+    ASSERT_FALSE(rejected);
+    EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
+    commands::CommandRegistry present;
+    ASSERT_TRUE(present.add<ClientActionDependencyCommand>());
+    ASSERT_TRUE(present.add<ListSessionsCommand>());
+    const auto catalog = std::move(present).freeze(catalogs->native_operations, *actions);
+    ASSERT_TRUE(catalog);
+    const auto first = catalog->descriptions().front();
+    EXPECT_TRUE(first.operations.empty());
+    ASSERT_EQ(first.client_actions.size(), 1U);
+    EXPECT_EQ(first.client_actions.front(), OpenClientPrompt::description.id);
+}
 
 /** @brief Canonical metadata survives freezing once while aliases retain the same execution
  * identity. */
@@ -455,7 +501,9 @@ TEST(CommandRegistry, AliasesAndValidationShareServerOperations) {
     commands::CommandRegistry command_registry;
     ASSERT_TRUE(register_session_commands(command_registry));
     ASSERT_TRUE(register_client_commands(command_registry));
-    auto command_catalog = std::move(command_registry).freeze(*operation_catalog);
+    const auto actions = ClientActionCatalog::from_actions<OpenClientPrompt>();
+    ASSERT_TRUE(actions);
+    auto command_catalog = std::move(command_registry).freeze(*operation_catalog, *actions);
     ASSERT_TRUE(command_catalog);
     Server server;
     const auto client = StockClientLifecycle::accept(server);

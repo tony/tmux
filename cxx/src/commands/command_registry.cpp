@@ -6,7 +6,8 @@
 namespace tmux_cxx::commands {
 Result<void> CommandRegistry::add_registration(CommandDescription description,
                                                CommandCatalog::CommandAdapter adapter) {
-    if (registration_closed_ || description.name.empty() || description.operations.empty()) {
+    if (registration_closed_ || description.name.empty() ||
+        (description.operations.empty() && description.client_actions.empty())) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "invalid or late command registration"});
     }
@@ -40,6 +41,13 @@ Result<void> CommandRegistry::add_registration(CommandDescription description,
                                              "empty or duplicate required command operation"});
         }
     }
+    for (std::size_t index = 0; index < description.client_actions.size(); ++index) {
+        const auto action = description.client_actions[index];
+        const auto earlier = description.client_actions.first(index);
+        if (action.value.empty() || std::ranges::find(earlier, action) != earlier.end())
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "empty or duplicate required client action"});
+    }
     std::vector<std::string_view> registered_names{description.name};
     registered_names.insert(registered_names.end(), description.aliases.begin(),
                             description.aliases.end());
@@ -64,13 +72,19 @@ Result<void> CommandRegistry::add_registration(CommandDescription description,
     return {};
 }
 
-Result<CommandCatalog>
-CommandRegistry::freeze(const protocol::native::OperationCatalog &operations) && {
+Result<CommandCatalog> CommandRegistry::freeze(const protocol::native::OperationCatalog &operations,
+                                               const ClientActionCatalog &client_actions) && {
     if (registrations_.empty()) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "command catalog is empty"});
     }
     for (const auto &registration : registrations_) {
+        for (const auto action : registration.description.client_actions) {
+            if (!client_actions.contains(action))
+                return std::unexpected(
+                    TmuxError{TmuxErrorCode::invalid_argument,
+                              "command references an unavailable client action"});
+        }
         for (const auto operation : registration.description.operations) {
             if (!operations.contains(operation)) {
                 return std::unexpected(

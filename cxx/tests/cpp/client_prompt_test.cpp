@@ -11,38 +11,61 @@ using key_table::KeyCode;
 using key_table::KeyModifier;
 } // namespace
 
+/** @brief Preserve Unicode diagnostics while replacing invalid bytes and bounding status storage.
+ */
+TEST(ClientStatus, ErrorMessagesRemainLiteralAndBounded) {
+    ClientStatus status;
+    ASSERT_TRUE(
+        status.show_error({TmuxErrorCode::invalid_argument, "bad \xc3\xa9\xff\x1b", "prompt"}));
+    const auto message = status.snapshot();
+    EXPECT_EQ(std::get<ClientMessage>(message.content).text, "prompt: bad \xc3\xa9?\x1b");
+    const auto line = compose_client_status_line(message, 40);
+    ASSERT_TRUE(line);
+    EXPECT_EQ(line->text, "prompt: bad \xc3\xa9?^[");
+    ASSERT_TRUE(status.show_error(
+        {TmuxErrorCode::io, std::string(client_message_byte_limit - 1, 'x') + "\xc3\xa9"}));
+    EXPECT_EQ(std::get<ClientMessage>(status.snapshot().content).text.size(),
+              client_message_byte_limit - 1);
+}
+
 /** @brief Client lifetime revisions survive prompt replacement and rejected messages preserve the
  * visible owner. */
 TEST(ClientStatus, OwnsPromptAndMessageFreshness) {
     Client client(ClientId{1}, 1);
     Client other(ClientId{2}, 1);
     PromptHistory history;
-    ASSERT_TRUE(client.show_message("message").value());
-    const auto message = client.status_snapshot();
+    ASSERT_TRUE(client.status.show_message("message").value());
+    const auto message = client.status.snapshot();
     ASSERT_TRUE(std::holds_alternative<ClientMessage>(message.content));
-    EXPECT_FALSE(client.show_message("message").value());
-    EXPECT_EQ(client.status_snapshot().revision, message.revision);
+    EXPECT_FALSE(client.status.show_message("message").value());
+    EXPECT_EQ(client.status.snapshot().revision, message.revision);
     for (const auto &invalid : {std::string(4097, 'x'), std::string("\xed\xa0\x80")}) {
-        EXPECT_FALSE(client.show_message(invalid));
-        EXPECT_EQ(client.status_snapshot().revision, message.revision);
+        EXPECT_FALSE(client.status.show_message(invalid));
+        EXPECT_EQ(client.status.snapshot().revision, message.revision);
     }
-    ASSERT_TRUE(client.begin_prompt({ClientId{1}}));
-    const auto opened = client.status_snapshot();
+    auto lease = client.status.begin_prompt({ClientId{1}});
+    ASSERT_TRUE(lease);
+    ASSERT_TRUE(*lease);
+    const auto opened = client.status.snapshot();
     ASSERT_TRUE(std::holds_alternative<ClientPromptSnapshot>(opened.content));
     EXPECT_GT(opened.revision, message.revision);
-    EXPECT_FALSE(client.begin_prompt({}));
-    ASSERT_EQ(client.handle_prompt_key({'x'}, history).value(), PromptKeyResult::changed);
-    ASSERT_TRUE(client.show_message("overlay").value());
-    ASSERT_TRUE(std::holds_alternative<ClientMessage>(client.status_snapshot().content));
-    ASSERT_TRUE(client.clear_message());
-    EXPECT_EQ(std::get<ClientPromptSnapshot>(client.status_snapshot().content).text, "x");
-    const auto previous = client.status_snapshot();
-    ASSERT_TRUE(client.clear_prompt());
-    ASSERT_TRUE(client.begin_prompt({}));
-    EXPECT_GT(client.status_snapshot().revision, previous.revision);
-    EXPECT_TRUE(std::get<ClientPromptSnapshot>(client.status_snapshot().content).text.empty());
-    EXPECT_FALSE(other.status_snapshot().active());
-    EXPECT_FALSE(other.handle_prompt_key({'x'}, history));
+    const auto duplicate = client.status.begin_prompt({});
+    ASSERT_TRUE(duplicate);
+    EXPECT_FALSE(*duplicate);
+    ASSERT_EQ(client.status.handle_prompt_key({'x'}, history).value(), PromptKeyResult::changed);
+    ASSERT_TRUE(client.status.show_message("overlay").value());
+    ASSERT_TRUE(std::holds_alternative<ClientMessage>(client.status.snapshot().content));
+    ASSERT_TRUE(client.status.clear_message());
+    EXPECT_EQ(std::get<ClientPromptSnapshot>(client.status.snapshot().content).text, "x");
+    const auto previous = client.status.snapshot();
+    ASSERT_TRUE(client.status.clear_prompt());
+    lease = client.status.begin_prompt({});
+    ASSERT_TRUE(lease);
+    ASSERT_TRUE(*lease);
+    EXPECT_GT(client.status.snapshot().revision, previous.revision);
+    EXPECT_TRUE(std::get<ClientPromptSnapshot>(client.status.snapshot().content).text.empty());
+    EXPECT_FALSE(other.status.snapshot().active());
+    EXPECT_FALSE(other.status.handle_prompt_key({'x'}, history));
 }
 
 /** @brief Literal status composition rejects malformed UTF-8 and cursors inside a scalar. */

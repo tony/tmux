@@ -1,4 +1,5 @@
 #include "client/stock_client_lifecycle.hpp"
+#include "client/client_activity.hpp"
 
 #include "client/client.hpp"
 #include "server/state.hpp"
@@ -75,6 +76,7 @@ Result<void> StockClientLifecycle::resume(Server &server, ClientId client) {
     if (auto resized = server.resize_client(client); !resized)
         return std::unexpected(resized.error());
     SessionActivity::record(server, *state.session);
+    ClientActivity::record(server, client);
     return {};
 }
 
@@ -170,6 +172,9 @@ Result<ClientSnapshot> StockClientLifecycle::depart(Server &server, ClientId cli
     state.departure = cause;
     state.previous_session = state.session;
     state.session.reset();
+    state.status.clear_prompt();
+    state.status.clear_message();
+    state.key_input = ClientKeyInput{};
     state.view.invalidate();
     state.revision = ++server.state_->revision;
     return server.state_->client_snapshot(state);
