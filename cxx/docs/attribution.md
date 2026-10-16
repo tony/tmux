@@ -301,3 +301,8 @@ command-local declarations. Argument escaping reuses `command_display.cpp`.
 Real reference probes cover repeated flag values, grouped presence flags,
 positionals, suspension, and pane-mode fields on both releases. The server
 explicitly exposes the modern pane-window fields to all callers.
+
+Stock rename expansion follows `cmd-rename-session.c` at the pinned revisions;
+`session/operations/rename_session_command.cpp` retains its 2007 ISC notice.
+The C++ adapter uses the existing captured target and format catalogs before
+calling the literal native rename operation.

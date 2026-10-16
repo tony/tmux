@@ -15,6 +15,93 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Owned stock servers compare parsed format facts across real queue suspension.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_command_hook_formats_survive_waits_and_replacement(server: str, fixture: str) -> None:
+    """Retain parsed flags and positionals across waits without leaking formats to the caller."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    fields = (
+        "#{hook}|#{hook_arguments}|#{hook_argument_0}|#{hook_argument_1}|"
+        "#{hook_flag_t}|#{hook_flag_t_0}|#{hook_flag_t_1}|#{hook_flag_t_2}|"
+        "#{hook_session_name}|#{session_name}"
+    )
+    outputs = []
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-g",
+                "after-rename-session",
+                f"display-message -p 'before:{fields}'; wait-for -S entered; "
+                f"wait-for release; display-message -p 'after:{fields}'",
+                environment=environment,
+            )
+            with subprocess.Popen(
+                [
+                    *endpoint,
+                    "rename",
+                    "-tignored",
+                    "-t",
+                    "hooks",
+                    "--",
+                    "name #{session_name}",
+                    ";",
+                    "display-message",
+                    "-p",
+                    f"parent:{fields}",
+                ],
+                env=environment,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            ) as caller:
+                try:
+                    run_stock_command(endpoint, "wait-for", "entered", environment=environment)
+                    assert caller.poll() is None
+                    run_stock_command(
+                        endpoint,
+                        "set-hook",
+                        "-g",
+                        "after-rename-session",
+                        "display-message -p replacement",
+                        environment=environment,
+                    )
+                    run_stock_command(
+                        endpoint,
+                        "rename-session",
+                        "-t",
+                        "name hooks",
+                        "later",
+                        environment=environment,
+                    )
+                    run_stock_command(
+                        endpoint, "wait-for", "-S", "release", environment=environment
+                    )
+                    output, errors = caller.communicate(timeout=0.9)
+                    assert caller.returncode == 0, errors
+                    outputs.append(output)
+                finally:
+                    if caller.poll() is None:
+                        caller.kill()
+                        caller.wait(timeout=0.9)
+    facts = (
+        'after-rename-session|-t ignored -t hooks "name #{session_name}"|'
+        "name #{session_name}||hooks|ignored|hooks|||"
+    )
+    assert (
+        outputs[0]
+        == outputs[1]
+        == (f"before:{facts}name hooks\nafter:{facts}later\nparent:|||||||||later\n").encode()
+    )
+
+
 # Owned stock servers and command clients establish real after-hook ordering.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

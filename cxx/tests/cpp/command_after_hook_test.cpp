@@ -13,6 +13,41 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Expand a stock rename against its target while retaining the unexpanded hook argument. */
+TEST(CommandAfterHooks, RenameFormatsUseTheTargetBeforeMutation) {
+    Server server;
+    const auto target = server.create_session("target", "/bin/cat");
+    const auto caller = server.create_session("caller", "/bin/cat");
+    ASSERT_TRUE(target && caller);
+    ASSERT_TRUE(server.set_hook(SessionHooks{target->id}, "after-rename-session",
+                                "display-message -p '#{hook_argument_0}|#{session_name}'"));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "rename -t target 'new #{session_name}'; display-message -p '#{session_name}'");
+    ASSERT_TRUE(list);
+    commands::CommandContext context;
+    context.current =
+        commands::CommandTarget{caller->id, caller->link, caller->window, caller->pane};
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list, context, commands::CommandSource::submitted));
+    const auto initial = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(initial && initial->outcome);
+    const auto hook = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(hook && hook->outcome);
+    EXPECT_EQ(hook->outcome->output, "new #{session_name}|new target\n");
+    const auto tail = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(tail && tail->outcome);
+    EXPECT_EQ(tail->outcome->output, "caller\n");
+    const auto invalid = commands::CommandList::from_control_text(
+        catalog, "rename -t 'new target' '#{unterminated'");
+    ASSERT_TRUE(invalid);
+    ASSERT_TRUE(queue.enqueue(*invalid, context, commands::CommandSource::submitted));
+    const auto failed = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(failed && !failed->outcome);
+    EXPECT_EQ(failed->outcome.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_TRUE(queue.empty());
+}
+
 /** @brief Preserve parsed command facts across mutations without leaking them into the caller. */
 TEST(CommandAfterHooks, FormatsRetainArgumentsAndStayLocal) {
     Server server;

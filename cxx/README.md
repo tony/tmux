@@ -189,7 +189,8 @@ entity deletion; ordinary entity fields still describe the live command target.
 `display-message -a` lists present fields. Pane hooks include their captured
 window fields under the declared tmux 3.4 adaptation.
 
-The registered rename and window
+Stock renaming expands its replacement format against the targeted session.
+The hook retains the original expression. The registered rename and window
 selection commands accept attached or repeated `-t` values, using the last.
 Other command after-hooks, explicit firing, and public failure diagnostics
 remain unfinished.

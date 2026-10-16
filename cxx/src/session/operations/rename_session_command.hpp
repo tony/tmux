@@ -1,10 +1,13 @@
 #pragma once
 
 #include "commands/command_registry.hpp"
+#include "commands/format_target.hpp"
+#include "commands/tmux_format.hpp"
 #include "session/session.hpp"
 #include <tmux_cxx/session/operations/list_sessions.hpp>
 #include <tmux_cxx/session/operations/rename_session.hpp>
 
+#include <algorithm>
 #include <array>
 
 namespace tmux_cxx {
@@ -17,13 +20,21 @@ struct RenameSessionCommand {
     };
     /** @brief Declared alternate stock spellings for this command. */
     static constexpr std::array<std::string_view, 1> aliases{"rename"};
-    static constexpr std::array operations{
-        RenameSession::description.id,
-        ListSessions::description.id}; ///< Mutation and target facts.
+    static constexpr auto operations =
+        /** @brief Declare rename's mutation together with every target-context format query. */
+        [] {
+            std::array<protocol::native::OperationId, commands::format_target_operations.size() + 1>
+                result{};
+            std::ranges::copy(commands::format_target_operations, result.begin());
+            result.back() = RenameSession::description.id;
+            return result;
+        }(); ///< Mutation and captured format prerequisites.
     /** @brief Naming and targeting guarantees shared with session renaming. */
-    static constexpr std::array<std::string_view, 2> notes{
-        session_name_support, "rename-session requires an exact session name or $identity and one "
-                              "replacement name; implicit targets and other flags are unsupported"};
+    static constexpr std::array<std::string_view, 4> notes{
+        session_name_support, commands::format_expression_support,
+        commands::format_expression_bounds_support,
+        "rename-session expands one replacement format against its exact session target; "
+        "implicit targets and flags other than -t are unsupported"};
     static constexpr std::array flags{
         commands::CommandFlag{'t', commands::CommandFlagArgument::required}};
     ///< Explicit target flag; repeated values preserve tmux's last-value selection.

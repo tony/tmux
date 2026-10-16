@@ -393,6 +393,10 @@ release differences. `pane_hook_formats_include_window` declares that pane
 subjects expose their event-time window fields, matching tmux 3.7 where 3.4
 omits them. The shared server uses one captured subject across callers.
 
+Stock rename expands its replacement expression against the target before
+mutation, while the hook retains that unexpanded expression. Unsupported format
+grammar fails before renaming. Native rename continues to accept a literal name.
+
 Hook text remains charged to its completion root until all descendants
 retire. Selection or admission failures enter bounded diagnostics and preserve
 the primary command result. Runtime hook failures retain ordinary command
