@@ -3423,3 +3423,46 @@ gate repair from startup-lock ownership; all commits remain local.
 The next measurement targets unnecessary complete client and pane definitions
 in `Server::State`. H4 and H5 remain incomplete; this checkpoint does not claim
 full tmux compatibility.
+
+## Server-state dependency checkpoint
+
+`Server::State` forward-declares its owned clients and panes. Construction and
+destruction are defined with the complete types; direct consumers include the
+entity definitions they use. State members, their order, and behavioral method
+bodies are unchanged. Independent review found no remaining correctness or
+dependency findings for this refactor.
+
+Three alternating CPU-pinned pairs of `previous_window.cpp` compilation reduced
+median compiler CPU time from 2.229 to 1.727 seconds and analyzer CPU time from
+2.919 to 2.710 seconds. Analyzer ranges overlap and one pair regressed. These
+local samples do not establish a general speedup or a passing cold-analysis
+budget.
+
+| Gate | Result | Whole-command seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 29.64 |
+| Compiler matrix: Clang, GCC, C++26; 472 CTest entries each | PASS | 276.93 |
+| Documentation: reader/internal output and coverage probes | PASS | 243.31 |
+| Incremental analysis: 434/434 authored sources and consumers | PASS | 67.03 |
+| Cold analysis: 375/434 objects before the deadline | FAIL: timeout | 300.19 |
+| Sanitizers: native and both bindings | PASS | 128.64 |
+| Fuzzing: protocol, terminal, and format boundaries | PASS | 5.37 |
+| Installed Python and Node consumers | PASS | 73.96 |
+| Independent source build and installed C++ consumers | PASS | 122.45 |
+
+The sequential checks verified unchanged source hashes. Cold verification
+removed every authored analysis object while retaining provisioned dependencies
+and configuration. After timeout, no owned checker/build workers or successful
+completion report remained. The earlier cold run completed 309 objects; these
+single runs cannot attribute the difference entirely to the header refactor.
+No coverage, analyzer checks, or time limits changed.
+
+Evidence remains under `_build/analysis-investigation/state-headers/`. The local
+research assessment captures source comparisons, paired measurements, complete
+check records, and the cold failure; its three-source verification passes.
+Raw study files remain uncommitted. Only this checkpoint and `GOAL.md` status
+changed after the configured gates.
+
+The next measurement separates compiler and analyzer cost for the remaining
+expensive sources. H4 command hooks and H5 public completion/diagnostics remain
+unfinished, as does the complete application objective.

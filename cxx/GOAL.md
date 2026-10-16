@@ -67,17 +67,25 @@ The separate local commits each pass their development build, mid checks, and
 full CTest run. Compiler matrices, documentation, sanitizers, fuzzing, installed
 packages, and standalone consumers pass for the combined implementation.
 Analysis now audits dependency-current CMake objects and passes after resuming
-completed work. Cold verification remains failed: invalidating all 434 authored
-objects exceeded the unchanged five-minute budget after completing 309 objects.
+completed work. The earlier cold verification invalidated all 434 authored
+objects and exceeded the unchanged five-minute budget after completing 309.
 The [analysis and startup checkpoint](docs/progress.md#analysis-and-startup-checkpoint)
 records complete incremental coverage, the cold failure, and the verified
 cooperative startup-lock release fix. The
 [hook-format record](docs/progress.md#hook-format-checkpoint) retains its two
 minor review follow-ups.
 
-Reduce cold analysis cost before adding more tests. Measure whether forward
-declarations and out-of-line server-state lifetime definitions remove unnecessary
-client and pane header dependencies; keep analyzer coverage and budgets intact.
+Server state now forward-declares owned clients and panes and defines its
+lifetime functions alongside their complete types. Direct users include the
+entity definitions they require. The compiler matrix, installed consumers,
+and all configured checks pass with unchanged inputs. A separate cold analysis
+run still exceeded five minutes after completing 375 of 434 objects. The
+[state dependency checkpoint](docs/progress.md#server-state-dependency-checkpoint)
+records the limited local CPU improvement and the remaining timing failure.
+
+Reduce cold analysis cost before adding more tests. Profile the remaining
+expensive sources by compiler and analyzer phase before choosing another
+dependency change; keep analyzer coverage and budgets intact.
 Other command hooks, explicit firing, observed key command lists, and public
 hook diagnostics remain unfinished. The complete objective extends beyond this
 hook milestone.
