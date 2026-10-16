@@ -36,7 +36,7 @@ void ServerHookEvents::record(Server &server, const HookDescription &description
         target =
             commands::CommandTarget{snapshot.id, snapshot.link, snapshot.window, snapshot.pane};
     }
-    HookEvent event{description, SessionHookSubject{session, std::move(name)}, target};
+    HookEvent event{{description, SessionHookSubject{session, std::move(name)}, target}};
     enqueue(server, std::move(event));
 }
 
@@ -65,8 +65,8 @@ void ServerHookEvents::record(Server &server, const HookDescription &description
     if (state.command_queue.suppresses_hook_events())
         return;
     const auto &subject = state.windows.at(window);
-    enqueue(server,
-            {description, WindowHookSubject{window, subject.name}, window_target(server, window)});
+    enqueue(server, {{description, WindowHookSubject{window, subject.name},
+                      window_target(server, window)}});
 }
 
 void ServerHookEvents::record(Server &server, const HookDescription &description, PaneId pane) {
@@ -77,17 +77,12 @@ void ServerHookEvents::record(Server &server, const HookDescription &description
     auto target = window_target(server, window.id);
     if (target)
         target->pane = pane;
-    enqueue(server, {description, PaneHookSubject{pane, {window.id, window.name}}, target});
+    enqueue(server, {{description, PaneHookSubject{pane, {window.id, window.name}}, target}});
 }
 
 void ServerHookEvents::enqueue(Server &server, HookEvent event) {
     if (auto admitted = server.state_->command_queue.enqueue(event); !admitted)
-        server.state_->hook_diagnostics.retain(event, std::move(admitted.error()));
-}
-
-void ServerHookEvents::observe(Server &server, const commands::CommandQueueEvent &event) {
-    if (event.hook && !event.outcome)
-        server.state_->hook_diagnostics.retain(*event.hook, event.outcome.error());
+        HookDiagnostics::record(server, event.facts, std::move(admitted.error()));
 }
 
 const HookDiagnostics &ServerHookEvents::diagnostics(const Server &server) noexcept {

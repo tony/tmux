@@ -316,7 +316,8 @@ TEST(HookEvents, FailurePrunesOnlyItsDefinitionAndRetainsDiagnostics) {
     const auto diagnostics = ServerHookEvents::diagnostics(server).records();
     ASSERT_EQ(diagnostics.size(), 1U);
     EXPECT_EQ(diagnostics.front().error.code, TmuxErrorCode::not_found);
-    EXPECT_EQ(std::get<SessionHookSubject>(diagnostics.front().event.subject).name, "committed");
+    EXPECT_EQ(std::get<SessionHookSubject>(diagnostics.front().invocation.subject).name,
+              "committed");
 }
 
 /** @brief A completed failing hook cannot release startup's barrier or populate startup causes. */

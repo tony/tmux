@@ -273,8 +273,8 @@ TEST(HookEvents, SourcedFailuresRetainTheirEventFacts) {
     EXPECT_EQ(diagnostics[0].error.code, TmuxErrorCode::not_found);
     EXPECT_EQ(diagnostics[1].error.code, TmuxErrorCode::invalid_argument);
     for (const auto &diagnostic : diagnostics) {
-        EXPECT_EQ(diagnostic.event.description.name, "session-renamed");
-        const auto &subject = std::get<SessionHookSubject>(diagnostic.event.subject);
+        EXPECT_EQ(diagnostic.invocation.description.name, "session-renamed");
+        const auto &subject = std::get<SessionHookSubject>(diagnostic.invocation.subject);
         EXPECT_EQ(subject.id, session->id);
         EXPECT_EQ(subject.name, "committed");
     }

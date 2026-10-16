@@ -15,6 +15,11 @@ Result<void> CommandRegistry::add_registration(CommandDescription description,
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "command syntax is empty"});
     }
+    if (description.after_hook && (!valid_hook_name(description.after_hook->name) ||
+                                   description.after_hook->scope != HookScope::session))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument,
+                      "command after-hook requires a valid session declaration"});
     for (const auto note : description.notes) {
         if (note.empty())
             return std::unexpected(

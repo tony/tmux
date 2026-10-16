@@ -15,6 +15,84 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Owned stock servers and command clients establish real after-hook ordering.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_rename_after_hook_matches_stock_failure_groups(server: str, fixture: str) -> None:
+    """Preserve primary effects, recursion suppression, and independent hook and caller groups."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        session = connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-t",
+                "hooks",
+                "after-rename-session",
+                "rename-session -t primary inside; has-session -t missing; "
+                "set-buffer -b skipped bad",
+                environment=environment,
+            )
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-t",
+                "hooks",
+                "after-rename-session[7]",
+                "set-buffer -b sibling survived",
+                environment=environment,
+            )
+            result = subprocess.run(
+                [
+                    *endpoint,
+                    "rename",
+                    "-t",
+                    "hooks",
+                    "primary",
+                    ";",
+                    "set-buffer",
+                    "-b",
+                    "caller",
+                    "survived",
+                ],
+                env=environment,
+                capture_output=True,
+                timeout=0.9,
+                check=False,
+            )
+            assert result.returncode == 1, result
+            assert result.stderr, result
+        assert connection.sessions()[0].name == "inside"
+        assert (
+            run_stock_command(
+                reference, "list-sessions", "-F", "#{session_name}", environment=environment
+            )
+            == b"inside\n"
+        )
+        for name in ("sibling", "caller"):
+            assert connection.read_paste_buffer(name) == b"survived"
+            assert (
+                run_stock_command(reference, "show-buffer", "-b", name, environment=environment)
+                == b"survived"
+            )
+        with pytest.raises(tmux_cxx.TmuxError):
+            connection.read_paste_buffer("skipped")
+        connection.set_hook(
+            tmux_cxx.SessionHooks(session.id),
+            "after-rename-session",
+            "set-buffer -b native-wrong bad",
+        )
+        connection.rename_session(session.id, "native")
+        with pytest.raises(tmux_cxx.TmuxError):
+            connection.read_paste_buffer("native-wrong")
+
+
 @contextmanager
 def hook_reference(server: str, binary: str) -> Generator[list[str]]:
     """Own a stock reference socket and persistent session for one bounded comparison."""

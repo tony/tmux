@@ -12,11 +12,13 @@ class CommandDefinition {
      * storage charges. */
     CommandDefinition(std::string name, std::vector<std::string> arguments,
                       std::size_t argument_bytes, Preparation preparation,
-                      ClientContinuation continuation, CommandOutput output)
+                      ClientContinuation continuation, CommandOutput output,
+                      std::optional<HookDescription> after_hook = std::nullopt)
         : name_(std::move(name)),
           arguments_(std::make_shared<const std::vector<std::string>>(std::move(arguments))),
           argument_bytes_(argument_bytes), retained_bytes_(argument_bytes + name_.size() + 1),
-          preparation_(std::move(preparation)), continuation_(continuation), output_(output) {
+          preparation_(std::move(preparation)), continuation_(continuation), output_(output),
+          after_hook_(after_hook) {
         for (const auto &argument : *arguments_)
             retained_bytes_ += argument.size() + 1;
     }
@@ -48,7 +50,8 @@ class CommandDefinition {
     CommandOutput output() const noexcept { return output_; }
     /** @brief Copy the validated typed request into one independently owned execution. */
     PreparedCommand prepare() const {
-        return PreparedCommand{name_, arguments_, preparation_(), continuation_, output_};
+        return PreparedCommand{name_,         arguments_, preparation_(),
+                               continuation_, output_,    after_hook_};
     }
 
   private:
@@ -60,5 +63,7 @@ class CommandDefinition {
     Preparation preparation_;         ///< Const factory owning the validated concrete request.
     ClientContinuation continuation_; ///< Declared successful attachment behavior.
     CommandOutput output_;            ///< Declared successful output behavior.
+    std::optional<HookDescription>
+        after_hook_; ///< Copied declaration with static hook-name storage.
 };
 } // namespace tmux_cxx::commands

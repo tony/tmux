@@ -1,6 +1,5 @@
 #include "server/server_command_queue.hpp"
 
-#include "hook/server_hook_events.hpp"
 #include "server/state.hpp"
 
 namespace tmux_cxx {
@@ -13,7 +12,6 @@ ServerCommandQueue::advance_one(Server &server, const commands::CommandCatalog &
     auto event = borrow(server).advance_one(server, &catalog);
     if (event) {
         server.state_->startup_configuration.observe(*event);
-        ServerHookEvents::observe(server, *event);
     }
     return event;
 }

@@ -2,6 +2,7 @@
 
 #include "client/client_action.hpp"
 #include "commands/command.hpp"
+#include "hook/hook_description.hpp"
 
 #include <tmux_cxx/protocol/native/operation.hpp>
 
@@ -26,5 +27,7 @@ struct CommandDescription {
     ///< Entity-owned support facts whose storage outlives the catalog.
     std::span<const ClientActionId> client_actions{};
     ///< Client-local prerequisites, independent of native wire exposure.
+    std::optional<HookDescription> after_hook{};
+    ///< Command-owned declaration; execution supplies its target when the hook applies.
 };
 } // namespace tmux_cxx::commands

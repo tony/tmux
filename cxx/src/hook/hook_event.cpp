@@ -17,30 +17,15 @@
 #include "hook/hook_event.hpp"
 
 #include "commands/command.hpp"
-#include "hook/server_hook_tables.hpp"
 #include "session/session_selection.hpp"
 
 #include <tmux_cxx/server/server.hpp>
 
 #include <algorithm>
-#include <concepts>
 
 namespace tmux_cxx {
-std::size_t HookEvent::text_bytes() const noexcept {
-    return description.name.size() + 1 +
-           std::visit(
-               /** @brief Charge the copied subject name and its terminator. */
-               [](const auto &value) {
-                   if constexpr (std::same_as<std::decay_t<decltype(value)>, PaneHookSubject>)
-                       return value.window.name.size() + 1;
-                   else
-                       return value.name.size() + 1;
-               },
-               subject);
-}
-
 Result<void> HookEvent::deliver(commands::CommandInvocation &invocation) const {
-    auto selected = target;
+    auto selected = facts.target;
     if (selected) {
         const auto live = commands::command_target_is_live(invocation.server, *selected);
         if (!live)
@@ -60,17 +45,6 @@ Result<void> HookEvent::deliver(commands::CommandInvocation &invocation) const {
                                                    session->pane};
         }
     }
-    auto members = ServerHookTables::select(invocation.server, description, selected);
-    if (!members)
-        return std::unexpected(members.error());
-    std::vector<commands::CommandList> lists;
-    lists.reserve(members->size());
-    for (auto &[index, list] : *members) {
-        (void)index;
-        lists.push_back(std::move(list));
-    }
-    auto context = invocation.context;
-    context.current = selected;
-    return invocation.insert(lists, std::move(context));
+    return insert_hook_commands(invocation, invocation.context.hook, selected);
 }
 } // namespace tmux_cxx

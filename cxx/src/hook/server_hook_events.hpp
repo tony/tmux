@@ -1,6 +1,7 @@
 #pragma once
 
 #include "hook/hook_diagnostics.hpp"
+#include "hook/hook_event.hpp"
 
 namespace tmux_cxx {
 class Server;
@@ -17,8 +18,6 @@ class ServerHookEvents {
     static void record(Server &server, const HookDescription &description, WindowId window);
     /** @brief Capture a pane through its shared window while retaining that pane as the target. */
     static void record(Server &server, const HookDescription &description, PaneId pane);
-    /** @brief Retain failed hook work without changing startup or primary-operation completion. */
-    static void observe(Server &server, const commands::CommandQueueEvent &event);
     /** @brief Borrow bounded hook failures while the server remains alive. */
     static const HookDiagnostics &diagnostics(const Server &server) noexcept;
 

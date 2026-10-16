@@ -1,6 +1,8 @@
 #include "rename_session_command.hpp"
 #include "commands/session_target.hpp"
 
+#include <algorithm>
+
 namespace tmux_cxx {
 Result<RenameSessionCommand::Request>
 RenameSessionCommand::read(std::span<const std::string> arguments) {
@@ -17,10 +19,18 @@ RenameSessionCommand::execute(commands::CommandInvocation &invocation, Request r
     if (!id) {
         return std::unexpected(id.error());
     }
+    const auto sessions = ListSessions::execute(invocation.server, {});
+    if (!sessions)
+        return std::unexpected(sessions.error());
+    const auto target = std::ranges::find(*sessions, *id, &SessionSnapshot::id);
+    if (target == sessions->end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "session no longer exists"});
     auto renamed = RenameSession::execute(invocation.server, {*id, std::move(request.name)});
     if (!renamed) {
         return std::unexpected(renamed.error());
     }
+    invocation.after_hook_target =
+        commands::CommandTarget{target->id, target->link, target->window, target->pane};
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

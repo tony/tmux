@@ -1,10 +1,15 @@
 #include "hook/hook_diagnostics.hpp"
+#include "server/state.hpp"
 
 #include <limits>
 
 namespace tmux_cxx {
-void HookDiagnostics::retain(const HookEvent &event, TmuxError error) {
-    auto bytes = event.text_bytes();
+void HookDiagnostics::record(Server &server, const HookInvocation &invocation, TmuxError error) {
+    server.state_->hook_diagnostics.retain(invocation, std::move(error));
+}
+
+void HookDiagnostics::retain(const HookInvocation &invocation, TmuxError error) {
+    auto bytes = invocation.text_bytes();
     const auto available = hook_diagnostic_byte_limit - bytes_;
     bool fits = records_.size() < hook_diagnostic_count_limit && bytes <= available;
     for (const auto text : {std::string_view(error.message), std::string_view(error.operation),
@@ -20,7 +25,7 @@ void HookDiagnostics::retain(const HookEvent &event, TmuxError error) {
             ++discarded_;
         return;
     }
-    records_.push_back({event, std::move(error)});
+    records_.push_back({invocation, std::move(error)});
     bytes_ += bytes;
 }
 } // namespace tmux_cxx

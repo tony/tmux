@@ -18,7 +18,7 @@ struct ServerApiCatalogs {
     commands::CommandCatalog stock_commands;              ///< Typed stock command lookup.
     key_table::KeyTableCatalog key_tables;                ///< Typed interactive binding lookup.
     ClientActionCatalog client_actions;                   ///< Linked client actions and effects.
-    HookCatalog hooks;                                    ///< Entity-owned hook declarations.
+    HookCatalog hooks; ///< Entity-event and command-owned after-hook declarations.
 };
 
 /** @brief Register every entity API, validate cross-catalog references, and freeze its catalogs.

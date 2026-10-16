@@ -1,4 +1,21 @@
+/*
+ * Copyright (c) 2013 Nicholas Marriott <nicholas.marriott@gmail.com>
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF MIND, USE, DATA OR PROFITS, WHETHER
+ * IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING
+ * OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+
 #include "commands/command_queue.hpp"
+#include "hook/hook_diagnostics.hpp"
 
 #include <iterator>
 
@@ -73,21 +90,26 @@ Result<CommandQueue::Batch> CommandQueue::prepare(std::span<const CommandList> l
         count += list.size();
         bytes += list.retained_bytes();
     }
-    if (!has_capacity(count, bytes))
-        return std::unexpected(
-            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
     Batch batch;
     if (count == 0)
         return batch;
+    const auto hook_bytes =
+        context.hook && (!turn_ || context.hook != turn_->head->admission->context.hook)
+            ? context.hook->text_bytes()
+            : 0;
+    if (hook_bytes > command_queue_byte_limit - bytes || !has_capacity(count, bytes + hook_bytes))
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
     const auto owner = batch.admissions.insert(batch.admissions.end(),
                                                {std::move(context), source, count, {}, count});
     owner->completion_root = owner;
+    owner->hook_bytes = hook_bytes;
     for (const auto &list : lists)
         for (const auto &entry : list.entries())
             batch.items.push_back({owner, entry.group, entry.definition.prepare(),
                                    entry.definition.retained_bytes(), std::nullopt,
                                    entry.location});
-    batch.retained_bytes = bytes;
+    batch.retained_bytes = bytes + hook_bytes;
     return batch;
 }
 
@@ -156,13 +178,13 @@ Result<void> CommandQueue::enqueue_error(TmuxError error, CommandSource source) 
 }
 
 Result<void> CommandQueue::enqueue(HookEvent event) {
-    const auto bytes = event.text_bytes();
+    const auto bytes = event.facts.text_bytes();
     if (!has_capacity(1, bytes))
         return std::unexpected(TmuxError{TmuxErrorCode::backpressure,
                                          "server command queue cannot retain another hook event"});
     auto captured = std::make_shared<const HookEvent>(std::move(event));
     CommandContext context;
-    context.hook = captured;
+    context.hook = {captured, &captured->facts};
     Batch batch;
     const auto owner = batch.admissions.insert(batch.admissions.end(),
                                                {std::move(context), CommandSource::hook, 1, {}, 1});
@@ -236,6 +258,10 @@ void CommandQueue::publish(Turn &turn) noexcept {
     const auto count = turn.staged.items.size();
     const auto tail = std::prev(turn.staged.items.end());
     const auto after = turn.head->insertion_tail.value_or(turn.head);
+    for (auto &admission : turn.staged.admissions) {
+        admission.completion_root->hook_bytes += admission.hook_bytes;
+        admission.hook_bytes = 0;
+    }
     turn.head->admission->completion_root->outstanding_items += count;
     item_count_ += count;
     retained_bytes_ += turn.staged.retained_bytes;
@@ -283,6 +309,31 @@ bool CommandQueue::discard_failed_group() noexcept {
 
 std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server,
                                                            const CommandCatalog *catalog) {
+    auto event = advance_head(server, catalog);
+    if (event && event->hook && !event->outcome)
+        HookDiagnostics::record(server, *event->hook, event->outcome.error());
+    return event;
+}
+
+void CommandQueue::insert_after_hook(const PreparedCommand &command,
+                                     CommandInvocation &invocation) {
+    const auto description = command.after_hook();
+    if (!description || invocation.context.hook || !invocation.after_hook_target)
+        return;
+    auto hook = std::make_shared<const HookInvocation>(
+        HookInvocation{*description,
+                       CommandHookSubject{std::string(command.name()),
+                                          {command.arguments().begin(), command.arguments().end()}},
+                       invocation.after_hook_target});
+    if (auto inserted = insert_hook_commands(invocation, hook, invocation.after_hook_target);
+        !inserted) {
+        inserted.error().operation = description->name;
+        HookDiagnostics::record(invocation.server, *hook, std::move(inserted.error()));
+    }
+}
+
+std::optional<CommandQueueEvent> CommandQueue::advance_head(Server &server,
+                                                            const CommandCatalog *catalog) {
     if (items_.empty() || turn_)
         return std::nullopt;
     Turn turn(*this, items_.begin());
@@ -353,6 +404,9 @@ std::optional<CommandQueueEvent> CommandQueue::advance_one(Server &server,
                 hook};
         }
         auto reply = command.execute(invocation);
+        if (reply && (std::holds_alternative<CommandOutcome>(*reply) ||
+                      std::get<PendingCommand>(*reply).resume))
+            insert_after_hook(command, invocation);
         publish(turn);
         if (!reply) {
             auto error = std::move(reply.error());

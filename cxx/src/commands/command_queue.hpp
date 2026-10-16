@@ -35,8 +35,8 @@ struct CommandQueueEvent {
     Result<CommandOutcome> outcome; ///< Successful output or a recoverable command failure.
     bool list_finished; ///< The original admission and all inserted descendants have retired.
     CommandLocation location{}; ///< Definition origin for clientless configuration diagnostics.
-    std::shared_ptr<const HookEvent>
-        hook{}; ///< Committed facts for hook diagnostics and completion.
+    std::shared_ptr<const HookInvocation>
+        hook{}; ///< Triggering facts for hook diagnostics and completion.
 };
 
 /** @brief Own bounded ordered commands, independent admission contexts, and deferred child lists.
@@ -111,7 +111,7 @@ class CommandQueue {
         std::shared_ptr<CommandCompletionState>
             completion{}; ///< Allocated only for observed roots.
         std::size_t hook_bytes =
-            0; ///< Root-owned event text retained until its last descendant retires.
+            0; ///< Hook text charged to the root until its last descendant retires.
     };
     /** @brief Own one command or diagnostic and retire its suspension before its context. */
     struct Item {
@@ -174,6 +174,11 @@ class CommandQueue {
     /** @brief Prune the head's definition group while retaining independently grouped descendants.
      */
     bool discard_failed_group() noexcept;
+    /** @brief Execute one item while leaving hook diagnostic observation to the queue boundary. */
+    std::optional<CommandQueueEvent> advance_head(Server &server, const CommandCatalog *catalog);
+    /** @brief Select a declared hook once after successful invocation, retaining failures
+     * separately. */
+    void insert_after_hook(const PreparedCommand &command, CommandInvocation &invocation);
     std::list<Admission>
         admissions_; ///< Stable context owners, including retained completion roots.
     std::list<Item>

@@ -37,8 +37,8 @@ struct SetHookCommand {
         ListWindowLinks::description.id, ListPanes::description.id};
     ///< Assignment, inspection, and target prerequisites validated before command publication.
     static constexpr std::array<std::string_view, 4> notes{
-        "set-hook supports registered entity events; explicit firing (-R), command after-hooks, "
-        "and user hook names are unsupported",
+        "set-hook supports registered entity events and after-rename-session; explicit "
+        "firing (-R), other command after-hooks, and user hook names are unsupported",
         "hook targets support exact session names/$ids, session:window[.pane] indices, @window, "
         "%pane, and the queued current target; declaration scope controls irrelevant -w/-p flags",
         "hook indices are 0..2147483647; each owner retains at most 128 names, 256 members, "

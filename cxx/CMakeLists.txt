@@ -341,7 +341,8 @@ add_library(tmux_cxx_server STATIC
   src/commands/command_display.cpp
   src/hook/hook_command_target.cpp
   src/hook/operations/set_hook_command.cpp src/hook/operations/show_hooks_command.cpp
-  src/hook/hook_event.cpp src/hook/hook_diagnostics.cpp src/hook/server_hook_events.cpp
+  src/hook/hook_event.cpp src/hook/hook_invocation.cpp
+  src/hook/hook_diagnostics.cpp src/hook/server_hook_events.cpp
   src/hook/operations/set_hook.cpp src/hook/operations/append_hook.cpp
   src/hook/operations/set_hook_member.cpp src/hook/operations/remove_hook_member.cpp
   src/hook/operations/unset_hook.cpp src/hook/operations/read_hooks.cpp
@@ -630,7 +631,7 @@ if(BUILD_TESTING)
   include(GoogleTest)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
     tests/cpp/command_queue_test.cpp tests/cpp/wait_channel_test.cpp
-    tests/cpp/hook_commands_test.cpp
+    tests/cpp/hook_commands_test.cpp tests/cpp/command_after_hook_test.cpp
     tests/cpp/command_file_test.cpp
     tests/cpp/source_file_reader_test.cpp tests/cpp/client_file_reads_test.cpp
     tests/cpp/startup_configuration_test.cpp

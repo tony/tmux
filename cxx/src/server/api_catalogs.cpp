@@ -43,10 +43,6 @@ const ServerApiCatalogs &ServerApiCatalogs::borrow(const Server &server) noexcep
 }
 
 Result<ServerApiCatalogs> build_server_api_catalogs() {
-    auto hooks = HookCatalog::from_definitions(
-        {session_hooks::descriptions, window_hooks::descriptions, pane_hooks::descriptions});
-    if (!hooks)
-        return std::unexpected(hooks.error());
     auto client_actions = ClientActionCatalog::from_actions<OpenClientPrompt>();
     if (!client_actions)
         return std::unexpected(client_actions.error());
@@ -114,6 +110,15 @@ Result<ServerApiCatalogs> build_server_api_catalogs() {
     if (!command_catalog) {
         return std::unexpected(command_catalog.error());
     }
+    std::vector<HookDescription> command_hooks;
+    for (const auto &description : command_catalog->descriptions())
+        if (description.after_hook)
+            command_hooks.push_back(*description.after_hook);
+    auto hooks =
+        HookCatalog::from_definitions({session_hooks::descriptions, window_hooks::descriptions,
+                                       pane_hooks::descriptions, command_hooks});
+    if (!hooks)
+        return std::unexpected(hooks.error());
     key_table::KeyBindingRegistry key_binding_registry;
     if (auto registration = register_pane_key_bindings(key_binding_registry); !registration) {
         return std::unexpected(registration.error());

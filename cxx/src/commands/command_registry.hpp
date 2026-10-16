@@ -63,7 +63,8 @@ class CommandRegistry {
                                      argument_bytes,
                                      std::move(preparation),
                                      continuation,
-                                     StockCommand::description.output};
+                                     StockCommand::description.output,
+                                     StockCommand::description.after_hook};
         };
         return add_registration(StockCommand::description, command_adapter);
     }

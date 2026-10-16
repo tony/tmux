@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command.hpp"
+#include "hook/hook_description.hpp"
 
 #include <memory>
 
@@ -12,9 +13,11 @@ class PreparedCommand {
     ///< Type-erased execution retaining only its concrete owned request.
     /** @brief Adopt canonical spelling, shared immutable arguments, and one prepared execution. */
     PreparedCommand(std::string name, std::shared_ptr<const std::vector<std::string>> arguments,
-                    Execution execution, ClientContinuation continuation, CommandOutput output)
+                    Execution execution, ClientContinuation continuation, CommandOutput output,
+                    std::optional<HookDescription> after_hook = std::nullopt)
         : name_(std::move(name)), arguments_(std::move(arguments)),
-          execution_(std::move(execution)), continuation_(continuation), output_(output) {}
+          execution_(std::move(execution)), continuation_(continuation), output_(output),
+          after_hook_(after_hook) {}
     /** @brief Transfer prepared request ownership without copying it. */
     PreparedCommand(PreparedCommand &&) noexcept = default;
     /** @brief Replace prepared request ownership through a move. */
@@ -35,6 +38,8 @@ class PreparedCommand {
     ClientContinuation continuation() const noexcept { return continuation_; }
     /** @brief Return the declared successful output behavior without executing it. */
     CommandOutput output() const noexcept { return output_; }
+    /** @brief Return the command-owned hook declaration with its static name lifetime. */
+    std::optional<HookDescription> after_hook() const noexcept { return after_hook_; }
     /** @brief Consume this request once and preserve canonical context on execution failure. */
     Result<CommandReply> execute(CommandInvocation &invocation) {
         auto execution = std::move(execution_);
@@ -54,5 +59,6 @@ class PreparedCommand {
     Execution execution_;             ///< Concrete request consumed by the first execution call.
     ClientContinuation continuation_; ///< Successful attachment behavior declared by registration.
     CommandOutput output_;            ///< Successful output behavior declared by registration.
+    std::optional<HookDescription> after_hook_; ///< Hook retained after catalog destruction.
 };
 } // namespace tmux_cxx::commands

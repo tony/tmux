@@ -8,7 +8,7 @@
 
 namespace tmux_cxx {
 class Server;
-struct HookEvent;
+struct HookInvocation;
 namespace commands {
 /** @brief Retain a session-qualified window membership and pane without borrowing live entities. */
 struct CommandTarget {
@@ -25,7 +25,7 @@ struct CommandContext {
     std::optional<CommandTarget> current =
         std::nullopt;          ///< Candidate default target revalidated when used.
     unsigned source_depth = 0; ///< Sourced-file ancestry; bounded independently of queue ownership.
-    std::shared_ptr<const HookEvent>
+    std::shared_ptr<const HookInvocation>
         hook{}; ///< Captured hook facts shared by this admission's descendants.
 };
 /** @brief Revalidate the exact session, membership, window, and pane relationship of a queued
