@@ -27,8 +27,42 @@
 #include <algorithm>
 #include <array>
 #include <gtest/gtest.h>
+#include <optional>
 
 namespace tmux_cxx {
+/** @brief Preserve canonical identity and exact arguments after parser, catalog, and definition
+ * destruction. */
+TEST(CommandRegistry, PreparedArgumentsOutliveTheirDefinition) {
+    const std::string value = "one ; 'two' \\\\ $HOME\n";
+    const std::vector<std::string> expected{"-b", "retained", value};
+    std::optional<commands::CommandDefinition> definition;
+    std::optional<commands::PreparedCommand> prepared;
+    {
+        const auto catalogs = build_server_api_catalogs();
+        ASSERT_TRUE(catalogs);
+        std::vector<std::string> arguments{"setb", "-b", "retained", value};
+        auto parsed = catalogs->stock_commands.define(arguments);
+        ASSERT_TRUE(parsed);
+        definition.emplace(std::move(*parsed));
+        arguments.back() = "changed after parsing";
+        arguments.clear();
+        EXPECT_EQ(definition->name(), "set-buffer");
+        EXPECT_EQ(std::vector(definition->arguments().begin(), definition->arguments().end()),
+                  expected);
+        prepared.emplace(definition->prepare());
+    }
+    definition.reset();
+    EXPECT_EQ(prepared->name(), "set-buffer");
+    EXPECT_EQ(std::vector(prepared->arguments().begin(), prepared->arguments().end()), expected);
+    Server server;
+    commands::CommandContext context;
+    commands::CommandInvocation invocation{server, context};
+    ASSERT_TRUE(prepared->execute(invocation));
+    const auto retained = server.read_paste_buffer("retained");
+    ASSERT_TRUE(retained);
+    EXPECT_EQ(*retained, value);
+}
+
 namespace {
 /** @brief Exercise client-action dependency validation independently of command execution. */
 struct ClientActionDependencyCommand : ListSessionsCommand {

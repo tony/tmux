@@ -452,11 +452,7 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
     if (auto configured = source_files.set_helper_executable("/proc/self/exe"); !configured)
         throw std::runtime_error(configured.error().message);
     tmux_wire::control::CommandSequence control_command_sequence;
-    auto api_catalogs = build_server_api_catalogs();
-    if (!api_catalogs) {
-        throw std::runtime_error(api_catalogs.error().operation + ": " +
-                                 api_catalogs.error().message);
-    }
+    const auto &api_catalogs = ServerApiCatalogs::borrow(server);
     auto &startup_configuration = ServerStartupConfiguration::borrow(server);
     if (auto selected = startup_configuration.configure(std::move(startup_configuration_file));
         !selected)
@@ -467,7 +463,7 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
     std::vector<AcceptedConnection> connections;
     if (initial_stock_socket.get() >= 0) {
         if (!adopt_connection(std::move(initial_stock_socket), AcceptedProtocol::stock_tmux, server,
-                              api_catalogs->key_tables, connections))
+                              api_catalogs.key_tables, connections))
             throw std::runtime_error("cannot adopt initial stock client");
         if (::prctl(PR_SET_PDEATHSIG, 0) < 0)
             throw std::runtime_error("cannot commit persistent daemon ownership");
@@ -496,10 +492,10 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
         dispose_closed_connections(server, connections, now);
         for (std::size_t count = 0; count < tmux_wire::control::maximum_commands_per_turn;
              ++count) {
-            if (!ServerCommandQueue::advance_one(server, api_catalogs->stock_commands))
+            if (!ServerCommandQueue::advance_one(server, api_catalogs.stock_commands))
                 break;
         }
-        advance_stock_client_protocols(server, connections, api_catalogs->stock_commands,
+        advance_stock_client_protocols(server, connections, api_catalogs.stock_commands,
                                        control_command_sequence);
         dispose_closed_connections(server, connections, now);
         for (const auto client : ClientViewRefresh::queue_invalidated(server)) {
@@ -657,8 +653,8 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
             auto &connection = connections[i];
             const auto connection_events = poll_descriptors[i + 3].revents;
             if ((connection_events & POLLIN) != 0) {
-                receive_connection_traffic(connection, server, api_catalogs->native_operations,
-                                           api_catalogs->stock_commands, control_command_sequence);
+                receive_connection_traffic(connection, server, api_catalogs.native_operations,
+                                           api_catalogs.stock_commands, control_command_sequence);
             }
             if (connection.closure != ConnectionClosure::immediate &&
                 (connection_events & POLLOUT) != 0) {
@@ -677,11 +673,11 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
         const auto client_offset = 3 + connection_count + pane_pty_routes.size();
         for (std::size_t i = 0; i < client_routes.size(); ++i) {
             if (ClientTerminalRouting::route_ready_io(
-                    server, client_routes[i].client_id, api_catalogs->key_tables,
+                    server, client_routes[i].client_id, api_catalogs.key_tables,
                     poll_descriptors[client_offset + 2 * i].revents,
                     poll_descriptors[client_offset + 2 * i + 1].revents,
                     TerminalKeyDecoder::Clock::now(),
-                    &api_catalogs->stock_commands) == ClientTerminalRouteOutcome::failed) {
+                    &api_catalogs.stock_commands) == ClientTerminalRouteOutcome::failed) {
                 close_stock_client_transport(connections, client_routes[i].client_id);
             }
         }
@@ -708,7 +704,7 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
             };
             apply_stock_transport_action(
                 connection, client_protocol->advance_control_mode(readiness, server,
-                                                                  api_catalogs->stock_commands,
+                                                                  api_catalogs.stock_commands,
                                                                   control_command_sequence));
         }
         resume_native_replies(server, connections);
@@ -739,11 +735,11 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
             resume_native_replies(server, connections);
         if ((poll_descriptors[0].revents & POLLIN) != 0) {
             accept_connection(stock_listener.descriptor(), AcceptedProtocol::stock_tmux, server,
-                              api_catalogs->key_tables, connections);
+                              api_catalogs.key_tables, connections);
         }
         if ((poll_descriptors[1].revents & POLLIN) != 0) {
             accept_connection(native_listener.descriptor(), AcceptedProtocol::native_api, server,
-                              api_catalogs->key_tables, connections);
+                              api_catalogs.key_tables, connections);
         }
     }
     const auto stopped = server.shutdown();

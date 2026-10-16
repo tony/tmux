@@ -56,9 +56,9 @@ CommandQueue::Turn::~Turn() { queue.turn_ = nullptr; }
 
 bool CommandQueue::has_capacity(std::size_t items, std::size_t bytes) const noexcept {
     const auto staged_items = turn_ ? turn_->staged.items.size() : 0;
-    const auto staged_bytes = turn_ ? turn_->staged.argument_bytes : 0;
+    const auto staged_bytes = turn_ ? turn_->staged.retained_bytes : 0;
     return items <= command_queue_item_limit - item_count_ - staged_items &&
-           bytes <= command_queue_byte_limit - argument_bytes_ - staged_bytes;
+           bytes <= command_queue_byte_limit - retained_bytes_ - staged_bytes;
 }
 
 Result<CommandQueue::Batch> CommandQueue::prepare(std::span<const CommandList> lists,
@@ -67,11 +67,11 @@ Result<CommandQueue::Batch> CommandQueue::prepare(std::span<const CommandList> l
     std::size_t bytes = 0;
     for (const auto &list : lists) {
         if (list.size() > command_queue_item_limit - count ||
-            list.argument_bytes() > command_queue_byte_limit - bytes)
+            list.retained_bytes() > command_queue_byte_limit - bytes)
             return std::unexpected(
                 TmuxError{TmuxErrorCode::backpressure, "client command queue is full"});
         count += list.size();
-        bytes += list.argument_bytes();
+        bytes += list.retained_bytes();
     }
     if (!has_capacity(count, bytes))
         return std::unexpected(
@@ -85,9 +85,9 @@ Result<CommandQueue::Batch> CommandQueue::prepare(std::span<const CommandList> l
     for (const auto &list : lists)
         for (const auto &entry : list.entries())
             batch.items.push_back({owner, entry.group, entry.definition.prepare(),
-                                   entry.definition.argument_bytes(), std::nullopt,
+                                   entry.definition.retained_bytes(), std::nullopt,
                                    entry.location});
-    batch.argument_bytes = bytes;
+    batch.retained_bytes = bytes;
     return batch;
 }
 
@@ -130,7 +130,7 @@ Result<void> CommandQueue::admit(std::span<const CommandList> lists, CommandCont
     }
     batch->admissions.front().completion = std::move(completion);
     item_count_ += batch->items.size();
-    argument_bytes_ += batch->argument_bytes;
+    retained_bytes_ += batch->retained_bytes;
     admissions_.splice(admissions_.end(), batch->admissions);
     items_.splice(items_.end(), batch->items);
     return {};
@@ -147,11 +147,11 @@ Result<void> CommandQueue::enqueue_error(TmuxError error, CommandSource source) 
     const auto owner = batch.admissions.insert(batch.admissions.end(), {{}, source, 1, {}, 1});
     owner->completion_root = owner;
     batch.items.push_back({owner, {}, std::move(error), *bytes, std::nullopt});
-    batch.argument_bytes = *bytes;
+    batch.retained_bytes = *bytes;
     admissions_.splice(admissions_.end(), batch.admissions);
     items_.splice(items_.end(), batch.items);
     ++item_count_;
-    argument_bytes_ += batch.argument_bytes;
+    retained_bytes_ += batch.retained_bytes;
     return {};
 }
 
@@ -172,7 +172,7 @@ Result<void> CommandQueue::enqueue(HookEvent event) {
     admissions_.splice(admissions_.end(), batch.admissions);
     items_.splice(items_.end(), batch.items);
     ++item_count_;
-    argument_bytes_ += bytes;
+    retained_bytes_ += bytes;
     return {};
 }
 
@@ -209,7 +209,7 @@ Result<void> CommandQueue::insert_source_file_diagnostics(
     for (std::size_t index = 0; index != diagnostics.size(); ++index)
         batch.items.push_back(
             {owner, {}, std::move(diagnostics[index]), sizes[index], std::nullopt});
-    turn_->staged.argument_bytes += bytes;
+    turn_->staged.retained_bytes += bytes;
     turn_->staged.admissions.splice(turn_->staged.admissions.end(), batch.admissions);
     turn_->staged.items.splice(turn_->staged.items.end(), batch.items);
     return {};
@@ -224,7 +224,7 @@ Result<void> CommandQueue::insert(std::span<const CommandList> lists, CommandCon
         return {};
     batch->admissions.front().completion_root = owner->completion_root;
     batch->admissions.front().outstanding_items = 0;
-    turn_->staged.argument_bytes += batch->argument_bytes;
+    turn_->staged.retained_bytes += batch->retained_bytes;
     turn_->staged.admissions.splice(turn_->staged.admissions.end(), batch->admissions);
     turn_->staged.items.splice(turn_->staged.items.end(), batch->items);
     return {};
@@ -238,17 +238,17 @@ void CommandQueue::publish(Turn &turn) noexcept {
     const auto after = turn.head->insertion_tail.value_or(turn.head);
     turn.head->admission->completion_root->outstanding_items += count;
     item_count_ += count;
-    argument_bytes_ += turn.staged.argument_bytes;
+    retained_bytes_ += turn.staged.retained_bytes;
     admissions_.splice(admissions_.end(), turn.staged.admissions);
     items_.splice(std::next(after), turn.staged.items);
     turn.head->insertion_tail = tail;
-    turn.staged.argument_bytes = 0;
+    turn.staged.retained_bytes = 0;
 }
 
 bool CommandQueue::retire(std::list<Item>::iterator item) noexcept {
     const auto owner = item->admission;
     const auto root = owner->completion_root;
-    argument_bytes_ -= item->argument_bytes;
+    retained_bytes_ -= item->retained_bytes;
     --item_count_;
     items_.erase(item);
     --owner->remaining_items;
@@ -256,7 +256,7 @@ bool CommandQueue::retire(std::list<Item>::iterator item) noexcept {
     if (owner != root && owner->remaining_items == 0)
         admissions_.erase(owner);
     if (finished) {
-        argument_bytes_ -= root->hook_bytes;
+        retained_bytes_ -= root->hook_bytes;
         if (root->completion)
             *root->completion = CommandCompletionState::finished;
         admissions_.erase(root);
@@ -412,6 +412,6 @@ void CommandQueue::clear() noexcept {
     items_.clear();
     admissions_.clear();
     item_count_ = 0;
-    argument_bytes_ = 0;
+    retained_bytes_ = 0;
 }
 } // namespace tmux_cxx::commands

@@ -232,7 +232,8 @@ TEST(HookEvents, SourcedFailuresRetainTheirEventFacts) {
     ASSERT_TRUE(queue.empty());
     auto &reader = ServerSourceFiles::borrow(server);
     ASSERT_TRUE(reader.set_helper_executable(TMUX_CXX_TEST_DAEMON));
-    const auto table = ServerHookTables::for_owner(server, session->id, session_hooks::renamed);
+    const auto table =
+        ServerHookTables::for_owner(server, SessionHooks{session->id}, session_hooks::renamed);
     ASSERT_TRUE(table);
     const auto body = commands::CommandList::from_control_text(
         catalogs->stock_commands, "source-file '" + (directory.path / "missing.conf").string() +

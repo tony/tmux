@@ -15,6 +15,17 @@ REQUEST_KINDS = {
     "optional_text": "std::optional<std::string>",
 }
 KINDS = {
+    "hook_owner": ("HookOwner", "HookOwner"),
+    "hook_scope": ("HookScope", '"session" | "window" | "pane"'),
+    "hook_table": ("HookTableSnapshot", "HookTableSnapshot"),
+    "optional_hook_members": (
+        "std::optional<std::vector<HookMemberSnapshot>>",
+        "HookMemberSnapshot[] | null",
+    ),
+    "hooks": ("std::vector<HookSnapshot>", "HookSnapshot[]"),
+    "commands": ("std::vector<CommandSnapshot>", "CommandSnapshot[]"),
+    "byte_strings": ("std::vector<std::string>", "Buffer[]"),
+    "optional_text": ("std::optional<std::string>", "string | null"),
     "text": ("std::string", "string"),
     "bytes": ("std::string", "Buffer"),
     "session_id": ("SessionId", "bigint"),

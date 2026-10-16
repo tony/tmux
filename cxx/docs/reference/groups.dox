@@ -92,6 +92,16 @@
  * identities, effects, and required capabilities.
  */
 
+/** @defgroup hooks Hooks
+ * @brief Assign commands to supported entity events with explicit local and global owners.
+ *
+ * tmux_cxx::HookOwner distinguishes session, window, and pane assignments from
+ * global defaults. Inspection preserves absent overrides, empty arrays, and
+ * empty indexed bodies. Bodies use the supported literal command grammar;
+ * invalid updates preserve the previous assignment. See @ref waitchannels
+ * for an explicit completion signal after a hook's effects.
+ */
+
 /** @defgroup waitchannels Wait channels
  * @brief Coordinate named signals and locks without blocking other clients.
  *

@@ -700,9 +700,11 @@ TEST(TmuxProtocol, CompatibilitySeparatesEvidenceFromReleaseClaims) {
     EXPECT_EQ(report.tier, SupportTier::general);
     EXPECT_EQ(report.support, CapabilitySupport::limited);
     EXPECT_EQ(report.verification, CompatibilityVerification::tested_subset);
-    EXPECT_EQ(report.quirks, (std::vector<std::string>{"layout_requests_validate_before_effects",
-                                                       "zoom_resize_commits_final_geometry",
-                                                       "copy_keys_store_server_buffer"}));
+    EXPECT_EQ(report.quirks,
+              (std::vector<std::string>{
+                  "layout_requests_validate_before_effects", "zoom_resize_commits_final_geometry",
+                  "hook_assignments_validate_before_effects", "pane_exit_keeps_surviving_zoom",
+                  "hook_inspection_uses_modern_escaping", "copy_keys_store_server_buffer"}));
     EXPECT_FALSE(report.evidence.empty());
 
     const auto control = TmuxCompatibilityPolicy{}.assess(

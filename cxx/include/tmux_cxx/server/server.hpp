@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tmux_cxx/client/client_snapshot.hpp>
+#include <tmux_cxx/hook/hook_table_snapshot.hpp>
 #include <tmux_cxx/pane/copy_cursor_destination.hpp>
 #include <tmux_cxx/pane/copy_cursor_direction.hpp>
 #include <tmux_cxx/pane/copy_mode_snapshot.hpp>
@@ -51,7 +52,7 @@ class ServerHookTables;
  * @ingroup server */
 class Server {
   public:
-    /** @brief Establish an unpredictable identity for this server lifetime. */
+    /** @brief Validate frozen API catalogs and establish an unpredictable server identity. */
     Server();
     /** @brief Stop owned programs with a bounded shutdown; never destroy sessions through
      * connection disposal. */
@@ -64,6 +65,30 @@ class Server {
     const std::string &server_instance() const;
     /** @brief Copy startup progress and retained causes without consuming them. */
     StartupConfigurationSnapshot startup_configuration() const;
+    /** @brief Replace a supported hook after validating its owner and complete command body.
+     * @details Absent text creates an empty override; present empty text occupies index zero.
+     * Bodies use control-command grammar; rejected updates preserve the previous assignment.
+     */
+    Result<void> set_hook(HookOwner owner, std::string_view name,
+                          std::optional<std::string_view> command_text);
+    /** @brief Append a validated body at the first free local index without inheriting parent
+     * members. */
+    Result<std::uint32_t> append_hook(HookOwner owner, std::string_view name,
+                                      std::string_view command_text);
+    /** @brief Replace one local index after complete validation; empty text retains an occupied
+     * index. */
+    Result<void> set_hook_member(HookOwner owner, std::string_view name, std::uint32_t index,
+                                 std::string_view command_text);
+    /** @brief Remove one local index while preserving an empty override; return whether it existed.
+     */
+    Result<bool> remove_hook_member(HookOwner owner, std::string_view name, std::uint32_t index);
+    /** @brief Restore inheritance by removing a local override; return whether it existed. */
+    Result<bool> unset_hook(HookOwner owner, std::string_view name);
+    /** @brief Copy supported hooks and local definitions after validating the owner's lifetime.
+     * @details Absence, empty overrides, and empty indexed bodies remain distinct; inherited bodies
+     * are not materialized.
+     */
+    Result<HookTableSnapshot> hooks(HookOwner owner) const;
     /** @brief Consume a remembered signal or own one bounded or indefinite wait registration. */
     Result<WaitChannelWait> wait_for_signal(std::string_view channel,
                                             std::optional<std::uint32_t> timeout_ms = 750);
@@ -247,6 +272,7 @@ class Server {
     Result<void> shutdown();
 
   private:
+    friend struct ServerApiCatalogs;
     friend class StockClientLifecycle;
     friend class ClientCommandQueue;
     friend class ClientCommandOutput;

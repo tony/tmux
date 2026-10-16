@@ -15,7 +15,11 @@
 
 namespace tmux_cxx {
 
-Server::Server() : state_(std::make_unique<State>()) {
+Server::Server() {
+    auto catalogs = build_server_api_catalogs();
+    if (!catalogs)
+        throw std::runtime_error(catalogs.error().operation + ": " + catalogs.error().message);
+    state_ = std::make_unique<State>(std::move(*catalogs));
     std::array<unsigned char, 16> identity_bytes{};
     if (::getrandom(identity_bytes.data(), identity_bytes.size(), 0) !=
         static_cast<ssize_t>(identity_bytes.size())) {

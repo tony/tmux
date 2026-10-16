@@ -1,0 +1,365 @@
+"""Compare hook assignment, inspection, and event effects with owned stock tmux servers."""
+
+import os
+import subprocess
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+import tmux_cxx
+
+from tests.compat.test_startup_configuration import configuration_writer
+from tests.compat.test_stock_clients import read_control_until
+from tests.compat.test_stock_command_queues import attached_control
+from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
+
+
+@contextmanager
+def hook_reference(server: str, binary: str) -> Generator[list[str]]:
+    """Own a stock reference socket and persistent session for one bounded comparison."""
+    socket = Path(server).with_name("hook-reference")
+    assert not socket.exists()
+    endpoint = [binary, "-f", "/dev/null", "-S", str(socket)]
+    environment = stock_fixture_environment(binary)
+    try:
+        run_stock_command(
+            endpoint, "new-session", "-d", "-s", "hooks", "/bin/cat", environment=environment
+        )
+        yield endpoint
+    finally:
+        if socket.exists():
+            run_stock_command(endpoint, "kill-server", environment=environment)
+        socket.unlink(missing_ok=True)
+
+
+# Real reference servers and repeated command clients belong in the outer loop.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_hook_inspection_matches_stock_empty_sparse_and_quoted_bodies(
+    server: str, fixture: str
+) -> None:
+    """Match both releases' array states, sparse ordering, command aliases, and argument quoting."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        connection.create_session("hooks", "/bin/cat")
+
+        def compare(*arguments: str) -> bytes:
+            """Require equal successful output from the candidate and this release's reference."""
+            actual = run_stock_command(candidate, *arguments, environment=environment)
+            expected = run_stock_command(reference, *arguments, environment=environment)
+            assert actual == expected, (arguments, actual, expected)
+            return actual
+
+        assert compare("show-hooks", "-t", "hooks", "session-renamed") == b""
+        for assignment in (
+            ("session-renamed", ""),
+            ("session-renamed", " "),
+            ("session-renamed", "# empty body"),
+            ("-a", "session-renamed", ""),
+            ("-u", "session-renamed"),
+            ("-a", "session-renamed", ""),
+            ("session-renamed[7]", ""),
+            ("-a", "session-renamed", "setb -b result 'two words'; wait-for -S inspected"),
+            ("-a", "session-renamed[7]", "setb -b result replaced"),
+            ("-u", "session-renamed[0]"),
+            ("-u", "session-renamed[7]"),
+        ):
+            compare("set-hook", "-t", "hooks", *assignment)
+            compare("show-hooks", "-t", "hooks", "session-renamed")
+            compare("show-hooks", "-t", "hooks", "session-renamed[9]")
+        for value in ("", "one two", "#value", "'\"", "a\\b", "~home", "café", ";"):
+            literal = "'" + value.replace("'", "'\\''") + "'"
+            compare("set-hook", "-t", "hooks", "session-renamed", f"setb -b result {literal}")
+            compare("show-hooks", "-t", "hooks", "session-renamed")
+        compare(
+            "set-hook",
+            "-t",
+            "hooks",
+            "session-renamed",
+            "setb -b result '$HOME'; wait-for -S escaped-hook-done",
+        )
+        modern = (
+            b'session-renamed[0] set-buffer -b result "\\$HOME" ; wait-for -S escaped-hook-done\n'
+        )
+        assert (
+            run_stock_command(
+                candidate, "show-hooks", "-t", "hooks", "session-renamed", environment=environment
+            )
+            == modern
+        )
+        expected = (
+            modern.replace(b"\\$", b"\\\\$") if fixture == "TMUX_CXX_STOCK_CLIENT" else modern
+        )
+        assert (
+            run_stock_command(
+                reference, "show-hooks", "-t", "hooks", "session-renamed", environment=environment
+            )
+            == expected
+        )
+        compare("rename-session", "-t", "hooks", "escaped")
+        compare("wait-for", "escaped-hook-done")
+        assert connection.read_paste_buffer("result") == b"$HOME"
+        assert (
+            run_stock_command(reference, "show-buffer", "-b", "result", environment=environment)
+            == b"$HOME"
+        )
+
+
+# Real reference servers establish session selection for shared window and pane identities.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_explicit_shared_hook_targets_use_recent_session(server: str, fixture: str) -> None:
+    """Select the most recent session for explicit IDs while retaining implicit context."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        source = connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            identities = run_stock_command(
+                endpoint,
+                "display-message",
+                "-p",
+                "-t",
+                "hooks",
+                "#{window_id} #{pane_id}",
+                environment=environment,
+            ).split()
+            with attached_control(endpoint, environment, "hooks") as control:
+                assert control.stdin is not None and control.stdout is not None
+                if endpoint is candidate:
+                    recent = connection.create_session("recent", "/bin/cat")
+                    connection.link_window(source.window, recent.id, 7)
+                else:
+                    for arguments in (
+                        ("new-session", "-d", "-s", "recent", "/bin/cat"),
+                        ("link-window", "-s", "hooks:0", "-t", "recent:7"),
+                    ):
+                        run_stock_command(endpoint, *arguments, environment=environment)
+
+                def invoke(command: bytes) -> bytes:
+                    """Await one command's completion through this attached client's context."""
+                    assert control.stdin is not None and control.stdout is not None
+                    control.stdin.write(command + b"\n")
+                    control.stdin.flush()
+                    output = read_control_until(control.stdout.fileno(), b"%end ")
+                    assert b"%error " not in output, output
+                    return output
+
+                invoke(b"set-hook session-renamed 'setb -b owner current'")
+                for identity in identities:
+                    invoke(b"set-hook -t " + identity + b" session-renamed 'setb -b owner recent'")
+                    expected = b"session-renamed[0] set-buffer -b owner recent\n"
+                    assert expected in invoke(b"show-hooks -t " + identity + b" session-renamed")
+                    assert (
+                        run_stock_command(
+                            endpoint,
+                            "show-hooks",
+                            "-t",
+                            "recent",
+                            "session-renamed",
+                            environment=environment,
+                        )
+                        == expected
+                    )
+                    invoke(b"set-hook -ut " + identity + b" session-renamed")
+                    assert (
+                        run_stock_command(
+                            endpoint,
+                            "show-hooks",
+                            "-t",
+                            "recent",
+                            "session-renamed",
+                            environment=environment,
+                        )
+                        == b""
+                    )
+                    assert b"session-renamed[0] set-buffer -b owner current\n" in invoke(
+                        b"show-hooks session-renamed"
+                    )
+
+
+# Independent reference processes establish the intentionally different failure effect.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_hook_assignment_failure_preserves_the_declared_candidate_state(
+    server: str, fixture: str
+) -> None:
+    """Expose atomic replacement and first-append differences without losing prior hook bodies."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-t",
+                "hooks",
+                "session-renamed",
+                "setb retained",
+                environment=environment,
+            )
+        for append in (False, True):
+            if append:
+                for endpoint in (candidate, reference):
+                    run_stock_command(
+                        endpoint,
+                        "set-hook",
+                        "-ut",
+                        "hooks",
+                        "session-renamed",
+                        environment=environment,
+                    )
+            for endpoint in (candidate, reference):
+                failed = subprocess.run(
+                    [
+                        *endpoint,
+                        "set-hook",
+                        "-at" if append else "-t",
+                        "hooks",
+                        "session-renamed",
+                        "missing-hook-command",
+                    ],
+                    env=environment,
+                    capture_output=True,
+                    timeout=0.9,
+                )
+                assert failed.returncode != 0 and failed.stderr
+            actual = run_stock_command(
+                candidate, "show-hooks", "-t", "hooks", "session-renamed", environment=environment
+            )
+            assert actual == (b"" if append else b"session-renamed[0] set-buffer retained\n")
+            assert (
+                run_stock_command(
+                    reference,
+                    "show-hooks",
+                    "-t",
+                    "hooks",
+                    "session-renamed",
+                    environment=environment,
+                )
+                == b"session-renamed\n"
+            )
+
+
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_stock_control_hook_assignment_uses_shared_native_event_operations(
+    server: str, fixture: str
+) -> None:
+    """Resolve linked-window owners and observe hook effects assigned by a control client."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    endpoint = [binary, "-N", "-f", "/dev/null", "-S", server]
+    with tmux_cxx.ServerConnection(server) as connection:
+        session = connection.create_session("hooks", "/bin/cat")
+        other = connection.create_session("linked", "/bin/cat")
+        connection.link_window(session.window, other.id, 7)
+        with attached_control(endpoint, environment, "hooks") as control:
+            assert control.stdin is not None and control.stdout is not None
+            control.stdin.write(
+                b"set-hook -pt linked:7.0 window-renamed "
+                b"'set-buffer -b hook-effect first; wait-for -S hook-done'\n"
+            )
+            control.stdin.flush()
+            assigned = read_control_until(control.stdout.fileno(), b"%end ")
+            assert b"%error " not in assigned
+            connection.rename_window(session.window, "changed")
+            connection.wait_for_signal("hook-done", 500)
+            assert connection.read_paste_buffer("hook-effect") == b"first"
+            shown = run_stock_command(
+                endpoint,
+                "show-hooks",
+                "-t",
+                f"@{session.window}",
+                "window-renamed",
+                environment=environment,
+            )
+            assert shown == (
+                b"window-renamed[0] set-buffer -b hook-effect first ; wait-for -S hook-done\n"
+            )
+            client = connection.clients()[0]
+            compatibility = connection.stock_client_compatibility(client.id)
+            assert {"set-hook", "show-hooks"} <= set(compatibility.commands)
+            assert "hook_assignments_validate_before_effects" in compatibility.quirks
+            assert "pane_exit_keeps_surviving_zoom" in compatibility.quirks
+            assert "hook_inspection_uses_modern_escaping" in compatibility.quirks
+            assert connection.window_links(other.id)[1].window == session.window
+
+
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_waiting_hook_retains_its_body_while_other_clients_progress(
+    server: str, server_process: OwnedServer, tmp_path: Path, fixture: str
+) -> None:
+    """Preserve suspended hook bodies across replacement and cancel pending reads on shutdown."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    endpoint = [binary, "-N", "-f", "/dev/null", "-S", server]
+    configuration = tmp_path / "hook.conf"
+    os.mkfifo(configuration, 0o600)
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        tmux_cxx.ServerConnection(server) as sibling,
+    ):
+        session = connection.create_session("hooks", "/bin/cat")
+        connection.set_hook(
+            tmux_cxx.SessionHooks(session.id),
+            "session-renamed",
+            f"source-file '{configuration}'; "
+            "set-buffer -b retained original; wait-for -S retained-done",
+        )
+        connection.rename_session(session.id, "first")
+        with configuration_writer(configuration) as writer:
+            sibling.set_paste_buffer("native-progress", b"ready")
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-t",
+                f"${session.id}",
+                "session-renamed",
+                "set-buffer -b replacement later; wait-for -S replacement-done",
+                environment=environment,
+            )
+            run_stock_command(
+                endpoint,
+                "rename-session",
+                "-t",
+                f"${session.id}",
+                "second",
+                environment=environment,
+            )
+            assert sibling.sessions()[0].name == "second"
+            assert connection.read_paste_buffer("native-progress") == b"ready"
+            for name in ("retained", "replacement"):
+                with pytest.raises(tmux_cxx.TmuxError) as pending:
+                    sibling.read_paste_buffer(name)
+                assert pending.value.code == "not_found"
+            writer.communicate(input=b"set-buffer -b retained from-source\n", timeout=0.75)
+            assert writer.returncode == 0
+        connection.wait_for_signal("retained-done", 500)
+        connection.wait_for_signal("replacement-done", 500)
+        assert connection.read_paste_buffer("retained") == b"original"
+        assert connection.read_paste_buffer("replacement") == b"later"
+        connection.set_hook(
+            tmux_cxx.SessionHooks(session.id),
+            "session-renamed",
+            f"source-file '{configuration}'; set-buffer -b forbidden after-shutdown",
+        )
+        connection.rename_session(session.id, "shutdown-pending")
+        with configuration_writer(configuration) as writer:
+            server_process.stop()
+            _, error = writer.communicate(input=b"set-buffer never\n", timeout=0.75)
+            assert writer.returncode != 0 and b"BrokenPipeError" in error

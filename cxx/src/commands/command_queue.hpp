@@ -121,7 +121,8 @@ class CommandQueue {
                      std::shared_ptr<const HookEvent>>
             work;
         ///< Command, ordered error, sourced-file cause, or committed hook event.
-        std::size_t argument_bytes; ///< Original retained argument or diagnostic byte charge.
+        std::size_t
+            retained_bytes; ///< Retained request, inspectable argument, or diagnostic text charge.
         std::optional<PendingCommand> pending; ///< Suspension alongside consumed command metadata.
         CommandLocation
             location{}; ///< Owned source label and physical line, absent for submitted text.
@@ -132,7 +133,7 @@ class CommandQueue {
     struct Batch {
         std::list<Admission> admissions; ///< Context owners retained before their borrowing items.
         std::list<Item> items;           ///< Fully prepared commands awaiting publication.
-        std::size_t argument_bytes = 0;  ///< Byte reservation for the complete accepted batch.
+        std::size_t retained_bytes = 0;  ///< Byte reservation for the complete accepted batch.
     };
     /** @brief Stage ordered child batches while guarding one nonreentrant execution turn. */
     struct Turn {
@@ -179,6 +180,6 @@ class CommandQueue {
         items_; ///< Execution order independent of admission and failure-group ownership.
     Turn *turn_ = nullptr;       ///< Borrowed active turn; absent outside execution or resumption.
     std::size_t item_count_ = 0; ///< Published commands and diagnostics not yet retired.
-    std::size_t argument_bytes_ = 0; ///< Bytes charged to all published items.
+    std::size_t retained_bytes_ = 0; ///< Bytes charged to all published items.
 };
 } // namespace tmux_cxx::commands

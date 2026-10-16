@@ -39,6 +39,17 @@ async function exerciseInstalledServer(): Promise<void> {
     assert.equal(observation.sessions[0].id, session);
     assert.equal(observation.sessions[0].pane, pane);
     assert.equal(observation.sessions[0].name, expectedName);
+    const hookOwner = { kind: "session" as const, session };
+    const hookTable = await connection.hooks(hookOwner);
+    assert.equal(hookTable.serverInstance, owner);
+    assert.deepEqual(hookTable.owner, hookOwner);
+    const assignedHook = hookTable.hooks[2];
+    assert.equal(assignedHook.name, "session-renamed");
+    assert(assignedHook.members !== null);
+    assert.equal(assignedHook.members[0].commands[0].name, "wait-for");
+    assert(Buffer.isBuffer(assignedHook.members[0].commands[0].arguments[0]));
+    const hookSignal = `installed-node-hook-${process.pid}`;
+    await connection.setHook(hookOwner, "session-renamed", `wait-for -S ${hookSignal}`);
     await assert.rejects(
       connection.createSession("must-not-exist", undefined, {
         signal: AbortSignal.abort("before-admission"),
@@ -210,6 +221,8 @@ async function exerciseInstalledServer(): Promise<void> {
       await connection.readPasteBuffer(copied.name),
       Buffer.from(firstRuntime ? "ins" : "in"),
     );
+    await connection.renameSession(session, `installed-hook-probe-${process.pid}`);
+    await connection.waitForSignal(hookSignal, 500);
     await connection.renameSession(session, "installed-node");
     const buffers = await connection.pasteBuffers();
     assert(

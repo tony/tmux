@@ -91,7 +91,8 @@ TEST(HookEvents, SelectsAssignmentsWhenDelivered) {
     auto &queue = ServerCommandQueue::borrow(server);
     while (!queue.empty())
         ASSERT_TRUE(queue.advance_one(server, &catalogs->stock_commands));
-    const auto table = ServerHookTables::for_owner(server, session->id, session_hooks::renamed);
+    const auto table =
+        ServerHookTables::for_owner(server, SessionHooks{session->id}, session_hooks::renamed);
     ASSERT_TRUE(table);
     const auto original = commands::CommandList::from_control_text(
         catalogs->stock_commands, "set-buffer -b selected original");
@@ -136,8 +137,10 @@ TEST(HookEvents, CreationAndClosureResolveIndependentLiveOwners) {
     const auto survivor = server.create_session("survivor", "/bin/cat");
     ASSERT_TRUE(survivor);
     finish_events(server, *catalogs);
-    const auto removed = ServerHookTables::for_owner(server, original->id, session_hooks::closed);
-    const auto living = ServerHookTables::for_owner(server, survivor->id, session_hooks::closed);
+    const auto removed =
+        ServerHookTables::for_owner(server, SessionHooks{original->id}, session_hooks::closed);
+    const auto living =
+        ServerHookTables::for_owner(server, SessionHooks{survivor->id}, session_hooks::closed);
     ASSERT_TRUE(removed && living);
     ASSERT_TRUE((*removed)->replace(session_hooks::closed.name,
                                     event_commands(*catalogs, "set-buffer -b closed removed")));
@@ -146,7 +149,8 @@ TEST(HookEvents, CreationAndClosureResolveIndependentLiveOwners) {
     ASSERT_TRUE(server.kill_session(original->id));
     const auto later = server.create_session("later", "/bin/cat");
     ASSERT_TRUE(later);
-    const auto later_table = ServerHookTables::for_owner(server, later->id, session_hooks::closed);
+    const auto later_table =
+        ServerHookTables::for_owner(server, SessionHooks{later->id}, session_hooks::closed);
     ASSERT_TRUE(later_table);
     ASSERT_TRUE((*later_table)
                     ->replace(session_hooks::closed.name,
@@ -170,7 +174,8 @@ TEST(HookEvents, RetainsWaitingDefinitionsWithoutSuppressingOutsideMutations) {
     const auto session = server.create_session("original", "/bin/cat");
     ASSERT_TRUE(session);
     finish_events(server, *catalogs);
-    const auto table = ServerHookTables::for_owner(server, session->id, session_hooks::renamed);
+    const auto table =
+        ServerHookTables::for_owner(server, SessionHooks{session->id}, session_hooks::renamed);
     ASSERT_TRUE(table);
     commands::CommandRegistry registry;
     ASSERT_TRUE(registry.add<AwaitHookSignal>());
@@ -217,7 +222,8 @@ TEST(HookEvents, SuppressionBelongsToTheExecutingServerQueue) {
     const auto session = server.create_session("original", "/bin/cat");
     ASSERT_TRUE(session);
     finish_events(server, *catalogs);
-    const auto table = ServerHookTables::for_owner(server, session->id, session_hooks::renamed);
+    const auto table =
+        ServerHookTables::for_owner(server, SessionHooks{session->id}, session_hooks::renamed);
     ASSERT_TRUE(table);
     ASSERT_TRUE((*table)->replace(
         session_hooks::renamed.name,
@@ -257,7 +263,8 @@ TEST(HookEvents, StaleCandidateFallsBackWithoutReplacingCapturedFacts) {
     const auto survivor = server.create_session("survivor", "/bin/cat");
     ASSERT_TRUE(original && survivor);
     finish_events(server, *catalogs);
-    const auto table = ServerHookTables::for_owner(server, survivor->id, session_hooks::renamed);
+    const auto table =
+        ServerHookTables::for_owner(server, SessionHooks{survivor->id}, session_hooks::renamed);
     ASSERT_TRUE(table);
     ASSERT_TRUE(
         (*table)->replace(session_hooks::renamed.name,
@@ -287,7 +294,8 @@ TEST(HookEvents, FailurePrunesOnlyItsDefinitionAndRetainsDiagnostics) {
     const auto session = server.create_session("original", "/bin/cat");
     ASSERT_TRUE(session);
     finish_events(server, *catalogs);
-    const auto table = ServerHookTables::for_owner(server, session->id, session_hooks::renamed);
+    const auto table =
+        ServerHookTables::for_owner(server, SessionHooks{session->id}, session_hooks::renamed);
     ASSERT_TRUE(table);
     ASSERT_TRUE((*table)->set_member(
         session_hooks::renamed.name, 0,
@@ -319,7 +327,8 @@ TEST(HookEvents, CompletionAndDiagnosticsRemainSeparateFromStartup) {
     const auto session = server.create_session("original", "/bin/cat");
     ASSERT_TRUE(session);
     finish_events(server, *catalogs);
-    const auto table = ServerHookTables::for_owner(server, session->id, session_hooks::renamed);
+    const auto table =
+        ServerHookTables::for_owner(server, SessionHooks{session->id}, session_hooks::renamed);
     ASSERT_TRUE(table);
     ASSERT_TRUE((*table)->replace(session_hooks::renamed.name,
                                   event_commands(*catalogs, "rename-session -t absent failure")));
@@ -378,7 +387,8 @@ TEST(HookEvents, DeliveryAdmitsAllMembersAtomically) {
     const auto session = server.create_session("original", "/bin/cat");
     ASSERT_TRUE(session);
     finish_events(server, *catalogs);
-    const auto table = ServerHookTables::for_owner(server, session->id, session_hooks::renamed);
+    const auto table =
+        ServerHookTables::for_owner(server, SessionHooks{session->id}, session_hooks::renamed);
     ASSERT_TRUE(table);
     std::string body;
     for (unsigned command = 0; command != 150; ++command)
@@ -432,7 +442,8 @@ TEST(HookEvents, CancellationReleasesWaitsWithoutReversingPrimaryEffects) {
     ASSERT_TRUE(waits);
     const auto wait = commands::CommandList::from_control_text(*waits, "hook-test-wait");
     ASSERT_TRUE(wait);
-    const auto table = ServerHookTables::for_owner(server, session->id, session_hooks::renamed);
+    const auto table =
+        ServerHookTables::for_owner(server, SessionHooks{session->id}, session_hooks::renamed);
     ASSERT_TRUE(table);
     ASSERT_TRUE((*table)->replace(session_hooks::renamed.name, *wait));
     ASSERT_TRUE((*table)->set_member(
@@ -472,7 +483,8 @@ TEST(HookEvents, CapturedFactsRemainChargedUntilDescendantsRetire) {
         ASSERT_TRUE(waits);
         const auto wait = commands::CommandList::from_control_text(*waits, "hook-test-wait");
         ASSERT_TRUE(wait);
-        const auto table = ServerHookTables::for_owner(server, session->id, session_hooks::renamed);
+        const auto table =
+            ServerHookTables::for_owner(server, SessionHooks{session->id}, session_hooks::renamed);
         ASSERT_TRUE(table);
         ASSERT_TRUE((*table)->replace(session_hooks::renamed.name, *wait));
         ASSERT_TRUE(server.rename_session(session->id, std::string(128, 'b')));
@@ -511,7 +523,8 @@ TEST(HookEvents, WindowCaptureUsesLinkedSessionAndMembership) {
     const auto low = server.link_window(first->window, linked->id, 2);
     ASSERT_TRUE(high && low);
     finish_events(server, *catalogs);
-    const auto table = ServerHookTables::for_owner(server, first->window, window_hooks::renamed);
+    const auto table =
+        ServerHookTables::for_owner(server, WindowHooks{first->window}, window_hooks::renamed);
     ASSERT_TRUE(table);
     ASSERT_TRUE(
         (*table)->replace(window_hooks::renamed.name,

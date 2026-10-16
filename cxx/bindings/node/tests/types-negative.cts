@@ -2,6 +2,17 @@ import { ServerConnection, type CopyModeSource, type TmuxError } from "tmux-cxx"
 
 /** Require argument, return-assignment, and missing-export diagnostics. */
 async function consumer(client: ServerConnection): Promise<void> {
+  await client.hooks(1n);
+  await client.hooks({ kind: "session", session: 1 });
+  await client.hooks({ kind: "pane", session: 1n });
+  await client.setHook({ kind: "global_session" }, "session-renamed", Buffer.from("body"));
+  const wrongHookResult: string = await client.hooks({ kind: "global_window" });
+  const hookMembers = (await client.hooks({ kind: "session", session: 1n })).hooks[0].members;
+  if (hookMembers) {
+    const wrongArguments: string[] = hookMembers[0].commands[0].arguments;
+    void wrongArguments;
+  }
+  void wrongHookResult;
   new ServerConnection("socket", { timeoutMs: "slow" });
   new ServerConnection("socket", { maxPending: "unbounded" });
   new ServerConnection("socket", { requestWorkers: false });

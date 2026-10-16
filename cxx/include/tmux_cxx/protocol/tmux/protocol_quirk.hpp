@@ -17,6 +17,9 @@ enum class ProtocolQuirk : std::uint8_t {
     pane_history_bytes_use_terminal_storage,
     format_line_uses_enumeration_ordinal,
     first_identified_client_starts_configuration,
+    hook_assignments_validate_before_effects,
+    pane_exit_keeps_surviving_zoom,
+    hook_inspection_uses_modern_escaping,
 };
 
 /** @brief Declare where one adjustment applies and the fidelity change users can observe.
@@ -121,6 +124,42 @@ constexpr ProtocolQuirkDescription protocol_quirk(ProtocolQuirk quirk) {
             "an older unidentified socket must not strand selected startup configuration",
             "the first fully identified client starts configuration ahead of older unidentified "
             "sockets; stock tmux requires its oldest accepted client",
+            true};
+    case ProtocolQuirk::hook_assignments_validate_before_effects:
+        return {
+            quirk,
+            "hook_assignments_validate_before_effects",
+            ProtocolDirection::stock_client_to_cxx_server,
+            static_cast<std::uint8_t>((1U << static_cast<unsigned>(ConnectionMode::command)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::interactive)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::control))),
+            "validate complete hook bodies and resource bounds before replacing assignments",
+            "invalid whole replacements and first appends preserve the previous hook table; "
+            "stock tmux may clear an override or create an empty one before reporting an error",
+            true};
+    case ProtocolQuirk::hook_inspection_uses_modern_escaping:
+        return {
+            quirk,
+            "hook_inspection_uses_modern_escaping",
+            ProtocolDirection::stock_client_to_cxx_server,
+            static_cast<std::uint8_t>((1U << static_cast<unsigned>(ConnectionMode::command)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::interactive)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::control))),
+            "share modern argument display rules with window naming",
+            "show-hooks uses tmux 3.7 escaping; tmux 3.4 may print an additional backslash "
+            "before a variable prefix without changing the executed argument",
+            true};
+    case ProtocolQuirk::pane_exit_keeps_surviving_zoom:
+        return {
+            quirk,
+            "pane_exit_keeps_surviving_zoom",
+            ProtocolDirection::stock_client_to_cxx_server,
+            static_cast<std::uint8_t>((1U << static_cast<unsigned>(ConnectionMode::command)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::interactive)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::control))),
+            "retain the user's zoom target while another pane's program exits",
+            "natural pane removal preserves a surviving zoom target and omits stock tmux's "
+            "unzoom transition and its additional layout-change hook",
             true};
     }
     return {quirk,     "unknown", ProtocolDirection::stock_client_to_cxx_server, 0, "unknown",

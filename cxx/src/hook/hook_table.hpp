@@ -2,6 +2,7 @@
 
 #include "commands/command_list.hpp"
 #include "hook/hook_description.hpp"
+#include "hook/hook_limits.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -11,15 +12,6 @@
 #include <string_view>
 
 namespace tmux_cxx {
-inline constexpr std::size_t hook_table_name_limit =
-    128; ///< Maximum overrides, including empty arrays.
-inline constexpr std::size_t hook_table_member_limit =
-    256; ///< Maximum indexed bodies across one owner's hooks.
-inline constexpr std::size_t hook_table_command_limit =
-    1024; ///< Maximum stored commands across one owner's hooks.
-inline constexpr std::size_t hook_table_byte_limit =
-    256U * 1024U; ///< Maximum name and argument bytes, including terminators, per owner.
-
 /** @brief Own bounded local hook assignments independently of inheritance lookup and execution. */
 class HookTable {
   public:

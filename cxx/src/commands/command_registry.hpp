@@ -58,8 +58,11 @@ class CommandRegistry {
                             return CommandReply{std::move(*reply)};
                         }};
                 }};
-            return CommandDefinition{std::string(StockCommand::description.name), argument_bytes,
-                                     std::move(preparation), continuation,
+            return CommandDefinition{std::string(StockCommand::description.name),
+                                     std::vector<std::string>{arguments.begin(), arguments.end()},
+                                     argument_bytes,
+                                     std::move(preparation),
+                                     continuation,
                                      StockCommand::description.output};
         };
         return add_registration(StockCommand::description, command_adapter);

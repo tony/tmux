@@ -9,6 +9,7 @@
 #include "pane/pending_copy_resize.hpp"
 #include "pane/program.hpp"
 #include "paste_buffer/paste_buffer_store.hpp"
+#include "server/api_catalogs.hpp"
 #include "session/session.hpp"
 #include "session/session_event_journal.hpp"
 #include "session/session_options.hpp"
@@ -26,6 +27,10 @@ namespace tmux_cxx {
 /** @brief Own the server's entity graph and allocate identities that are never reused during its
  * lifetime. */
 struct Server::State {
+    /** @brief Adopt frozen API catalogs before constructing the entities and queues that use them.
+     */
+    explicit State(ServerApiCatalogs catalogs) : api_catalogs(std::move(catalogs)) {}
+    const ServerApiCatalogs api_catalogs;    ///< Validated server-lifetime API definitions.
     std::string server_instance;             ///< Random identity scoped to this server lifetime.
     std::uint64_t next_session_identity = 1; ///< Session identity allocation counter.
     std::uint64_t next_session_name_ordinal = 0; ///< Persistent numeric-name allocation counter.

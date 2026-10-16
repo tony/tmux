@@ -161,7 +161,7 @@ TEST(HookTable, RetainedArgumentBytesAreBoundedAcrossHooks) {
     ASSERT_TRUE(original);
     ASSERT_TRUE(body);
     ASSERT_TRUE(table.replace("small", *original));
-    for (unsigned index = 0; index != 4; ++index)
+    for (unsigned index = 0; index != 2; ++index)
         ASSERT_TRUE(table.replace("hook-" + std::to_string(index), *body));
     const auto replacement = table.replace("small", *body);
     ASSERT_FALSE(replacement);

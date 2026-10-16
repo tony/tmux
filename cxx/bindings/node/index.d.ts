@@ -21,6 +21,66 @@ export interface ConnectionOptions {
   readonly waitWorkers?: number;
 }
 
+/** Select the server's global session-hook assignments. */
+export interface GlobalSessionHooks {}
+
+/** Select global window-hook assignments, also inherited by panes. */
+export interface GlobalWindowHooks {}
+
+/** Select local assignments on a live session. */
+export interface SessionHooks {
+  /** Session resolved when the operation executes. */
+  readonly session: bigint;
+}
+
+/** Select shared-window assignments, also inherited by its panes. */
+export interface WindowHooks {
+  /** Shared window independent of its session memberships. */
+  readonly window: bigint;
+}
+
+/** Select local assignments on a live pane. */
+export interface PaneHooks {
+  /** Pane resolved when the operation executes. */
+  readonly pane: bigint;
+}
+
+/** Copy a validated command's canonical name and decoded arguments without executable state. */
+export interface CommandSnapshot {
+  /** Canonical command name after alias resolution. */
+  readonly name: string;
+  /** Exact argument bytes, excluding the command name. */
+  readonly arguments: Buffer[];
+}
+
+/** Copy one occupied array index, including an explicitly empty command body. */
+export interface HookMemberSnapshot {
+  /** Sparse array index retained independently of vector position. */
+  readonly index: number;
+  /** Validated commands in execution order. */
+  readonly commands: CommandSnapshot[];
+}
+
+/** Describe one supported hook and its local override without resolving inheritance. */
+export interface HookSnapshot {
+  /** Supported canonical hook name. */
+  readonly name: string;
+  /** Declared inheritance chain, independent of the selected assignment owner. */
+  readonly scope: "session" | "window" | "pane";
+  /** Absence inherits; an empty vector suppresses inheritance; occupied indices sort numerically. */
+  readonly members: HookMemberSnapshot[] | null;
+}
+
+/** Copy all supported declarations for one owner together with their local assignments. */
+export interface HookTableSnapshot {
+  /** Server whose identities qualify this copied value. */
+  readonly serverInstance: string;
+  /** Global table or entity identity, without extending its lifetime. */
+  readonly owner: HookOwner;
+  /** Scope-compatible declarations in catalog contribution order. */
+  readonly hooks: HookSnapshot[];
+}
+
 /** Copy startup progress and retained causes without consuming diagnostic delivery. */
 export interface StartupConfigurationSnapshot {
   /** Server lifetime owning this configuration state. */
@@ -405,6 +465,13 @@ export interface CopyModeSnapshot {
   readonly mode: CopyModeStateSnapshot | null;
 }
 
+export type HookOwner =
+  | (GlobalSessionHooks & { readonly kind: "global_session" })
+  | (GlobalWindowHooks & { readonly kind: "global_window" })
+  | (SessionHooks & { readonly kind: "session" })
+  | (WindowHooks & { readonly kind: "window" })
+  | (PaneHooks & { readonly kind: "pane" });
+
 export type SessionEvent =
   | (SessionCreatedEvent & { readonly kind: "session_created" })
   | (SessionRenamedEvent & { readonly kind: "session_renamed" })
@@ -454,6 +521,39 @@ export interface TmuxError extends Error {
 export class ServerConnection {
   /** Bind native requests to the named server endpoint without starting a daemon. */
   constructor(socket: string, options?: ConnectionOptions);
+  /** Assign a local hook on the connected server; absent text creates an empty override. */
+  setHook(
+    owner: HookOwner,
+    name: string,
+    commandText: string | null,
+    options?: RequestOptions,
+  ): Promise<void>;
+  /** Append a hook body on the connected server and return its first free local index. */
+  appendHook(
+    owner: HookOwner,
+    name: string,
+    commandText: string,
+    options?: RequestOptions,
+  ): Promise<number>;
+  /** Replace one hook member on the connected server after complete body validation. */
+  setHookMember(
+    owner: HookOwner,
+    name: string,
+    index: number,
+    commandText: string,
+    options?: RequestOptions,
+  ): Promise<void>;
+  /** Remove a hook member on the connected server and report whether it existed. */
+  removeHookMember(
+    owner: HookOwner,
+    name: string,
+    index: number,
+    options?: RequestOptions,
+  ): Promise<boolean>;
+  /** Restore hook inheritance on the connected server and report whether an override existed. */
+  unsetHook(owner: HookOwner, name: string, options?: RequestOptions): Promise<boolean>;
+  /** Inspect supported hooks and local overrides on the connected server. */
+  hooks(owner: HookOwner, options?: RequestOptions): Promise<HookTableSnapshot>;
   /** Copy startup progress and retained causes without consuming them. */
   startupConfiguration(options?: RequestOptions): Promise<StartupConfigurationSnapshot>;
   /** Create a persistent PTY-backed session with a valid UTF-8 name on the connected server. */

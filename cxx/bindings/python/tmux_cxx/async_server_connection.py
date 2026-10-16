@@ -11,7 +11,11 @@ from ._native import (
     CopyModeSnapshot,
     CopyScrollMotion,
     CopySelectionDisposition,
+    GlobalSessionHooks,
+    GlobalWindowHooks,
+    HookTableSnapshot,
     NativeRequestScope,
+    PaneHooks,
     PaneResizeDirection,
     PaneSnapshot,
     PaneSplitOrientation,
@@ -22,11 +26,13 @@ from ._native import (
     SessionEventBatch,
     SessionEventCursor,
     SessionEventStream,
+    SessionHooks,
     SessionObservation,
     SessionSnapshot,
     SessionWindowSelectionSnapshot,
     StartupConfigurationSnapshot,
     StockConnectionCompatibility,
+    WindowHooks,
     WindowLayoutPreset,
     WindowLayoutSnapshot,
     WindowLinkSnapshot,
@@ -60,6 +66,91 @@ class AsyncServerConnection:
             request_workers=request_workers,
             wait_workers=wait_workers,
         )
+
+    async def set_hook(
+        self,
+        owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks,
+        name: str,
+        command_text: str | None,
+    ) -> None:
+        """Assign a local hook on the connected server; absent text creates an empty override."""
+
+        def invoke(scope: NativeRequestScope) -> None:
+            """Invoke hook.set through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).set_hook(owner, name, command_text)
+
+        return await self._scheduler.submit("hook.set", invoke, may_wait=False)
+
+    async def append_hook(
+        self,
+        owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks,
+        name: str,
+        command_text: str,
+    ) -> int:
+        """Append a hook body on the connected server and return its first free local index."""
+
+        def invoke(scope: NativeRequestScope) -> int:
+            """Invoke hook.append through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).append_hook(owner, name, command_text)
+
+        return await self._scheduler.submit("hook.append", invoke, may_wait=False)
+
+    async def set_hook_member(
+        self,
+        owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks,
+        name: str,
+        index: int,
+        command_text: str,
+    ) -> None:
+        """Replace one hook member on the connected server after complete body validation."""
+
+        def invoke(scope: NativeRequestScope) -> None:
+            """Invoke hook.set_member through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).set_hook_member(
+                owner, name, index, command_text
+            )
+
+        return await self._scheduler.submit("hook.set_member", invoke, may_wait=False)
+
+    async def remove_hook_member(
+        self,
+        owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks,
+        name: str,
+        index: int,
+    ) -> bool:
+        """Remove a hook member on the connected server and report whether it existed."""
+
+        def invoke(scope: NativeRequestScope) -> bool:
+            """Invoke hook.remove_member through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).remove_hook_member(owner, name, index)
+
+        return await self._scheduler.submit("hook.remove_member", invoke, may_wait=False)
+
+    async def unset_hook(
+        self,
+        owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks,
+        name: str,
+    ) -> bool:
+        """
+        Restore hook inheritance on the connected server and report whether an override existed.
+        """
+
+        def invoke(scope: NativeRequestScope) -> bool:
+            """Invoke hook.unset through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).unset_hook(owner, name)
+
+        return await self._scheduler.submit("hook.unset", invoke, may_wait=False)
+
+    async def hooks(
+        self, owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks
+    ) -> HookTableSnapshot:
+        """Inspect supported hooks and local overrides on the connected server."""
+
+        def invoke(scope: NativeRequestScope) -> HookTableSnapshot:
+            """Invoke hook.list through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).hooks(owner)
+
+        return await self._scheduler.submit("hook.list", invoke, may_wait=False)
 
     async def startup_configuration(self) -> StartupConfigurationSnapshot:
         """Copy startup progress and retained causes without consuming them."""

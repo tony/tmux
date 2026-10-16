@@ -2,6 +2,7 @@
 
 from ._native import ClientSnapshot as ClientSnapshot
 from ._native import CommandOutputSource as CommandOutputSource
+from ._native import CommandSnapshot as CommandSnapshot
 from ._native import CopyCursorDestination as CopyCursorDestination
 from ._native import CopyCursorDirection as CopyCursorDirection
 from ._native import CopyModeSnapshot as CopyModeSnapshot
@@ -10,8 +11,15 @@ from ._native import CopyPosition as CopyPosition
 from ._native import CopyScrollMotion as CopyScrollMotion
 from ._native import CopySelectionDisposition as CopySelectionDisposition
 from ._native import CopySelectionSnapshot as CopySelectionSnapshot
+from ._native import GlobalSessionHooks as GlobalSessionHooks
+from ._native import GlobalWindowHooks as GlobalWindowHooks
+from ._native import HookMemberSnapshot as HookMemberSnapshot
+from ._native import HookScope as HookScope
+from ._native import HookSnapshot as HookSnapshot
+from ._native import HookTableSnapshot as HookTableSnapshot
 from ._native import NativeRequestEffects as NativeRequestEffects
 from ._native import NativeRequestScope as NativeRequestScope
+from ._native import PaneHooks as PaneHooks
 from ._native import PaneResizeDirection as PaneResizeDirection
 from ._native import PaneSnapshot as PaneSnapshot
 from ._native import PaneSplitOrientation as PaneSplitOrientation
@@ -26,6 +34,7 @@ from ._native import SessionEventCursor as SessionEventCursor
 from ._native import SessionEventGap as SessionEventGap
 from ._native import SessionEventRecord as SessionEventRecord
 from ._native import SessionEventStream as SessionEventStream
+from ._native import SessionHooks as SessionHooks
 from ._native import SessionObservation as SessionObservation
 from ._native import SessionRenamedEvent as SessionRenamedEvent
 from ._native import SessionSnapshot as SessionSnapshot
@@ -34,6 +43,7 @@ from ._native import StartupConfigurationPhase as StartupConfigurationPhase
 from ._native import StartupConfigurationSnapshot as StartupConfigurationSnapshot
 from ._native import StockConnectionCompatibility as StockConnectionCompatibility
 from ._native import TmuxError as TmuxError
+from ._native import WindowHooks as WindowHooks
 from ._native import WindowLayoutPreset as WindowLayoutPreset
 from ._native import WindowLayoutSnapshot as WindowLayoutSnapshot
 from ._native import WindowLinkSnapshot as WindowLinkSnapshot
@@ -48,12 +58,14 @@ from .session_event_stream import AsyncSessionEventStream as AsyncSessionEventSt
 from .session_event_stream import SessionEventStreamItem as SessionEventStreamItem
 
 type CopyModeSource = ProgramHistorySource | CommandOutputSource
+type HookOwner = GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks
 
 __all__ = [
     "AsyncServerConnection",
     "AsyncSessionEventStream",
     "ClientSnapshot",
     "CommandOutputSource",
+    "CommandSnapshot",
     "CopyCursorDestination",
     "CopyCursorDirection",
     "CopyModeSnapshot",
@@ -63,8 +75,16 @@ __all__ = [
     "CopyScrollMotion",
     "CopySelectionDisposition",
     "CopySelectionSnapshot",
+    "GlobalSessionHooks",
+    "GlobalWindowHooks",
+    "HookMemberSnapshot",
+    "HookOwner",
+    "HookScope",
+    "HookSnapshot",
+    "HookTableSnapshot",
     "NativeRequestEffects",
     "NativeRequestScope",
+    "PaneHooks",
     "PaneResizeDirection",
     "PaneSnapshot",
     "PaneSplitOrientation",
@@ -82,6 +102,7 @@ __all__ = [
     "SessionEventRecord",
     "SessionEventStream",
     "SessionEventStreamItem",
+    "SessionHooks",
     "SessionObservation",
     "SessionRenamedEvent",
     "SessionSnapshot",
@@ -90,6 +111,7 @@ __all__ = [
     "StartupConfigurationSnapshot",
     "StockConnectionCompatibility",
     "TmuxError",
+    "WindowHooks",
     "WindowLayoutPreset",
     "WindowLayoutSnapshot",
     "WindowLinkSnapshot",

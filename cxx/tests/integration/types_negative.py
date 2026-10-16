@@ -4,11 +4,21 @@ from tmux_cxx import (
     PaneSplitOrientation,
     ProgramHistorySource,
     ServerConnection,
+    SessionHooks,
 )
 
 
 def consumer(client: ServerConnection) -> None:
     """Require argument, return-assignment, and missing-export diagnostics."""
+    client.hooks(1)
+    client.set_hook(SessionHooks(1), "session-renamed", b"bytes-are-not-command-text")
+    client.set_hook_member(SessionHooks(1), "session-renamed", "zero", "")
+    wrong_hook: str = client.hooks(SessionHooks(1))
+    hook_members = client.hooks(SessionHooks(1)).hooks[0].members
+    if hook_members:
+        wrong_arguments: list[str] = hook_members[0].commands[0].arguments
+        del wrong_arguments
+    del wrong_hook
     client.rename_session("not-an-id", "next")
     client.wait_for_signal(1)
     client.wait_for_signal("gate", "soon")

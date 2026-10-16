@@ -1,4 +1,6 @@
 #include "server/api_catalogs.hpp"
+#include "hook/register_commands.hpp"
+#include "hook/register_operations.hpp"
 
 #include "client/operations/open_client_prompt.hpp"
 #include "client/register_commands.hpp"
@@ -17,6 +19,7 @@
 #include "paste_buffer/register_operations.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "server/register_operations.hpp"
+#include "server/state.hpp"
 #include "session/register_commands.hpp"
 #include "session/register_operations.hpp"
 #include "session/session_hooks.hpp"
@@ -35,6 +38,10 @@
 #include <utility>
 
 namespace tmux_cxx {
+const ServerApiCatalogs &ServerApiCatalogs::borrow(const Server &server) noexcept {
+    return server.state_->api_catalogs;
+}
+
 Result<ServerApiCatalogs> build_server_api_catalogs() {
     auto hooks = HookCatalog::from_definitions(
         {session_hooks::descriptions, window_hooks::descriptions, pane_hooks::descriptions});
@@ -68,6 +75,8 @@ Result<ServerApiCatalogs> build_server_api_catalogs() {
     if (auto registration = register_wait_channel_operations(native_registry); !registration) {
         return std::unexpected(registration.error());
     }
+    if (auto registration = register_hook_operations(native_registry); !registration)
+        return std::unexpected(registration.error());
     auto native_operations = std::move(native_registry).freeze(protocol::native::api_operations());
     if (!native_operations) {
         return std::unexpected(native_operations.error());
@@ -81,6 +90,8 @@ Result<ServerApiCatalogs> build_server_api_catalogs() {
     if (auto registration = register_wait_channel_commands(command_registry); !registration) {
         return std::unexpected(registration.error());
     }
+    if (auto registration = register_hook_commands(command_registry); !registration)
+        return std::unexpected(registration.error());
     if (auto registration = register_session_commands(command_registry); !registration) {
         return std::unexpected(registration.error());
     }

@@ -77,21 +77,22 @@ TEST(HookOwnership, FollowsEntityIdentityAcrossLinkedSessions) {
     const auto &window_hook = hook_description("window-renamed");
     const auto &pane_hook = hook_description("pane-mode-changed");
     ASSERT_TRUE(assign_hook(server, GlobalSessionHooks{}, session_hook, global));
-    ASSERT_TRUE(assign_hook(server, first->id, session_hook, local));
+    ASSERT_TRUE(assign_hook(server, SessionHooks{first->id}, session_hook, local));
     expect_hook_body(server, session_hook, original, &local);
     expect_hook_body(server, session_hook, shared, &global);
     ASSERT_TRUE(assign_hook(server, GlobalWindowHooks{}, window_hook, global));
-    ASSERT_TRUE(assign_hook(server, first->window, window_hook, local));
+    ASSERT_TRUE(assign_hook(server, WindowHooks{first->window}, window_hook, local));
     expect_hook_body(server, window_hook, shared, &local);
     ASSERT_TRUE(assign_hook(server, GlobalWindowHooks{}, pane_hook, global));
-    ASSERT_TRUE(assign_hook(server, first->window, pane_hook, local));
-    ASSERT_TRUE(assign_hook(server, first->pane, pane_hook, pane));
+    ASSERT_TRUE(assign_hook(server, WindowHooks{first->window}, pane_hook, local));
+    ASSERT_TRUE(assign_hook(server, PaneHooks{first->pane}, pane_hook, pane));
     expect_hook_body(server, pane_hook, shared, &pane);
-    const auto pane_table = ServerHookTables::for_owner(server, first->pane, pane_hook);
+    const auto pane_table = ServerHookTables::for_owner(server, PaneHooks{first->pane}, pane_hook);
     ASSERT_TRUE(pane_table);
     ASSERT_TRUE((*pane_table)->unset(pane_hook.name));
     expect_hook_body(server, pane_hook, shared, &local);
-    const auto window_table = ServerHookTables::for_owner(server, first->window, pane_hook);
+    const auto window_table =
+        ServerHookTables::for_owner(server, WindowHooks{first->window}, pane_hook);
     ASSERT_TRUE(window_table);
     ASSERT_TRUE((*window_table)->unset(pane_hook.name));
     expect_hook_body(server, pane_hook, shared, &global);
@@ -108,7 +109,7 @@ TEST(HookOwnership, EmptyOverridesShadowLiveParentAssignments) {
     const auto original = hook_body("original");
     const auto replacement = hook_body("replacement");
     ASSERT_TRUE(assign_hook(server, GlobalWindowHooks{}, description, original));
-    const auto local = ServerHookTables::for_owner(server, session->pane, description);
+    const auto local = ServerHookTables::for_owner(server, PaneHooks{session->pane}, description);
     ASSERT_TRUE(local);
     ASSERT_TRUE((*local)->replace(description.name, std::nullopt));
     expect_hook_body(server, description, target, nullptr);
@@ -128,9 +129,10 @@ TEST(HookOwnership, RejectsWrongOwnersAndStaleRelationships) {
     ASSERT_TRUE(second);
     const auto &description = hook_description("session-renamed");
     const auto body = hook_body("session");
-    ASSERT_TRUE(assign_hook(server, first->id, description, body));
+    ASSERT_TRUE(assign_hook(server, SessionHooks{first->id}, description, body));
     for (const HookOwner wrong :
-         {HookOwner{first->window}, HookOwner{first->pane}, HookOwner{GlobalWindowHooks{}}}) {
+         {HookOwner{WindowHooks{first->window}}, HookOwner{PaneHooks{first->pane}},
+          HookOwner{GlobalWindowHooks{}}}) {
         const auto owner = ServerHookTables::for_owner(server, wrong, description);
         ASSERT_FALSE(owner);
         EXPECT_EQ(owner.error().code, TmuxErrorCode::invalid_argument);
@@ -140,7 +142,7 @@ TEST(HookOwnership, RejectsWrongOwnersAndStaleRelationships) {
     ASSERT_FALSE(selected);
     EXPECT_EQ(selected.error().code, TmuxErrorCode::not_found);
     ASSERT_TRUE(server.kill_session(first->id));
-    const auto stale = ServerHookTables::for_owner(server, first->id, description);
+    const auto stale = ServerHookTables::for_owner(server, SessionHooks{first->id}, description);
     ASSERT_FALSE(stale);
     EXPECT_EQ(stale.error().code, TmuxErrorCode::not_found);
 }
@@ -158,13 +160,13 @@ TEST(HookOwnership, RetainsDefinitionsAfterOwnerRemoval) {
     const commands::CommandTarget shared{second->id, linked->id, first->window, first->pane};
     const auto &description = hook_description("window-renamed");
     const auto body = hook_body("retained");
-    ASSERT_TRUE(assign_hook(server, first->window, description, body));
+    ASSERT_TRUE(assign_hook(server, WindowHooks{first->window}, description, body));
     ASSERT_TRUE(server.kill_session(first->id));
     const auto selected = ServerHookTables::select(server, description, shared);
     ASSERT_TRUE(selected);
     ASSERT_EQ(selected->size(), 1U);
     ASSERT_TRUE(server.unlink_window(linked->id));
-    const auto gone = ServerHookTables::for_owner(server, shared.window, description);
+    const auto gone = ServerHookTables::for_owner(server, WindowHooks{shared.window}, description);
     ASSERT_FALSE(gone);
     EXPECT_EQ(gone.error().code, TmuxErrorCode::not_found);
     commands::CommandQueue queue;

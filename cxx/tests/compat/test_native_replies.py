@@ -28,6 +28,16 @@ def window_options_metadata(
     return native_bytes(owner) + target + struct.pack("<IQ", mode_keys, revision)
 
 
+def hook_table_metadata(owner: bytes = b"2" * 32, target: int = 1, scope: int = 0) -> bytes:
+    """Encode one session-owned declaration for controlled identity and scope corruption."""
+    return (
+        native_bytes(owner)
+        + struct.pack("<HQI", 2, target, 1)
+        + native_bytes(b"session-renamed")
+        + struct.pack("<HH", scope, 0)
+    )
+
+
 def startup_configuration_metadata(
     owner: bytes = b"2" * 32, phase: int = 3, truncated: int = 0, causes: tuple[bytes, ...] = ()
 ) -> bytes:
@@ -448,6 +458,14 @@ def test_native_reply_rejects_untrusted_envelope(
         (54, "window.zoom", 0, 131072, window_zoom_metadata() + b"extra"),
         (55, "window.layout", 0, 512, window_layout_metadata(layout=b"00b4,xx")),
         (55, "window.layout", 0, 512, window_layout_metadata(visible=b"00b4,xx")),
+        (68, "hook.list", 0, 1048576, hook_table_metadata(owner=b"3" * 32)),
+        (68, "hook.list", 0, 1048576, hook_table_metadata(target=2)),
+        (68, "hook.list", 0, 1048576, hook_table_metadata(scope=256)),
+        (68, "hook.list", 0, 1048576, hook_table_metadata() + b"extra"),
+        (63, "hook.set", 1, 1048576, b"extra"),
+        (64, "hook.append", 1, 1048576, b"x"),
+        (64, "hook.append", 1, 1048576, struct.pack("<I", 256)),
+        (66, "hook.remove_member", 1, 1048576, struct.pack("<H", 2)),
     ],
     ids=[
         "create-invalid-utf8",
@@ -526,6 +544,14 @@ def test_native_reply_rejects_untrusted_envelope(
         "zoom-excess",
         "layout-invalid-cell-grammar",
         "visible-layout-invalid-cell-grammar",
+        "hooks-wrong-server",
+        "hooks-wrong-owner",
+        "hooks-narrowed-scope",
+        "hooks-excess",
+        "hook-set-excess",
+        "hook-append-truncated",
+        "hook-append-impossible-index",
+        "hook-member-invalid-boolean",
     ],
 )
 def test_native_success_payload_rejection_retains_context(
@@ -575,6 +601,16 @@ def test_native_success_payload_rejection_retains_context(
                     match identity:
                         case "server.startup_configuration":
                             connection.startup_configuration()
+                        case "hook.list":
+                            connection.hooks(tmux_cxx.SessionHooks(1))
+                        case "hook.set":
+                            connection.set_hook(tmux_cxx.SessionHooks(1), "session-renamed", None)
+                        case "hook.append":
+                            connection.append_hook(tmux_cxx.SessionHooks(1), "session-renamed", "")
+                        case "hook.remove_member":
+                            connection.remove_hook_member(
+                                tmux_cxx.SessionHooks(1), "session-renamed", 0
+                            )
                         case "session.create":
                             connection.create_session("name", "/bin/cat")
                         case "session.list":

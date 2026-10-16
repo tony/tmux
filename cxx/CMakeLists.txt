@@ -161,6 +161,13 @@ set_target_properties(tmux_cxx_tmux_protocol PROPERTIES EXPORT_NAME tmux_protoco
 tmux_cxx_target(tmux_cxx_tmux_protocol)
 
 add_library(tmux_cxx_connection STATIC
+  src/hook/hook_native_codec.cpp
+  src/hook/operations/set_hook_native_adapter.cpp
+  src/hook/operations/append_hook_native_adapter.cpp
+  src/hook/operations/set_hook_member_native_adapter.cpp
+  src/hook/operations/remove_hook_member_native_adapter.cpp
+  src/hook/operations/unset_hook_native_adapter.cpp
+  src/hook/operations/read_hooks_native_adapter.cpp
   src/server/operations/read_startup_configuration_native_adapter.cpp
   src/protocol/native/framing.cpp src/connection/native_request_transport.cpp
   src/protocol/native/handshake.cpp
@@ -329,7 +336,15 @@ add_library(tmux_cxx_server STATIC
   src/option/option_catalog.cpp src/option/option_table.cpp
   src/hook/hook_table.cpp
   src/hook/hook_catalog.cpp src/hook/server_hook_tables.cpp
+  src/hook/register_operations.cpp
+  src/hook/register_commands.cpp src/hook/hook_command_arguments.cpp
+  src/commands/command_display.cpp
+  src/hook/hook_command_target.cpp
+  src/hook/operations/set_hook_command.cpp src/hook/operations/show_hooks_command.cpp
   src/hook/hook_event.cpp src/hook/hook_diagnostics.cpp src/hook/server_hook_events.cpp
+  src/hook/operations/set_hook.cpp src/hook/operations/append_hook.cpp
+  src/hook/operations/set_hook_member.cpp src/hook/operations/remove_hook_member.cpp
+  src/hook/operations/unset_hook.cpp src/hook/operations/read_hooks.cpp
   src/session/register_operations.cpp
   src/session/operations/read_session_window_selection.cpp
   src/session/register_commands.cpp
@@ -464,6 +479,9 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
       include/tmux_cxx/connection/native_request_scope.hpp
       include/tmux_cxx/client/client_snapshot.hpp
       include/tmux_cxx/server/startup_configuration_snapshot.hpp
+      include/tmux_cxx/hook/hook_owner.hpp
+      include/tmux_cxx/hook/hook_table_snapshot.hpp
+      include/tmux_cxx/commands/command_snapshot.hpp
       include/tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp
       include/tmux_cxx/session/session_event_stream.hpp
       include/tmux_cxx/session/session_snapshot.hpp
@@ -499,6 +517,9 @@ if(TMUX_CXX_BUILD_NODE_BINDING)
       include/tmux_cxx/connection/server_connection.hpp
       include/tmux_cxx/client/client_snapshot.hpp
       include/tmux_cxx/server/startup_configuration_snapshot.hpp
+      include/tmux_cxx/hook/hook_owner.hpp
+      include/tmux_cxx/hook/hook_table_snapshot.hpp
+      include/tmux_cxx/commands/command_snapshot.hpp
       include/tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp
       include/tmux_cxx/session/session_event_stream.hpp
       include/tmux_cxx/session/session_snapshot.hpp
@@ -609,6 +630,7 @@ if(BUILD_TESTING)
   include(GoogleTest)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
     tests/cpp/command_queue_test.cpp tests/cpp/wait_channel_test.cpp
+    tests/cpp/hook_commands_test.cpp
     tests/cpp/command_file_test.cpp
     tests/cpp/source_file_reader_test.cpp tests/cpp/client_file_reads_test.cpp
     tests/cpp/startup_configuration_test.cpp
@@ -642,6 +664,8 @@ if(BUILD_TESTING)
     tests/cpp/hook_table_test.cpp
     tests/cpp/hook_catalog_test.cpp tests/cpp/hook_ownership_test.cpp
     tests/cpp/hook_event_test.cpp
+    tests/cpp/hook_operations_test.cpp
+    tests/cpp/hook_native_test.cpp
     tests/cpp/stock_server_operation_catalog_test.cpp
     tests/cpp/cli_action_registry_test.cpp
     tests/cpp/native_protocol_test.cpp
@@ -692,7 +716,8 @@ if(BUILD_TESTING)
       "TMPDIR=${CMAKE_BINARY_DIR}/test_tmp" ${sanitizer_environment} ${sanitizer_binding_environment})
     add_test(NAME python-server COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-server"
-      "${CMAKE_SOURCE_DIR}/tests/integration/test_server.py")
+      "${CMAKE_SOURCE_DIR}/tests/integration/test_server.py"
+      "${CMAKE_SOURCE_DIR}/tests/integration/test_hooks.py")
     add_test(NAME python-shared-server COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-shared"
       "${CMAKE_SOURCE_DIR}/tests/integration/test_shared_server.py")
@@ -719,7 +744,9 @@ if(BUILD_TESTING)
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_clients.py")
     add_test(NAME python-cpp-terminal-client COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-cclient"
-      "${CMAKE_SOURCE_DIR}/tests/compat/test_cpp_terminal_client.py"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_cpp_terminal_client.py")
+    add_test(NAME python-client-prompt COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-prompt"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_client_prompt.py")
     add_test(NAME python-cpp-server-startup COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-cstart"
@@ -733,6 +760,15 @@ if(BUILD_TESTING)
     add_test(NAME python-stock-command-queues COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-queues"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_command_queues.py")
+    add_test(NAME python-stock-hooks COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-hooks" -m "not slow"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_hook_commands.py")
+    add_test(NAME python-stock-hook-reference COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-href" -m "slow"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_hook_commands.py")
+    set_tests_properties(python-stock-hook-reference PROPERTIES
+      ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     add_test(NAME python-stock-source-files COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-source"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_source_files.py")
@@ -806,10 +842,11 @@ if(BUILD_TESTING)
       "${CMAKE_SOURCE_DIR}/bindings/node/node_modules/vitest/vitest.mjs" run
       --root "${CMAKE_SOURCE_DIR}/bindings/node")
     set_tests_properties(python-server python-shared-server python-session-events
-      python-native-protocol python-stock-compatibility python-cpp-terminal-client
+      python-native-protocol python-stock-compatibility python-cpp-terminal-client python-client-prompt
       python-cpp-server-startup
       python-async-server python-async-native-requests
       python-stock-commands python-stock-reads python-stock-command-queues python-stock-source-files
+      python-stock-hooks
       python-startup-configuration
       python-stock-session-lifecycle python-stock-copy-mode
       python-layout-cycle-clients python-pane-zoom-clients

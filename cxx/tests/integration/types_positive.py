@@ -12,6 +12,10 @@ from tmux_cxx import (
     CopyScrollMotion,
     CopySelectionDisposition,
     CopySelectionSnapshot,
+    GlobalSessionHooks,
+    HookOwner,
+    HookScope,
+    HookTableSnapshot,
     NativeRequestEffects,
     PaneResizeDirection,
     PaneSnapshot,
@@ -27,6 +31,7 @@ from tmux_cxx import (
     SessionEventRecord,
     SessionEventStream,
     SessionEventStreamItem,
+    SessionHooks,
     SessionObservation,
     SessionSnapshot,
     SessionWindowSelectionSnapshot,
@@ -58,6 +63,19 @@ async def consume_session_events(client: ServerConnection) -> None:
 
 def consumer(client: ServerConnection) -> SessionSnapshot:
     """Exercise typed snapshots, raw bytes, identities, and mutations without coercion."""
+    hook_owner: HookOwner = SessionHooks(1)
+    client.set_hook(hook_owner, "session-renamed", None)
+    hook_index: int = client.append_hook(hook_owner, "session-renamed", "")
+    client.set_hook_member(hook_owner, "session-renamed", hook_index, "")
+    hook_removed: bool = client.remove_hook_member(hook_owner, "session-renamed", hook_index)
+    hook_unset: bool = client.unset_hook(hook_owner, "session-renamed")
+    hooks: HookTableSnapshot = client.hooks(GlobalSessionHooks())
+    scope: HookScope = hooks.hooks[0].scope
+    hook_members = hooks.hooks[0].members
+    if hook_members:
+        arguments: list[bytes] = hook_members[0].commands[0].arguments
+        del arguments
+    del hook_removed, hook_unset, scope
     startup: StartupConfigurationSnapshot = client.startup_configuration()
     startup_phase: StartupConfigurationPhase = startup.phase
     startup_causes: list[str] = startup.causes

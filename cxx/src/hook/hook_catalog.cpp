@@ -1,4 +1,5 @@
 #include "hook/hook_catalog.hpp"
+#include "hook/hook_limits.hpp"
 
 #include <algorithm>
 
@@ -6,17 +7,7 @@ namespace tmux_cxx {
 namespace {
 /** @brief Validate built-in names and their closed assignment scopes before catalog publication. */
 bool valid_hook_description(const HookDescription &description) {
-    const auto name = description.name;
-    if (name.empty() || name.size() > hook_name_byte_limit || name.front() < 'a' ||
-        name.front() > 'z')
-        return false;
-    const auto valid_name = std::ranges::all_of(
-        name,
-        /** @brief Accept canonical ASCII hook spelling without custom option or index syntax. */
-        [](char byte) {
-            return (byte >= 'a' && byte <= 'z') || (byte >= '0' && byte <= '9') || byte == '-';
-        });
-    return valid_name &&
+    return valid_hook_name(description.name) &&
            (description.scope == HookScope::session || description.scope == HookScope::window ||
             description.scope == HookScope::pane);
 }
@@ -27,6 +18,9 @@ Result<HookCatalog> HookCatalog::from_definitions(
     HookCatalog catalog;
     for (const auto descriptions : contributions) {
         for (const auto &description : descriptions) {
+            if (catalog.descriptions_.size() == hook_catalog_name_limit)
+                return std::unexpected(
+                    TmuxError{TmuxErrorCode::invalid_argument, "hook declaration limit exceeded"});
             if (!valid_hook_description(description) || catalog.find(description.name))
                 return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                                  "invalid or duplicate hook declaration"});

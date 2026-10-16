@@ -23,6 +23,7 @@ import pytest
 import tmux_cxx
 
 from tests.compat.test_cpp_terminal_client import client_marker, terminal_client
+from tests.compat.test_startup_configuration import configuration_writer
 from tests.conftest import fixture_environment
 
 
@@ -199,8 +200,10 @@ def test_bare_startup_and_new_keep_numeric_sessions_on_one_server(
 def test_last_shell_exit_retires_launched_daemon_after_final_connection(
     startup_workspace: StartupWorkspace,
 ) -> None:
-    """Restore the client on shell exit and retire its daemon after the final connection closes."""
+    """Restore the terminal and finish a suspended closing hook before the empty daemon retires."""
     workspace = startup_workspace
+    configuration = workspace.root / "closing.conf"
+    os.mkfifo(configuration, 0o600)
     with startup_terminal(workspace) as (master, client):
         os.write(master, b"stty -echo; printf '%s-%s\\n' EMPTY READY\n")
         client_marker(master, client, b"EMPTY-READY")
@@ -214,6 +217,12 @@ def test_last_shell_exit_retires_launched_daemon_after_final_connection(
                 sessions = observer.sessions()
                 assert len(sessions) == 1 and sessions[0].name == "0"
                 session = sessions[0]
+                observer.set_hook(
+                    tmux_cxx.GlobalSessionHooks(),
+                    "session-closed",
+                    f"source-file '{configuration}'; "
+                    "set-buffer -b closing-effect finished; wait-for -S closing-finished",
+                )
                 cursor = observer.observe_sessions().next_event
                 os.write(master, b"exit 7\r")
                 assert client.wait(timeout=0.75) == 0
@@ -224,6 +233,21 @@ def test_last_shell_exit_retires_launched_daemon_after_final_connection(
                 assert isinstance(closed, tmux_cxx.SessionClosedEvent)
                 assert closed.session == session.id and closed.name == "0"
                 assert observer.sessions() == []
+            with configuration_writer(configuration) as writer:
+                # Peer EOF proves the daemon disposed the final connection before reconnection.
+                final_observer.shutdown(socket.SHUT_WR)
+                assert final_observer.recv(1) == b""
+                with (
+                    tmux_cxx.ServerConnection(str(endpoint)) as releaser,
+                    socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as completion_observer,
+                ):
+                    assert releaser.sessions() == []
+                    completion_observer.connect(str(endpoint) + ".native")
+                    writer.communicate(input=b"set-buffer -b closing-source loaded\n", timeout=0.75)
+                    assert writer.returncode == 0
+                    releaser.wait_for_signal("closing-finished", 500)
+                    assert releaser.read_paste_buffer("closing-source") == b"loaded"
+                    assert releaser.read_paste_buffer("closing-effect") == b"finished"
         with selectors.DefaultSelector() as exited:
             exited.register(descriptor, selectors.EVENT_READ)
             assert exited.select(timeout=0.75), "empty launched daemon did not retire"

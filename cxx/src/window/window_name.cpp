@@ -51,95 +51,13 @@
  */
 #include "window/window_name.hpp"
 
+#include "commands/command_display.hpp"
 #include "text/utf8.hpp"
 
 #include <algorithm>
 #include <cctype>
 
 namespace tmux_cxx {
-namespace {
-/** @brief Render NUL-free display text with the fixed vis flags used by initial naming. */
-std::string escape_name_text(std::string_view source, bool double_quoted) {
-    std::string escaped;
-    escaped.reserve(source.size());
-    for (std::size_t index = 0; index < source.size(); ++index) {
-        const auto byte = static_cast<unsigned char>(source[index]);
-        if (byte >= 0xc2 && byte <= 0xf4) {
-            const std::size_t length = byte < 0xe0 ? 2 : byte < 0xf0 ? 3 : 4;
-            if (length <= source.size() - index && text::valid_utf8(source.substr(index, length))) {
-                escaped.append(source.substr(index, length));
-                index += length - 1;
-                continue;
-            }
-        }
-        const auto next = index + 1 < source.size() ? static_cast<unsigned char>(source[index + 1])
-                                                    : static_cast<unsigned char>(0);
-        if (double_quoted && byte == '$' &&
-            (std::isalpha(next) != 0 || next == '_' || next == '{')) {
-            escaped += "\\$";
-        } else if (byte >= 0x20 && byte <= 0x7e) {
-            if (byte == '\\' || (double_quoted && byte == '"'))
-                escaped += '\\';
-            escaped += static_cast<char>(byte);
-        } else {
-            char control = '\0';
-            switch (byte) {
-            case '\n':
-                control = 'n';
-                break;
-            case '\r':
-                control = 'r';
-                break;
-            case '\b':
-                control = 'b';
-                break;
-            case '\a':
-                control = 'a';
-                break;
-            case '\v':
-                control = 'v';
-                break;
-            case '\t':
-                control = 't';
-                break;
-            case '\f':
-                control = 'f';
-                break;
-            }
-            escaped += '\\';
-            if (control != '\0') {
-                escaped += control;
-            } else {
-                escaped += static_cast<char>('0' + ((byte >> 6) & 7));
-                escaped += static_cast<char>('0' + ((byte >> 3) & 7));
-                escaped += static_cast<char>('0' + (byte & 7));
-            }
-        }
-    }
-    return escaped;
-}
-
-/** @brief Serialize exactly one original argument with tmux's display quoting rules. */
-std::string escape_command_argument(std::string_view command) {
-    if (command.empty())
-        return "''";
-    char quotes = '\0';
-    if (command.find_first_of(" #';${}%") != command.npos)
-        quotes = '"';
-    else if (command.find_first_of(" \"") != command.npos)
-        quotes = '\'';
-    if (command.size() == 1 && command.front() != ' ' && (quotes != '\0' || command.front() == '~'))
-        return std::string{"\\"} + command.front();
-    auto escaped = escape_name_text(command, quotes == '"');
-    if (quotes != '\'' && escaped.starts_with('~'))
-        escaped.insert(escaped.begin(), '\\');
-    if (quotes != '\0') {
-        escaped.insert(escaped.begin(), quotes);
-        escaped += quotes;
-    }
-    return escaped;
-}
-} // namespace
 
 bool valid_window_name(std::string_view name) {
     return !name.empty() && name.size() <= 128 && text::valid_utf8(name) &&
@@ -152,7 +70,7 @@ Result<std::string> default_window_name(std::string_view command) {
     if (command.find('\0') != command.npos)
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "window command contains NUL"});
-    const auto escaped = escape_command_argument(command);
+    const auto escaped = commands::escape_argument(command);
     std::string_view name = escaped;
     if (name.starts_with('"'))
         name.remove_prefix(1);
@@ -178,7 +96,7 @@ Result<std::string> default_window_name(std::string_view command) {
     std::string cleaned{name};
     std::replace(cleaned.begin(), cleaned.end(), ':', '_');
     std::replace(cleaned.begin(), cleaned.end(), '.', '_');
-    auto result = escape_name_text(cleaned, false);
+    auto result = commands::escape_display_text(cleaned, false);
     if (!valid_window_name(result))
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                          "initial window name is invalid or exceeds 128 bytes"});

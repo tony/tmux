@@ -35,7 +35,13 @@ def create_session(socket: str, record: Path) -> None:
             and inherited.server_instance == defaults.server_instance
         )
         connection.set_window_option(session.window, "mode-keys", "emacs")
+        connection.set_hook(
+            tmux_cxx.SessionHooks(session.id),
+            "session-renamed",
+            "wait-for -S installed-python-hook-done",
+        )
         connection.rename_session(session.id, "installed-python")
+        connection.wait_for_signal("installed-python-hook-done", 500)
         second = connection.split_pane(session.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT)
         third = connection.split_pane(
             second.id, tmux_cxx.PaneSplitOrientation.TOP_BOTTOM, zoom_new_pane=True

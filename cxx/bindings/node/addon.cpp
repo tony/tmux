@@ -81,7 +81,100 @@ using NodeOperationValue = std::variant<
     tmux_cxx::WindowOptionsSnapshot, tmux_cxx::WindowZoomSnapshot, tmux_cxx::WindowLayoutSnapshot,
     tmux_cxx::PaneStatusSnapshot, tmux_cxx::CopyModeSnapshot,
     tmux_cxx::StartupConfigurationSnapshot, std::shared_ptr<tmux_cxx::SessionEventStream>,
-    std::string>;
+    tmux_cxx::HookTableSnapshot, std::uint32_t, bool, std::string>;
+
+/** @brief Copy a hook owner as a discriminated value with exact bigint entity identities. */
+Napi::Object hook_owner_object(Napi::Env env, tmux_cxx::HookOwner owner) {
+    auto object = Napi::Object::New(env);
+    std::visit(
+        /** @brief Preserve the closed owner alternative without resolving its lifetime. */
+        [&](auto value) {
+            using Owner = decltype(value);
+            if constexpr (std::same_as<Owner, tmux_cxx::GlobalSessionHooks>) {
+                object.Set("kind", "global_session");
+            } else if constexpr (std::same_as<Owner, tmux_cxx::GlobalWindowHooks>) {
+                object.Set("kind", "global_window");
+            } else if constexpr (std::same_as<Owner, tmux_cxx::SessionHooks>) {
+                object.Set("kind", "session");
+                object.Set("session", Napi::BigInt::New(env, value.session.value));
+            } else if constexpr (std::same_as<Owner, tmux_cxx::WindowHooks>) {
+                object.Set("kind", "window");
+                object.Set("window", Napi::BigInt::New(env, value.window.value));
+            } else {
+                object.Set("kind", "pane");
+                object.Set("pane", Napi::BigInt::New(env, value.pane.value));
+            }
+        },
+        owner);
+    return object;
+}
+
+/** @brief Copy one command definition without interpreting its argument bytes as UTF-8. */
+Napi::Object command_snapshot_object(Napi::Env env, const tmux_cxx::CommandSnapshot &command) {
+    auto object = Napi::Object::New(env);
+    object.Set("name", command.name);
+    auto arguments = Napi::Array::New(env, command.arguments.size());
+    for (std::size_t index = 0; index < command.arguments.size(); ++index) {
+        const auto &argument = command.arguments[index];
+        arguments.Set(static_cast<std::uint32_t>(index),
+                      Napi::Buffer<char>::Copy(env, argument.data(), argument.size()));
+    }
+    object.Set("arguments", arguments);
+    return object;
+}
+
+/** @brief Copy an occupied hook index and its ordered commands, including an empty body. */
+Napi::Object hook_member_object(Napi::Env env, const tmux_cxx::HookMemberSnapshot &member) {
+    auto object = Napi::Object::New(env);
+    object.Set("index", member.index);
+    auto commands = Napi::Array::New(env, member.commands.size());
+    for (std::size_t index = 0; index < member.commands.size(); ++index)
+        commands.Set(static_cast<std::uint32_t>(index),
+                     command_snapshot_object(env, member.commands[index]));
+    object.Set("commands", commands);
+    return object;
+}
+
+/** @brief Copy one declaration while distinguishing inherited assignments from empty local arrays.
+ */
+Napi::Object hook_snapshot_object(Napi::Env env, const tmux_cxx::HookSnapshot &hook) {
+    auto object = Napi::Object::New(env);
+    object.Set("name", hook.name);
+    switch (hook.scope) {
+    case tmux_cxx::HookScope::session:
+        object.Set("scope", "session");
+        break;
+    case tmux_cxx::HookScope::window:
+        object.Set("scope", "window");
+        break;
+    case tmux_cxx::HookScope::pane:
+        object.Set("scope", "pane");
+        break;
+    }
+    object.Set("members", env.Null());
+    if (hook.members) {
+        auto members = Napi::Array::New(env, hook.members->size());
+        for (std::size_t index = 0; index < hook.members->size(); ++index)
+            members.Set(static_cast<std::uint32_t>(index),
+                        hook_member_object(env, hook.members->at(index)));
+        object.Set("members", members);
+    }
+    return object;
+}
+
+/** @brief Copy owner-qualified declarations without retaining native state or execution lifetimes.
+ */
+Napi::Object hook_table_object(Napi::Env env, const tmux_cxx::HookTableSnapshot &snapshot) {
+    auto object = Napi::Object::New(env);
+    object.Set("serverInstance", snapshot.server_instance);
+    object.Set("owner", hook_owner_object(env, snapshot.owner));
+    auto hooks = Napi::Array::New(env, snapshot.hooks.size());
+    for (std::size_t index = 0; index < snapshot.hooks.size(); ++index)
+        hooks.Set(static_cast<std::uint32_t>(index),
+                  hook_snapshot_object(env, snapshot.hooks[index]));
+    object.Set("hooks", hooks);
+    return object;
+}
 
 /** @brief Translate retained startup causes into independently owned JavaScript values. */
 Napi::Object startup_configuration_object(Napi::Env env,
@@ -494,6 +587,12 @@ Napi::Value to_javascript(Napi::Env env, const NodeOperationValue &operation_val
     if (auto startup = std::get_if<tmux_cxx::StartupConfigurationSnapshot>(&operation_value)) {
         return startup_configuration_object(env, *startup);
     }
+    if (auto hooks = std::get_if<tmux_cxx::HookTableSnapshot>(&operation_value))
+        return hook_table_object(env, *hooks);
+    if (auto index = std::get_if<std::uint32_t>(&operation_value))
+        return Napi::Number::New(env, *index);
+    if (auto changed = std::get_if<bool>(&operation_value))
+        return Napi::Boolean::New(env, *changed);
     if (auto text = std::get_if<tmux_cxx::PaneTextSnapshot>(&operation_value)) {
         return pane_text_object(env, *text);
     }
@@ -610,16 +709,41 @@ std::string string_arg(const Napi::CallbackInfo &info, std::size_t index) {
     return info[index].As<Napi::String>().Utf8Value();
 }
 /** @brief Translate an exact unsigned 64-bit bigint before shared C++ identity resolution. */
-std::uint64_t id_arg(const Napi::CallbackInfo &info, std::size_t index) {
-    if (index >= info.Length() || !info[index].IsBigInt()) {
-        throw Napi::TypeError::New(info.Env(), "identities must be bigint");
+std::uint64_t id_value(Napi::Value value) {
+    if (!value.IsBigInt()) {
+        throw Napi::TypeError::New(value.Env(), "identities must be bigint");
     }
     bool lossless = false;
-    auto identity = info[index].As<Napi::BigInt>().Uint64Value(&lossless);
+    auto identity = value.As<Napi::BigInt>().Uint64Value(&lossless);
     if (!lossless) {
-        throw Napi::RangeError::New(info.Env(), "identity must be an unsigned 64-bit value");
+        throw Napi::RangeError::New(value.Env(), "identity must be an unsigned 64-bit value");
     }
     return identity;
+}
+/** @brief Validate a required identity argument before scheduling native work. */
+std::uint64_t id_arg(const Napi::CallbackInfo &info, std::size_t index) {
+    return id_value(info[index]);
+}
+/** @brief Copy a tagged hook owner before leaving the JavaScript thread. */
+tmux_cxx::HookOwner hook_owner_arg(const Napi::CallbackInfo &info, std::size_t index) {
+    if (!info[index].IsObject() || info[index].IsNull())
+        throw Napi::TypeError::New(info.Env(), "hook owner must be a tagged object");
+    const auto object = info[index].As<Napi::Object>();
+    const auto kind = object.Get("kind");
+    if (!kind.IsString())
+        throw Napi::TypeError::New(info.Env(), "hook owner requires a kind");
+    const auto name = kind.As<Napi::String>().Utf8Value();
+    if (name == "global_session")
+        return tmux_cxx::GlobalSessionHooks{};
+    if (name == "global_window")
+        return tmux_cxx::GlobalWindowHooks{};
+    if (name == "session")
+        return tmux_cxx::SessionHooks{tmux_cxx::SessionId{id_value(object.Get("session"))}};
+    if (name == "window")
+        return tmux_cxx::WindowHooks{tmux_cxx::WindowId{id_value(object.Get("window"))}};
+    if (name == "pane")
+        return tmux_cxx::PaneHooks{tmux_cxx::PaneId{id_value(object.Get("pane"))}};
+    throw Napi::TypeError::New(info.Env(), "unknown hook owner kind");
 }
 /** @brief Translate explicit null to global defaults or validate one shared-window bigint. */
 tmux_cxx::WindowOptionTarget window_option_target_arg(const Napi::CallbackInfo &info,
@@ -954,6 +1078,12 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                 {
                     InstanceMethod("createSession", &NodeServerConnection::create_session),
                     InstanceMethod("sessions", &NodeServerConnection::sessions),
+                    InstanceMethod("setHook", &NodeServerConnection::set_hook),
+                    InstanceMethod("appendHook", &NodeServerConnection::append_hook),
+                    InstanceMethod("setHookMember", &NodeServerConnection::set_hook_member),
+                    InstanceMethod("removeHookMember", &NodeServerConnection::remove_hook_member),
+                    InstanceMethod("unsetHook", &NodeServerConnection::unset_hook),
+                    InstanceMethod("hooks", &NodeServerConnection::hooks),
                     InstanceMethod("startupConfiguration",
                                    &NodeServerConnection::startup_configuration),
                     InstanceMethod("sessionWindowSelection",
@@ -1059,6 +1189,81 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                        return to_javascript(env, *to_node_result(std::move(**reply)), owner);
                    })
             .promise;
+    }
+    /** @copybrief tmux_cxx::ServerConnection::set_hook */
+    Napi::Value set_hook(const Napi::CallbackInfo &info) {
+        auto owner = hook_owner_arg(info, 0);
+        auto name = string_arg(info, 1);
+        auto command_text =
+            info[2].IsNull() ? std::optional<std::string>{} : std::optional{string_arg(info, 2)};
+        return queue_operation<tmux_cxx::SetHook>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::set_hook */
+            [owner, name = std::move(name), command_text = std::move(command_text)](
+                tmux_cxx::ServerConnection &connection) mutable {
+                return connection.set_hook(owner, std::move(name), std::move(command_text));
+            });
+    }
+    /** @copybrief tmux_cxx::ServerConnection::append_hook */
+    Napi::Value append_hook(const Napi::CallbackInfo &info) {
+        auto owner = hook_owner_arg(info, 0);
+        auto name = string_arg(info, 1);
+        auto command_text = string_arg(info, 2);
+        return queue_operation<tmux_cxx::AppendHook>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::append_hook */
+            [owner, name = std::move(name), command_text = std::move(command_text)](
+                tmux_cxx::ServerConnection &connection) mutable {
+                return connection.append_hook(owner, std::move(name), std::move(command_text));
+            });
+    }
+    /** @copybrief tmux_cxx::ServerConnection::set_hook_member */
+    Napi::Value set_hook_member(const Napi::CallbackInfo &info) {
+        auto owner = hook_owner_arg(info, 0);
+        auto name = string_arg(info, 1);
+        auto index = uint32_arg(info, 2);
+        auto command_text = string_arg(info, 3);
+        return queue_operation<tmux_cxx::SetHookMember>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::set_hook_member */
+            [owner, name = std::move(name), index, command_text = std::move(command_text)](
+                tmux_cxx::ServerConnection &connection) mutable {
+                return connection.set_hook_member(owner, std::move(name), index,
+                                                  std::move(command_text));
+            });
+    }
+    /** @copybrief tmux_cxx::ServerConnection::remove_hook_member */
+    Napi::Value remove_hook_member(const Napi::CallbackInfo &info) {
+        auto owner = hook_owner_arg(info, 0);
+        auto name = string_arg(info, 1);
+        auto index = uint32_arg(info, 2);
+        return queue_operation<tmux_cxx::RemoveHookMember>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::remove_hook_member */
+            [owner, name = std::move(name), index](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.remove_hook_member(owner, std::move(name), index);
+            });
+    }
+    /** @copybrief tmux_cxx::ServerConnection::unset_hook */
+    Napi::Value unset_hook(const Napi::CallbackInfo &info) {
+        auto owner = hook_owner_arg(info, 0);
+        auto name = string_arg(info, 1);
+        return queue_operation<tmux_cxx::UnsetHook>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::unset_hook */
+            [owner, name = std::move(name)](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.unset_hook(owner, std::move(name));
+            });
+    }
+    /** @copybrief tmux_cxx::ServerConnection::hooks */
+    Napi::Value hooks(const Napi::CallbackInfo &info) {
+        auto owner = hook_owner_arg(info, 0);
+        return queue_operation<tmux_cxx::ReadHooks>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::hooks */
+            [owner](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.hooks(owner);
+            });
     }
     /** @brief Copy creation arguments on the JavaScript thread before queuing native work. */
     Napi::Value create_session(const Napi::CallbackInfo &info) {

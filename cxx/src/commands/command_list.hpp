@@ -26,6 +26,8 @@ struct CommandGroupId {
  */
 class CommandList {
   public:
+    /** @brief Represent an empty reusable command list without allocating definition storage. */
+    CommandList() = default;
     /** @brief Pair one reusable definition with its retained failure identity and diagnostic
      * origin.
      */
@@ -60,10 +62,10 @@ class CommandList {
     CommandList &operator=(const CommandList &) = default;
     /** @brief Return the number of reusable commands, or zero after ownership transfer. */
     std::size_t size() const noexcept { return definitions_ ? definitions_->commands.size() : 0; }
-    /** @brief Report retained argument bytes including their terminators, or zero after transfer.
+    /** @brief Charge typed requests and inspectable arguments to retention, or zero after transfer.
      */
-    std::size_t argument_bytes() const noexcept {
-        return definitions_ ? definitions_->argument_bytes : 0;
+    std::size_t retained_bytes() const noexcept {
+        return definitions_ ? definitions_->retained_bytes : 0;
     }
     /** @brief Borrow immutable definitions and source metadata for this retained list. */
     std::span<const Entry> entries() const noexcept {
@@ -100,13 +102,17 @@ class CommandList {
      */
     struct Definitions {
         std::vector<Entry> commands; ///< Validated definitions with per-command group and location.
-        std::size_t argument_bytes; ///< Whole-list argument accounting for each admitted execution.
-        CommandGroupId group;       ///< Common retained group, or zero when entries use several.
+        std::size_t retained_bytes;  ///< Whole-list text charge for each retained or admitted copy.
+        CommandGroupId group;        ///< Common retained group, or zero when entries use several.
     };
     /** @brief Share command definitions after complete group validation succeeds. */
-    CommandList(std::vector<Entry> commands, std::size_t argument_bytes, CommandGroupId group)
-        : definitions_(std::make_shared<const Definitions>(
-              Definitions{std::move(commands), argument_bytes, group})) {}
+    CommandList(std::vector<Entry> commands, CommandGroupId group) {
+        std::size_t bytes = 0;
+        for (const auto &entry : commands)
+            bytes += entry.definition.retained_bytes();
+        definitions_ =
+            std::make_shared<const Definitions>(Definitions{std::move(commands), bytes, group});
+    }
     /** @brief Define every parsed command and enforce group-wide ownership bounds. */
     static Result<CommandList> from_parsed(const CommandCatalog &catalog,
                                            std::vector<std::vector<std::string>> arguments);

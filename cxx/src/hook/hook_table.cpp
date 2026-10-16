@@ -95,10 +95,10 @@ Result<void> HookTable::store(std::string_view name, Members members) {
                 return std::unexpected(
                     TmuxError{TmuxErrorCode::backpressure, "hook table command limit reached"});
             command_count += body.size();
-            if (body.argument_bytes() > hook_table_byte_limit - bytes)
+            if (body.retained_bytes() > hook_table_byte_limit - bytes)
                 return std::unexpected(
                     TmuxError{TmuxErrorCode::backpressure, "hook table byte limit reached"});
-            bytes += body.argument_bytes();
+            bytes += body.retained_bytes();
         }
         return {};
     };

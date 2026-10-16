@@ -1,6 +1,8 @@
 import {
   ServerConnection,
   type ConnectionOptions,
+  type HookOwner,
+  type HookTableSnapshot,
   type CopyModeSnapshot,
   type CopyModeSource,
   type ProgramHistorySource,
@@ -28,6 +30,21 @@ import {
 
 /** Exercise promise results, byte arrays, bigint identities, and session values. */
 async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
+  const owner: HookOwner = { kind: "session", session: 1n };
+  await client.setHook(owner, "session-renamed", null);
+  const hookIndex: number = await client.appendHook(owner, "session-renamed", "");
+  await client.setHookMember(owner, "session-renamed", hookIndex, "");
+  const removedHook: boolean = await client.removeHookMember(owner, "session-renamed", hookIndex);
+  const unsetHook: boolean = await client.unsetHook(owner, "session-renamed");
+  const hooks: HookTableSnapshot = await client.hooks(owner, {
+    signal: new AbortController().signal,
+  });
+  if (hooks.owner.kind === "session") {
+    const session: bigint = hooks.owner.session;
+    void session;
+  }
+  const hookArguments: Buffer[] = hooks.hooks[0].members?.[0]?.commands[0]?.arguments ?? [];
+  void [removedHook, unsetHook, hookArguments];
   const startup: StartupConfigurationSnapshot = await client.startupConfiguration();
   const startupPhase: "disabled" | "configured" | "running" | "complete" = startup.phase;
   const startupCauses: string[] = startup.causes;

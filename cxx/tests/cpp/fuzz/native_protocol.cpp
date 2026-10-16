@@ -1,9 +1,11 @@
+#include "hook/hook_native_codec.hpp"
 #include "protocol/native/framing.hpp"
 #include "protocol/native/handshake.hpp"
 #include "protocol/native/reply_envelope.hpp"
 
 #include <algorithm>
 #include <cstdlib>
+#include <stdexcept>
 
 /** @brief Fuzz bounded native traffic and preserve valid frame and reply round trips.
  *
@@ -37,6 +39,18 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
         if (!copied || copied->operations.size() != handshake->operations.size()) {
             std::abort();
         }
+    }
+    try {
+        native::NativePayloadReader reader(input);
+        const auto snapshot = native::read_hook_table_snapshot(reader);
+        reader.require_end();
+        native::NativePayloadWriter writer;
+        native::write_hook_table_snapshot(writer, snapshot);
+        if (!std::ranges::equal(writer.bytes, input)) {
+            std::abort();
+        }
+    } catch (const std::invalid_argument &) {
+        // Malformed snapshots are rejected before a caller receives their values.
     }
     return 0;
 } catch (...) {

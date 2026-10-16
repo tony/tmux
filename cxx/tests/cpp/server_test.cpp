@@ -35,10 +35,9 @@ TEST(ServerStartupConfiguration, DisabledSnapshotIsOwned) {
     EXPECT_TRUE(server.startup_configuration().causes.empty());
     EXPECT_TRUE(server.clients().empty());
     EXPECT_TRUE(server.sessions().empty());
-    const auto catalogs = build_server_api_catalogs();
-    ASSERT_TRUE(catalogs);
+    const auto &catalogs = ServerApiCatalogs::borrow(server);
     const auto reply =
-        catalogs->native_operations.invoke(ReadStartupConfiguration::description.id, server, {});
+        catalogs.native_operations.invoke(ReadStartupConfiguration::description.id, server, {});
     ASSERT_TRUE(reply);
     ASSERT_TRUE(std::holds_alternative<protocol::native::Bytes>(*reply));
     protocol::native::NativePayloadReader reader(std::get<protocol::native::Bytes>(*reply));
@@ -48,8 +47,8 @@ TEST(ServerStartupConfiguration, DisabledSnapshotIsOwned) {
     EXPECT_EQ(reader.u16(), 0U);
     EXPECT_TRUE(reader.finished());
     const std::array<std::uint8_t, 1> excess{1};
-    EXPECT_FALSE(catalogs->native_operations.invoke(ReadStartupConfiguration::description.id,
-                                                    server, excess));
+    EXPECT_FALSE(catalogs.native_operations.invoke(ReadStartupConfiguration::description.id, server,
+                                                   excess));
 }
 
 /** @brief Reject invalid UTF-8 session names before entity creation or rename effects. */

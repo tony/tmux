@@ -1,6 +1,131 @@
 schema = 3
 
 [[operations]]
+type = "SetHook"
+header = "hook/operations/set_hook.hpp"
+method = "set_hook"
+node = "setHook"
+id = 63
+identity = "hook.set"
+result = "void"
+parameters = [{ name = "owner", kind = "hook_owner" }, { name = "name", kind = "text" }, { name = "command_text", node = "commandText", kind = "optional_text" }]
+
+[[operations]]
+type = "AppendHook"
+header = "hook/operations/append_hook.hpp"
+method = "append_hook"
+node = "appendHook"
+id = 64
+identity = "hook.append"
+result = "index"
+parameters = [{ name = "owner", kind = "hook_owner" }, { name = "name", kind = "text" }, { name = "command_text", node = "commandText", kind = "text" }]
+
+[[operations]]
+type = "SetHookMember"
+header = "hook/operations/set_hook_member.hpp"
+method = "set_hook_member"
+node = "setHookMember"
+id = 65
+identity = "hook.set_member"
+result = "void"
+parameters = [{ name = "owner", kind = "hook_owner" }, { name = "name", kind = "text" }, { name = "index", kind = "index" }, { name = "command_text", node = "commandText", kind = "text" }]
+
+[[operations]]
+type = "RemoveHookMember"
+header = "hook/operations/remove_hook_member.hpp"
+method = "remove_hook_member"
+node = "removeHookMember"
+id = 66
+identity = "hook.remove_member"
+result = "boolean"
+parameters = [{ name = "owner", kind = "hook_owner" }, { name = "name", kind = "text" }, { name = "index", kind = "index" }]
+
+[[operations]]
+type = "UnsetHook"
+header = "hook/operations/unset_hook.hpp"
+method = "unset_hook"
+node = "unsetHook"
+id = 67
+identity = "hook.unset"
+result = "boolean"
+parameters = [{ name = "owner", kind = "hook_owner" }, { name = "name", kind = "text" }]
+
+[[operations]]
+type = "ReadHooks"
+header = "hook/operations/read_hooks.hpp"
+method = "hooks"
+node = "hooks"
+id = 68
+identity = "hook.list"
+result = "hook_table"
+parameters = [{ name = "owner", kind = "hook_owner" }]
+
+[[snapshots]]
+type = "GlobalSessionHooks"
+header = "hook/hook_owner.hpp"
+prefix = "global_session_hooks"
+fields = []
+
+[[snapshots]]
+type = "GlobalWindowHooks"
+header = "hook/hook_owner.hpp"
+prefix = "global_window_hooks"
+fields = []
+
+[[snapshots]]
+type = "SessionHooks"
+header = "hook/hook_owner.hpp"
+prefix = "session_hooks"
+fields = [{ name = "session", kind = "session_id" }]
+
+[[snapshots]]
+type = "WindowHooks"
+header = "hook/hook_owner.hpp"
+prefix = "window_hooks"
+fields = [{ name = "window", kind = "window_id" }]
+
+[[snapshots]]
+type = "PaneHooks"
+header = "hook/hook_owner.hpp"
+prefix = "pane_hooks"
+fields = [{ name = "pane", kind = "pane_id" }]
+
+[[snapshots]]
+type = "CommandSnapshot"
+header = "commands/command_snapshot.hpp"
+prefix = "command_snapshot"
+fields = [{ name = "name", kind = "text" }, { name = "arguments", kind = "byte_strings" }]
+
+[[snapshots]]
+type = "HookMemberSnapshot"
+header = "hook/hook_table_snapshot.hpp"
+prefix = "hook_member"
+fields = [{ name = "index", kind = "index" }, { name = "commands", kind = "commands" }]
+
+[[snapshots]]
+type = "HookSnapshot"
+header = "hook/hook_table_snapshot.hpp"
+prefix = "hook"
+fields = [{ name = "name", kind = "text" }, { name = "scope", kind = "hook_scope" }, { name = "members", kind = "optional_hook_members" }]
+
+[[snapshots]]
+type = "HookTableSnapshot"
+header = "hook/hook_table_snapshot.hpp"
+prefix = "hook_table"
+fields = [{ name = "server_instance", node = "serverInstance", kind = "text" }, { name = "owner", kind = "hook_owner" }, { name = "hooks", kind = "hooks" }]
+
+[[variants]]
+type = "HookOwner"
+header = "hook/hook_owner.hpp"
+alternatives = [
+  { type = "GlobalSessionHooks", kind = "global_session" },
+  { type = "GlobalWindowHooks", kind = "global_window" },
+  { type = "SessionHooks", kind = "session" },
+  { type = "WindowHooks", kind = "window" },
+  { type = "PaneHooks", kind = "pane" },
+]
+
+[[operations]]
 type = "ReadStartupConfiguration"
 header = "server/operations/read_startup_configuration.hpp"
 method = "startup_configuration"

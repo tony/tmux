@@ -2,6 +2,7 @@
 
 #include "commands/command_completion.hpp"
 #include "commands/command_context.hpp"
+#include "commands/command_limits.hpp"
 #include "configuration/source_file_diagnostic.hpp"
 #include <tmux_cxx/tmux_error.hpp>
 
@@ -23,10 +24,6 @@ namespace commands {
 class CommandList;
 class CommandCatalog;
 class CommandQueue;
-inline constexpr std::size_t command_group_argument_limit = 1000;
-///< Maximum arguments admitted by one submitted command group.
-inline constexpr std::size_t command_group_byte_limit = 64U * 1024U;
-///< Maximum submitted text or retained argument bytes in one group.
 /** @brief Borrow live server and queue-owned context only for one execution or resumption. */
 struct CommandInvocation {
     /** @brief Borrow the server and current context without taking ownership. */

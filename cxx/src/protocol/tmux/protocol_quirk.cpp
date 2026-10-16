@@ -26,7 +26,10 @@ void retain_protocol_quirks(const StockConnectionCompatibility &previous,
                              ProtocolQuirk::zoom_resize_commits_final_geometry,
                              ProtocolQuirk::pane_history_bytes_use_terminal_storage,
                              ProtocolQuirk::format_line_uses_enumeration_ordinal,
-                             ProtocolQuirk::first_identified_client_starts_configuration}) {
+                             ProtocolQuirk::first_identified_client_starts_configuration,
+                             ProtocolQuirk::hook_assignments_validate_before_effects,
+                             ProtocolQuirk::hook_inspection_uses_modern_escaping,
+                             ProtocolQuirk::pane_exit_keeps_surviving_zoom}) {
         const auto declaration = protocol_quirk(quirk);
         if (std::ranges::contains(previous.quirks, declaration.name)) {
             (void)activate_protocol_quirk(replacement, quirk);

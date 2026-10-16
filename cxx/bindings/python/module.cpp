@@ -132,6 +132,75 @@ NB_MODULE(_native, module) {
     nb::enum_<WindowModeKeys>(module, "WindowModeKeys")
         .value("EMACS", WindowModeKeys::emacs)
         .value("VI", WindowModeKeys::vi);
+    nb::class_<tmux_cxx::GlobalSessionHooks>(module, "GlobalSessionHooks",
+                                             docs::global_session_hooks_type)
+        .def(nb::init<>(), docs::global_session_hooks_type);
+    nb::class_<tmux_cxx::GlobalWindowHooks>(module, "GlobalWindowHooks",
+                                            docs::global_window_hooks_type)
+        .def(nb::init<>(), docs::global_window_hooks_type);
+    nb::class_<tmux_cxx::SessionHooks>(module, "SessionHooks", docs::session_hooks_type)
+        .def(
+            "__init__", /** @brief Select local hook assignments through an exact entity identity.
+                         */
+            [](tmux_cxx::SessionHooks *self, std::uint64_t session) {
+                new (self) tmux_cxx::SessionHooks{tmux_cxx::SessionId{session}};
+            },
+            nb::arg("session"), docs::session_hooks_type)
+        .def_prop_ro(
+            "session", /** @brief Copy the selected hook owner's numeric identity. */
+            [](const tmux_cxx::SessionHooks &self) { return self.session.value; },
+            docs::session_hooks_session);
+    nb::class_<tmux_cxx::WindowHooks>(module, "WindowHooks", docs::window_hooks_type)
+        .def(
+            "__init__", /** @brief Select local hook assignments through an exact entity identity.
+                         */
+            [](tmux_cxx::WindowHooks *self, std::uint64_t window) {
+                new (self) tmux_cxx::WindowHooks{tmux_cxx::WindowId{window}};
+            },
+            nb::arg("window"), docs::window_hooks_type)
+        .def_prop_ro(
+            "window", /** @brief Copy the selected hook owner's numeric identity. */
+            [](const tmux_cxx::WindowHooks &self) { return self.window.value; },
+            docs::window_hooks_window);
+    nb::class_<tmux_cxx::PaneHooks>(module, "PaneHooks", docs::pane_hooks_type)
+        .def(
+            "__init__", /** @brief Select local hook assignments through an exact entity identity.
+                         */
+            [](tmux_cxx::PaneHooks *self, std::uint64_t pane) {
+                new (self) tmux_cxx::PaneHooks{tmux_cxx::PaneId{pane}};
+            },
+            nb::arg("pane"), docs::pane_hooks_type)
+        .def_prop_ro(
+            "pane", /** @brief Copy the selected hook owner's numeric identity. */
+            [](const tmux_cxx::PaneHooks &self) { return self.pane.value; }, docs::pane_hooks_pane);
+    nb::class_<tmux_cxx::CommandSnapshot>(module, "CommandSnapshot", docs::command_snapshot_type)
+        .def_ro("name", &tmux_cxx::CommandSnapshot::name, docs::command_snapshot_name)
+        .def_prop_ro(
+            "arguments", /** @brief Copy decoded command arguments without interpreting their bytes
+                            as UTF-8. */
+            [](const tmux_cxx::CommandSnapshot &self) -> nb::typed<nb::list, nb::bytes> {
+                nb::list values;
+                for (const auto &argument : self.arguments)
+                    values.append(nb::bytes(argument.data(), argument.size()));
+                return values;
+            },
+            docs::command_snapshot_arguments);
+    nb::class_<tmux_cxx::HookMemberSnapshot>(module, "HookMemberSnapshot", docs::hook_member_type)
+        .def_ro("index", &tmux_cxx::HookMemberSnapshot::index, docs::hook_member_index)
+        .def_ro("commands", &tmux_cxx::HookMemberSnapshot::commands, docs::hook_member_commands);
+    nb::class_<tmux_cxx::HookSnapshot>(module, "HookSnapshot", docs::hook_type)
+        .def_ro("name", &tmux_cxx::HookSnapshot::name, docs::hook_name)
+        .def_ro("scope", &tmux_cxx::HookSnapshot::scope, docs::hook_scope)
+        .def_ro("members", &tmux_cxx::HookSnapshot::members, docs::hook_members);
+    nb::class_<tmux_cxx::HookTableSnapshot>(module, "HookTableSnapshot", docs::hook_table_type)
+        .def_ro("server_instance", &tmux_cxx::HookTableSnapshot::server_instance,
+                docs::hook_table_server_instance)
+        .def_ro("owner", &tmux_cxx::HookTableSnapshot::owner, docs::hook_table_owner)
+        .def_ro("hooks", &tmux_cxx::HookTableSnapshot::hooks, docs::hook_table_hooks);
+    nb::enum_<tmux_cxx::HookScope>(module, "HookScope")
+        .value("SESSION", tmux_cxx::HookScope::session)
+        .value("WINDOW", tmux_cxx::HookScope::window)
+        .value("PANE", tmux_cxx::HookScope::pane);
     nb::enum_<StartupConfigurationPhase>(module, "StartupConfigurationPhase")
         .value("DISABLED", StartupConfigurationPhase::disabled)
         .value("CONFIGURED", StartupConfigurationPhase::configured)
@@ -524,6 +593,52 @@ NB_MODULE(_native, module) {
                 docs::stock_connection_compatibility_limitations);
     nb::class_<ServerConnection>(module, "ServerConnection")
         .def(nb::init<std::string>(), nb::arg("socket"), docs::connection)
+        .def(
+            "set_hook", /** @copybrief tmux_cxx::ServerConnection::set_hook */
+            [](ServerConnection &self, tmux_cxx::HookOwner owner, std::string name,
+               std::optional<std::string> command_text) {
+                return unwrap(self.set_hook(owner, std::move(name), std::move(command_text)));
+            },
+            nb::arg("owner"), nb::arg("name"), nb::arg("command_text"), docs::set_hook,
+            nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "append_hook", /** @copybrief tmux_cxx::ServerConnection::append_hook */
+            [](ServerConnection &self, tmux_cxx::HookOwner owner, std::string name,
+               std::string command_text) {
+                return unwrap(self.append_hook(owner, std::move(name), std::move(command_text)));
+            },
+            nb::arg("owner"), nb::arg("name"), nb::arg("command_text"), docs::append_hook,
+            nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "set_hook_member", /** @copybrief tmux_cxx::ServerConnection::set_hook_member */
+            [](ServerConnection &self, tmux_cxx::HookOwner owner, std::string name,
+               std::uint32_t index, std::string command_text) {
+                return unwrap(
+                    self.set_hook_member(owner, std::move(name), index, std::move(command_text)));
+            },
+            nb::arg("owner"), nb::arg("name"), nb::arg("index"), nb::arg("command_text"),
+            docs::set_hook_member, nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "remove_hook_member", /** @copybrief tmux_cxx::ServerConnection::remove_hook_member */
+            [](ServerConnection &self, tmux_cxx::HookOwner owner, std::string name,
+               std::uint32_t index) {
+                return unwrap(self.remove_hook_member(owner, std::move(name), index));
+            },
+            nb::arg("owner"), nb::arg("name"), nb::arg("index"), docs::remove_hook_member,
+            nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "unset_hook", /** @copybrief tmux_cxx::ServerConnection::unset_hook */
+            [](ServerConnection &self, tmux_cxx::HookOwner owner, std::string name) {
+                return unwrap(self.unset_hook(owner, std::move(name)));
+            },
+            nb::arg("owner"), nb::arg("name"), docs::unset_hook,
+            nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "hooks", /** @copybrief tmux_cxx::ServerConnection::hooks */
+            [](ServerConnection &self, tmux_cxx::HookOwner owner) {
+                return unwrap(self.hooks(owner));
+            },
+            nb::arg("owner"), docs::hooks, nb::call_guard<nb::gil_scoped_release>())
         .def("scoped_request", &ServerConnection::scoped_request, nb::arg("scope"),
              docs::scoped_request)
         .def("observed_server_instance", &ServerConnection::observed_server_instance,

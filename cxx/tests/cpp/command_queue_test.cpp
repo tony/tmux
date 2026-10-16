@@ -662,7 +662,7 @@ TEST(CommandQueue, CancellationAndAdmissionPreserveEffects) {
     EXPECT_FALSE(server.read_paste_buffer("never"));
     queue.clear();
     const std::vector<std::string> large{"probe-write", "never", std::string(64000, 'x')};
-    for (unsigned index = 0; index < 4; ++index) {
+    for (unsigned index = 0; index < 2; ++index) {
         auto list = commands::CommandList::from_arguments(*catalog, large);
         ASSERT_TRUE(list);
         ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
@@ -825,7 +825,7 @@ TEST(CommandQueue, InsertionBoundsIncludeEarlierAcceptedBatches) {
         Server server;
         commands::CommandQueue queue;
         ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::submitted));
-        for (unsigned index = 0; index < (byte_bound ? 3U : 252U); ++index)
+        for (unsigned index = 0; index < (byte_bound ? 1U : 252U); ++index)
             ASSERT_TRUE(queue.enqueue(*filler, {}, commands::CommandSource::submitted));
         ASSERT_TRUE(next_command_event(queue, server).outcome);
         ASSERT_EQ(state->admissions.size(), 3U);
@@ -878,7 +878,7 @@ TEST(CommandQueue, MemberAdmissionRejectsWholeBatchAtBothBounds) {
         const auto completion =
             queue.enqueue_observed(*parent, {}, commands::CommandSource::submitted);
         ASSERT_TRUE(completion);
-        for (unsigned index = 0; index < (byte_bound ? 3U : 253U); ++index)
+        for (unsigned index = 0; index < (byte_bound ? 1U : 253U); ++index)
             ASSERT_TRUE(queue.enqueue(*filler, {}, commands::CommandSource::submitted));
         const auto rejected =
             queue.enqueue_observed(state->children, {}, commands::CommandSource::submitted);
@@ -916,7 +916,7 @@ TEST(CommandQueue, SourceFileDiagnosticAdmissionIsAtomicAtBothBounds) {
         state->children = {*child};
         state->source_file_causes = {
             {{TmuxErrorCode::io, "first"}, configuration::SourceFileDiagnosticOrigin::read},
-            {{TmuxErrorCode::io, std::string(byte_bound ? 40000 : 1, 'b')},
+            {{TmuxErrorCode::io, std::string(byte_bound ? 60000 : 1, 'b')},
              configuration::SourceFileDiagnosticOrigin::configuration}};
         InsertProbeCommand::current = state;
         const auto parent = commands::CommandList::from_control_text(
@@ -928,7 +928,7 @@ TEST(CommandQueue, SourceFileDiagnosticAdmissionIsAtomicAtBothBounds) {
         Server server;
         commands::CommandQueue queue;
         ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::startup));
-        for (unsigned index = 0; index < (byte_bound ? 3U : 252U); ++index)
+        for (unsigned index = 0; index < (byte_bound ? 1U : 252U); ++index)
             ASSERT_TRUE(queue.enqueue(*filler, {}, commands::CommandSource::submitted));
         const auto fired = next_command_event(queue, server);
         ASSERT_TRUE(fired.outcome);

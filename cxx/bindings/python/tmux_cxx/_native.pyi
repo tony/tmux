@@ -65,6 +65,121 @@ class WindowModeKeys(enum.Enum):
 
     VI = 1
 
+class GlobalSessionHooks:
+    """Select the server's global session-hook assignments."""
+
+    def __init__(self) -> None:
+        """Select the server's global session-hook assignments."""
+
+class GlobalWindowHooks:
+    """Select global window-hook assignments, also inherited by panes."""
+
+    def __init__(self) -> None:
+        """Select global window-hook assignments, also inherited by panes."""
+
+class SessionHooks:
+    """Select local assignments on a live session."""
+
+    def __init__(self, session: int) -> None:
+        """Select local assignments on a live session."""
+
+    @property
+    def session(self) -> int:
+        """Session resolved when the operation executes."""
+
+class WindowHooks:
+    """Select shared-window assignments, also inherited by its panes."""
+
+    def __init__(self, window: int) -> None:
+        """Select shared-window assignments, also inherited by its panes."""
+
+    @property
+    def window(self) -> int:
+        """Shared window independent of its session memberships."""
+
+class PaneHooks:
+    """Select local assignments on a live pane."""
+
+    def __init__(self, pane: int) -> None:
+        """Select local assignments on a live pane."""
+
+    @property
+    def pane(self) -> int:
+        """Pane resolved when the operation executes."""
+
+class CommandSnapshot:
+    """
+    Copy a validated command's canonical name and decoded arguments without executable state.
+    """
+
+    @property
+    def name(self) -> str:
+        """Canonical command name after alias resolution."""
+
+    @property
+    def arguments(self) -> list[bytes]:
+        """Exact argument bytes, excluding the command name."""
+
+class HookMemberSnapshot:
+    """
+    Copy one occupied array index, including an explicitly empty command body.
+    """
+
+    @property
+    def index(self) -> int:
+        """Sparse array index retained independently of vector position."""
+
+    @property
+    def commands(self) -> list[CommandSnapshot]:
+        """Validated commands in execution order."""
+
+class HookSnapshot:
+    """
+    Describe one supported hook and its local override without resolving inheritance.
+    """
+
+    @property
+    def name(self) -> str:
+        """Supported canonical hook name."""
+
+    @property
+    def scope(self) -> HookScope:
+        """
+        Declared inheritance chain, independent of the selected assignment owner.
+        """
+
+    @property
+    def members(self) -> list[HookMemberSnapshot] | None:
+        """
+        Absence inherits; an empty vector suppresses inheritance; occupied indices sort numerically.
+        """
+
+class HookTableSnapshot:
+    """
+    Copy all supported declarations for one owner together with their local assignments.
+    """
+
+    @property
+    def server_instance(self) -> str:
+        """Server whose identities qualify this copied value."""
+
+    @property
+    def owner(
+        self,
+    ) -> GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks:
+        """Global table or entity identity, without extending its lifetime."""
+
+    @property
+    def hooks(self) -> list[HookSnapshot]:
+        """Scope-compatible declarations in catalog contribution order."""
+
+class HookScope(enum.Enum):
+    SESSION = 0
+
+    WINDOW = 1
+
+    PANE = 2
+
 class StartupConfigurationPhase(enum.Enum):
     DISABLED = 0
 
@@ -867,6 +982,61 @@ class ServerConnection:
         """
         Bind native requests to the named server endpoint without starting a daemon.
         """
+
+    def set_hook(
+        self,
+        owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks,
+        name: str,
+        command_text: str | None,
+    ) -> None:
+        """
+        Assign a local hook on the connected server; absent text creates an empty override.
+        """
+
+    def append_hook(
+        self,
+        owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks,
+        name: str,
+        command_text: str,
+    ) -> int:
+        """
+        Append a hook body on the connected server and return its first free local index.
+        """
+
+    def set_hook_member(
+        self,
+        owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks,
+        name: str,
+        index: int,
+        command_text: str,
+    ) -> None:
+        """
+        Replace one hook member on the connected server after complete body validation.
+        """
+
+    def remove_hook_member(
+        self,
+        owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks,
+        name: str,
+        index: int,
+    ) -> bool:
+        """
+        Remove a hook member on the connected server and report whether it existed.
+        """
+
+    def unset_hook(
+        self,
+        owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks,
+        name: str,
+    ) -> bool:
+        """
+        Restore hook inheritance on the connected server and report whether an override existed.
+        """
+
+    def hooks(
+        self, owner: GlobalSessionHooks | GlobalWindowHooks | SessionHooks | WindowHooks | PaneHooks
+    ) -> HookTableSnapshot:
+        """Inspect supported hooks and local overrides on the connected server."""
 
     def scoped_request(self, scope: NativeRequestScope) -> ServerConnection:
         """

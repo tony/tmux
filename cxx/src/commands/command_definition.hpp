@@ -8,13 +8,18 @@ class CommandDefinition {
   public:
     using Preparation = std::move_only_function<PreparedCommand::Execution() const>;
     ///< Copy the immutable typed request into a fresh execution without parsing again.
-    /** @brief Own canonical spelling, argument bounds, delivery metadata, and immutable
-     * preparation.
-     */
-    CommandDefinition(std::string name, std::size_t argument_bytes, Preparation preparation,
+    /** @brief Own inspectable arguments and immutable typed preparation with separate input and
+     * storage charges. */
+    CommandDefinition(std::string name, std::vector<std::string> arguments,
+                      std::size_t argument_bytes, Preparation preparation,
                       ClientContinuation continuation, CommandOutput output)
-        : name_(std::move(name)), argument_bytes_(argument_bytes),
-          preparation_(std::move(preparation)), continuation_(continuation), output_(output) {}
+        : name_(std::move(name)),
+          arguments_(std::make_shared<const std::vector<std::string>>(std::move(arguments))),
+          argument_bytes_(argument_bytes), retained_bytes_(argument_bytes + name_.size() + 1),
+          preparation_(std::move(preparation)), continuation_(continuation), output_(output) {
+        for (const auto &argument : *arguments_)
+            retained_bytes_ += argument.size() + 1;
+    }
     /** @brief Transfer the immutable request definition into its storage owner. */
     CommandDefinition(CommandDefinition &&) noexcept = default;
     /** @brief Replace a definition through exclusive ownership transfer. */
@@ -25,20 +30,33 @@ class CommandDefinition {
     CommandDefinition &operator=(const CommandDefinition &) = delete;
     /** @brief Return the canonical stock spelling retained independently of the catalog. */
     std::string_view name() const noexcept { return name_; }
-    /** @brief Report retained argument bytes including their terminators. */
+    /** @brief Borrow decoded arguments, excluding the command spelling, until this definition is
+     * moved, assigned, or destroyed. */
+    std::span<const std::string> arguments() const noexcept {
+        return arguments_ ? std::span<const std::string>{*arguments_}
+                          : std::span<const std::string>{};
+    }
+    /** @brief Report decoded input bytes, including the submitted command spelling and terminators.
+     */
     std::size_t argument_bytes() const noexcept { return argument_bytes_; }
+    /** @brief Charge request input and inspectable canonical arguments, including terminators, to
+     * storage admission. */
+    std::size_t retained_bytes() const noexcept { return retained_bytes_; }
     /** @brief Return the declared successful client attachment behavior. */
     ClientContinuation continuation() const noexcept { return continuation_; }
     /** @brief Return the declared successful command-stream output behavior. */
     CommandOutput output() const noexcept { return output_; }
     /** @brief Copy the validated typed request into one independently owned execution. */
     PreparedCommand prepare() const {
-        return PreparedCommand{name_, argument_bytes_, preparation_(), continuation_, output_};
+        return PreparedCommand{name_, arguments_, preparation_(), continuation_, output_};
     }
 
   private:
     std::string name_; ///< Canonical spelling independent of parser and catalog lifetimes.
-    std::size_t argument_bytes_;      ///< Retained argument bytes used by queue admission.
+    std::shared_ptr<const std::vector<std::string>> arguments_;
+    ///< Exact decoded arguments shared with prepared executions without borrowing parser storage.
+    std::size_t argument_bytes_;      ///< Original input charge used by command parsing limits.
+    std::size_t retained_bytes_;      ///< Request input plus inspectable canonical argument text.
     Preparation preparation_;         ///< Const factory owning the validated concrete request.
     ClientContinuation continuation_; ///< Declared successful attachment behavior.
     CommandOutput output_;            ///< Declared successful output behavior.

@@ -897,3 +897,83 @@ async function startupConfigurationCauses(): Promise<void> {
   }
 }
 test("Node startup causes remain readable", startupConfigurationCauses);
+
+/** Preserve typed hook owners, copied bodies, and inherited execution through the real daemon. */
+async function hookAssignments(): Promise<void> {
+  directory = mkdtempSync(join(tmpdir(), "tmux-cxx-node-hooks-"));
+  const socket = join(directory, "server");
+  const daemon = globalThis.process.env.TMUX_CXX_DAEMON;
+  if (!daemon) throw new Error("TMUX_CXX_DAEMON is required");
+  process = spawn(daemon, ["serve", "--socket", socket, "--ready-fd", "3"], {
+    stdio: ["ignore", "pipe", "pipe", "pipe"],
+    env: serverEnvironment(),
+  });
+  await awaitServerReady(process);
+  const connection = new ServerConnection(socket);
+  try {
+    const session = await connection.createSession("hooks", "/bin/cat");
+    const owner = { kind: "session" as const, session: session.id };
+    await connection.setHook(
+      { kind: "global_session" },
+      "session-renamed",
+      "set-buffer -b hook-result 'two words'; wait-for -S node-hook-done",
+    );
+    expect((await connection.hooks(owner)).owner).toEqual(owner);
+    expect((await connection.hooks(owner)).hooks[2]).toMatchObject({ members: null });
+    await connection.setHook(owner, "session-renamed", null);
+    expect((await connection.hooks(owner)).hooks[2]).toMatchObject({ members: [] });
+    await connection.setHook(owner, "session-renamed", "");
+    expect(await connection.appendHook(owner, "session-renamed", "")).toBe(1);
+    await connection.setHookMember(owner, "session-renamed", 7, "setb -b local 'exact argument'");
+    const copied = (await connection.hooks(owner)).hooks[2];
+    expect(copied).toMatchObject({
+      name: "session-renamed",
+      scope: "session",
+      members: [
+        { index: 0, commands: [] },
+        { index: 1, commands: [] },
+        {
+          index: 7,
+          commands: [
+            {
+              name: "set-buffer",
+              arguments: [Buffer.from("-b"), Buffer.from("local"), Buffer.from("exact argument")],
+            },
+          ],
+        },
+      ],
+    });
+    await expect(
+      connection.setHook(owner, "session-renamed", "set-buffer x; missing-command"),
+    ).rejects.toMatchObject({ code: "invalid_argument" });
+    expect((await connection.hooks(owner)).hooks[2]).toEqual(copied);
+    expect(await connection.removeHookMember(owner, "session-renamed", 7)).toBe(true);
+    expect(await connection.removeHookMember(owner, "session-renamed", 7)).toBe(false);
+    expect(await connection.unsetHook(owner, "session-renamed")).toBe(true);
+    expect(await connection.unsetHook(owner, "session-renamed")).toBe(false);
+    await connection.renameSession(session.id, "hook-fired");
+    await connection.waitForSignal("node-hook-done", 500);
+    expect(await connection.readPasteBuffer("hook-result")).toEqual(Buffer.from("two words"));
+    const otherOwners = [
+      { kind: "global_window" as const },
+      { kind: "window" as const, window: session.window },
+      { kind: "pane" as const, pane: session.pane },
+    ];
+    await Promise.all(
+      otherOwners.map(
+        /** Check each independent owner's identity and reject a session-scoped assignment. */
+        async (other) => {
+          expect((await connection.hooks(other)).owner).toEqual(other);
+          await expect(connection.setHook(other, "session-renamed", "")).rejects.toMatchObject({
+            code: "invalid_argument",
+          });
+        },
+      ),
+    );
+    await connection.killSession(session.id);
+    await expect(connection.hooks(owner)).rejects.toMatchObject({ code: "not_found" });
+  } finally {
+    connection.close();
+  }
+}
+test("Node hook assignments preserve ownership and execution", hookAssignments);

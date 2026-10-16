@@ -264,6 +264,9 @@ def test_stock_attach_routes_terminal_and_preserves_session(server: str, fixture
             assert compatibility.quirks == [
                 "layout_requests_validate_before_effects",
                 "zoom_resize_commits_final_geometry",
+                "hook_assignments_validate_before_effects",
+                "pane_exit_keeps_surviving_zoom",
+                "hook_inspection_uses_modern_escaping",
                 "copy_keys_store_server_buffer",
             ]
             assert compatibility.evidence and compatibility.limitations
@@ -502,6 +505,9 @@ def test_zero_sized_stock_terminal_reports_named_quirk(server: str) -> None:
                     "zoom_resize_commits_final_geometry",
                     "pane_history_bytes_use_terminal_storage",
                     "format_line_uses_enumeration_ordinal",
+                    "hook_assignments_validate_before_effects",
+                    "pane_exit_keeps_surviving_zoom",
+                    "hook_inspection_uses_modern_escaping",
                     "zero_terminal_dimensions_use_defaults",
                 ]
                 assert "zero rows use 24 and zero columns use 80" in compatibility.limitations
@@ -566,6 +572,9 @@ def test_stock_control_mode_executes_registered_commands(server: str, fixture: s
                 "zoom_resize_commits_final_geometry",
                 "pane_history_bytes_use_terminal_storage",
                 "format_line_uses_enumeration_ordinal",
+                "hook_assignments_validate_before_effects",
+                "pane_exit_keeps_surviving_zoom",
+                "hook_inspection_uses_modern_escaping",
                 "unattached_control_channel_stays_open",
             ]
             assert "rename-session" in compatibility.commands

@@ -26,6 +26,9 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
     (void)activate_protocol_quirk(report, ProtocolQuirk::zoom_resize_commits_final_geometry);
     (void)activate_protocol_quirk(report, ProtocolQuirk::pane_history_bytes_use_terminal_storage);
     (void)activate_protocol_quirk(report, ProtocolQuirk::format_line_uses_enumeration_ordinal);
+    (void)activate_protocol_quirk(report, ProtocolQuirk::hook_assignments_validate_before_effects);
+    (void)activate_protocol_quirk(report, ProtocolQuirk::pane_exit_keeps_surviving_zoom);
+    (void)activate_protocol_quirk(report, ProtocolQuirk::hook_inspection_uses_modern_escaping);
     report.evidence.push_back("descriptor-bearing identification selected the framing profile");
     report.verification = CompatibilityVerification::tested_subset;
     report.evidence.push_back(profile.layout == legacy_profile.layout
@@ -37,13 +40,19 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
         "printed command output is bounded to " +
         std::to_string(commands::maximum_command_output_bytes / (1024U * 1024U)) + " MiB");
     report.limitations.push_back("window-rename notifications remain unsupported");
-    report.limitations.push_back("hooks and window-selection notifications remain unsupported");
+    report.limitations.push_back("window-selection notifications remain unsupported");
     report.limitations.push_back("mouse resizing and layout notifications are unsupported");
     report.limitations.push_back(
         "named layouts follow tmux 3.7 geometry; tmux 3.4 residual allocation to the final "
         "pane in even layouts and secondary main-layout strips is not reproduced; "
         "cycling uses all seven modern presets instead of the five-preset 3.4 order");
-    report.limitations.push_back("hooks and asynchronous jobs are unsupported");
+    report.limitations.push_back(
+        "hooks support registered entity events, literal command bodies, "
+        "and asynchronous source-file acquisition; clientless wait-for waits and locks, "
+        "command after-hooks, "
+        "explicit firing, hook formats, and asynchronous jobs remain unsupported");
+    report.limitations.push_back(
+        "show-hooks retains entered argument order instead of normalizing command flags");
     if (mode == ConnectionMode::command) {
         report.tier = SupportTier::general;
         report.support = CapabilitySupport::limited;

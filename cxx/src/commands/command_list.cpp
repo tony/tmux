@@ -49,7 +49,7 @@ Result<CommandList> CommandList::from_parsed(const CommandCatalog &catalog,
         for (auto &command : commands)
             command.group = group;
     }
-    return CommandList{std::move(commands), argument_bytes, group};
+    return CommandList{std::move(commands), group};
 }
 
 Result<CommandList> CommandList::from_configuration_text(const CommandCatalog &catalog,
@@ -65,7 +65,6 @@ Result<CommandList> CommandList::from_configuration_text(const CommandCatalog &c
     auto file = std::make_shared<const std::string>(filename);
     std::vector<Entry> commands;
     commands.reserve(parsed->size());
-    std::size_t argument_bytes = 0;
     std::uint32_t previous_line = 0;
     CommandGroupId group{};
     CommandGroupId common{};
@@ -87,10 +86,9 @@ Result<CommandList> CommandList::from_configuration_text(const CommandCatalog &c
             common = group;
         else if (common != group)
             common = {};
-        argument_bytes += definition->argument_bytes();
         commands.push_back({std::move(*definition), group, {file, command.line}});
     }
-    return CommandList{std::move(commands), argument_bytes, common};
+    return CommandList{std::move(commands), common};
 }
 
 Result<CommandList> CommandList::from_control_text(const CommandCatalog &catalog,
@@ -108,10 +106,9 @@ Result<CommandList> CommandList::from_default(const CommandCatalog &catalog) {
     auto group = next_command_group_id();
     if (!group)
         return std::unexpected(group.error());
-    const auto argument_bytes = definition->argument_bytes();
     std::vector<Entry> commands;
     commands.push_back({std::move(*definition), *group, {}});
-    return CommandList{std::move(commands), argument_bytes, *group};
+    return CommandList{std::move(commands), *group};
 }
 
 Result<CommandList> CommandList::from_arguments(const CommandCatalog &catalog,

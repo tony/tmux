@@ -2,6 +2,7 @@
 
 #include <tmux_cxx/client/client_snapshot.hpp>
 #include <tmux_cxx/connection/native_request_scope.hpp>
+#include <tmux_cxx/hook/hook_table_snapshot.hpp>
 #include <tmux_cxx/pane/copy_cursor_destination.hpp>
 #include <tmux_cxx/pane/copy_cursor_direction.hpp>
 #include <tmux_cxx/pane/copy_mode_snapshot.hpp>
@@ -60,6 +61,23 @@ class ServerConnection {
     std::string observed_server_instance();
     /** @brief Copy startup progress and retained causes without consuming them. */
     Result<StartupConfigurationSnapshot> startup_configuration();
+    /** @brief Assign a local hook on the connected server; absent text creates an empty override.
+     * @see tmux_cxx::Server::set_hook for command grammar and atomic replacement. */
+    Result<void> set_hook(HookOwner owner, std::string name,
+                          std::optional<std::string> command_text);
+    /** @brief Append a hook body on the connected server and return its first free local index. */
+    Result<std::uint32_t> append_hook(HookOwner owner, std::string name, std::string command_text);
+    /** @brief Replace one hook member on the connected server after complete body validation. */
+    Result<void> set_hook_member(HookOwner owner, std::string name, std::uint32_t index,
+                                 std::string command_text);
+    /** @brief Remove a hook member on the connected server and report whether it existed. */
+    Result<bool> remove_hook_member(HookOwner owner, std::string name, std::uint32_t index);
+    /** @brief Restore hook inheritance on the connected server and report whether an override
+     * existed. */
+    Result<bool> unset_hook(HookOwner owner, std::string name);
+    /** @brief Inspect supported hooks and local overrides on the connected server.
+     * @see tmux_cxx::Server::hooks for inheritance and snapshot ownership. */
+    Result<HookTableSnapshot> hooks(HookOwner owner);
     /** @brief Create a persistent PTY-backed session with a valid UTF-8 name on the connected
      * server.
      *
