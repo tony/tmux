@@ -170,12 +170,17 @@ Selected bodies survive assignment replacement; closing hooks finish before
 automatic daemon exit. As in stock tmux, clientless `wait-for` waits and locks
 are rejected; signaling remains available.
 
-`after-rename-session` runs on the command queue after a successful stock
-rename, including its `rename` alias. It uses the renamed session's assignments
-and an independent target context. Each indexed member keeps its own failure
-group; a failed member preserves later members and the caller's remaining
-commands. Automatic after-hooks are suppressed within hook bodies. Native
-renaming produces `session-renamed` without inventing a stock command hook.
+`after-rename-session` runs after a successful stock rename, including its
+`rename` alias. `select-window`, `next-window`, and `previous-window` share
+`after-select-window`, including their aliases. The target session supplies
+the assignments. Selecting an already-current window preserves the caller's
+command context even when another session owns the hook; changed selection
+and navigation use the selected membership.
+
+Hooks run with an independent command context. Each indexed member keeps its
+own failure group; a failed member preserves later members and the caller's
+remaining commands. Automatic after-hooks are suppressed within hook bodies.
+Native mutations produce entity events without inventing stock command hooks.
 Other command after-hooks, hook formats, explicit firing, and public failure
 diagnostics remain unfinished.
 See [hook contracts](docs/command_execution.md#hook-delivery-follows-the-mutation-boundary)

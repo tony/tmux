@@ -24,12 +24,13 @@ struct SelectWindowCommand {
         "select-window supports only exact session:index targets; window names, @identities, "
         "relative targets, and navigation flags are unsupported"};
     /** @brief Borrow command spellings and the required selection operation. */
-    static constexpr commands::CommandDescription description{.name = "select-window",
-                                                              .syntax =
-                                                                  "select-window -t session:index",
-                                                              .aliases = aliases,
-                                                              .operations = operations,
-                                                              .notes = notes};
+    static constexpr commands::CommandDescription description{
+        .name = "select-window",
+        .syntax = "select-window -t session:index",
+        .aliases = aliases,
+        .operations = operations,
+        .notes = notes,
+        .after_hook = HookDescription{"after-select-window", HookScope::session}};
     /** @brief Accept only an explicit -t session:index selection target. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Select the live membership and replace command defaults only when the session

@@ -29,8 +29,8 @@ RenameSessionCommand::execute(commands::CommandInvocation &invocation, Request r
     if (!renamed) {
         return std::unexpected(renamed.error());
     }
-    invocation.after_hook_target =
-        commands::CommandTarget{target->id, target->link, target->window, target->pane};
+    const commands::CommandTarget selected{target->id, target->link, target->window, target->pane};
+    invocation.after_hook_targets = commands::AfterHookTargets{selected, selected};
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

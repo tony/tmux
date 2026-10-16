@@ -33,8 +33,8 @@ struct CommandInvocation {
     Server &server;          ///< Server whose entities the command may observe or mutate.
     CommandContext &context; ///< Admission state supplied again on resume.
     const CommandCatalog *command_catalog; ///< Immutable definitions borrowed for this turn only.
-    std::optional<CommandTarget> after_hook_target;
-    ///< Command-selected target authorizing its declared after-hook after this initial invocation.
+    std::optional<AfterHookTargets> after_hook_targets;
+    ///< Assignment lookup and initial hook context authorized by this command invocation.
     /** @brief Admit independent child commands during queued execution or resumption.
      * @details Admission includes waiting and staged work; rejection leaves existing work intact.
      */

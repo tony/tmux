@@ -59,8 +59,9 @@ std::size_t HookInvocation::text_bytes() const noexcept {
 
 Result<void> insert_hook_commands(commands::CommandInvocation &invocation,
                                   std::shared_ptr<const HookInvocation> hook,
-                                  std::optional<commands::CommandTarget> target) {
-    auto members = ServerHookTables::select(invocation.server, hook->description, target);
+                                  std::optional<commands::CommandTarget> lookup_target,
+                                  std::optional<commands::CommandTarget> current_target) {
+    auto members = ServerHookTables::select(invocation.server, hook->description, lookup_target);
     if (!members)
         return std::unexpected(members.error());
     std::vector<commands::CommandList> lists;
@@ -70,7 +71,7 @@ Result<void> insert_hook_commands(commands::CommandInvocation &invocation,
         lists.push_back(std::move(list));
     }
     auto context = invocation.context;
-    context.current = target;
+    context.current = current_target;
     context.hook = std::move(hook);
     return invocation.insert(lists, std::move(context));
 }

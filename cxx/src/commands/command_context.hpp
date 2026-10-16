@@ -18,6 +18,13 @@ struct CommandTarget {
     PaneId pane;              ///< Pane selected by this context, independently of entity selection.
 };
 
+/** @brief Select hook assignments independently of the body's default command target. */
+struct AfterHookTargets {
+    CommandTarget lookup; ///< Live relationship selecting the hook's session owner.
+    std::optional<CommandTarget>
+        current; ///< Initial hook default; absence uses normal target resolution.
+};
+
 /** @brief Own one admission's invoking client and default target across commands and suspension. */
 struct CommandContext {
     std::optional<ClientId> client =

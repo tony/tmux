@@ -48,5 +48,6 @@ struct HookInvocation {
  */
 Result<void> insert_hook_commands(commands::CommandInvocation &invocation,
                                   std::shared_ptr<const HookInvocation> hook,
-                                  std::optional<commands::CommandTarget> target);
+                                  std::optional<commands::CommandTarget> lookup_target,
+                                  std::optional<commands::CommandTarget> current_target);
 } // namespace tmux_cxx

@@ -8,8 +8,18 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Publish one hook when several commands declare the same name and inheritance scope. */
+TEST(HookCatalog, CoalescesIdenticalCommandDeclarations) {
+    constexpr std::array selection{HookDescription{"after-select-window", HookScope::session}};
+    const auto catalog = HookCatalog::from_definitions({selection, selection, selection});
+    ASSERT_TRUE(catalog);
+    ASSERT_EQ(catalog->descriptions().size(), 1);
+    EXPECT_EQ(catalog->descriptions().front().name, "after-select-window");
+    EXPECT_EQ(catalog->descriptions().front().scope, HookScope::session);
+}
+
 /** @brief Reject conflicting owner contributions before a hook name can select the wrong scope. */
-TEST(HookCatalog, RejectsDuplicateNamesAcrossContributions) {
+TEST(HookCatalog, RejectsConflictingScopesAcrossContributions) {
     constexpr std::array session{HookDescription{"session-renamed", HookScope::session}};
     constexpr std::array conflicting{HookDescription{"session-renamed", HookScope::window}};
     const auto catalog = HookCatalog::from_definitions({session, conflicting});

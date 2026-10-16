@@ -3,8 +3,8 @@
 Reusable definitions, fresh prepared requests, admission-owned contexts, stable
 queue items, deferred insertion, and bounded literal source-file execution are
 implemented, including server-owned startup configuration and entity hooks.
-The first command after-hook, `after-rename-session`, is implemented; other
-command declarations, hook formats, explicit firing, and full grammar remain pending.
+`after-rename-session` and `after-select-window` are implemented; other command
+declarations, hook formats, explicit firing, and full grammar remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -27,6 +27,7 @@ ordering, file traffic, and result delivery remain separate responsibilities.
 | `HookCatalog` | Immutable supported hook names, scopes, and trigger declarations |
 | `HookTable` | One owner's mutable, inherited numeric hook assignments containing command definitions |
 | `HookEvent` | Copied event facts and candidate target identities awaiting ordered delivery |
+| `AfterHookTargets` | Command-selected assignment owner and independent initial hook default |
 
 `CommandList` shares immutable `CommandDefinition` storage. Registration parses
 each value-owned request once; a const-qualified C++23 factory copies that
@@ -229,8 +230,8 @@ Rejected updates preserve existing assignments. The table accepts validated defi
 it does not parse commands, select inherited owners, or schedule execution.
 
 `HookCatalog` copies immutable declarations contributed by `session_hooks`,
-`window_hooks`, `pane_hooks`, and registered commands, rejecting duplicate names
-and invalid scopes.
+`window_hooks`, `pane_hooks`, and registered commands. Identical declarations
+coalesce; conflicting scopes and invalid declarations fail before publication.
 Each session, shared window, and pane owns its local table; the server owns
 global session and window tables. `ServerHookTables` resolves strong owner
 identities and validates the complete target relationship before copying
@@ -272,8 +273,9 @@ remain in the internal bounded diagnostics; binding diagnostics are pending.
 Hook bodies can suspend on `source-file` acquisition. The server queue retains
 their selected definitions while other clients continue. Clientless `wait-for`
 waits and locks fail before channel effects, matching stock tmux; signaling
-and unlocking remain available. `after-rename-session` is the supported command
-after-hook; other command hooks, explicit firing, and hook formats remain unsupported.
+and unlocking remain available. `after-rename-session` and `after-select-window`
+are supported command after-hooks; other command hooks, explicit firing, and
+hook formats remain unsupported.
 
 `SetHookCommand` and `ShowHooksCommand` register stock assignment and inspection
 beside the six native hook operations. Scope flags and target text remain
@@ -354,20 +356,28 @@ it does not retain the deleted session. Shutdown cancels outstanding source
 reads and their suffix work. Binding diagnostics remain open.
 
 Command descriptions declare their after-hook beside the typed adapter. The
-adapter supplies the applicable target during initial execution. A successful
-or valid waiting reply selects the body once and inserts its members behind
+adapter supplies assignment lookup and initial context through `AfterHookTargets`.
+A successful or valid waiting reply selects the body once and inserts its members behind
 that command. Resumption does not repeat selection; an already-selected hook
 also survives a failed resumption. The hook context is independent of its
 caller, while all indexed members share that new context. Observed command
 completion includes the inserted descendants.
 
+`select-window`, `next-window`, and `previous-window` declare the same
+`after-select-window` hook. The selected session owns assignment lookup.
+A direct selection that changes nothing still fires the hook but preserves
+the caller's current context, including another session's linked membership.
+Changed selections and next/previous navigation establish the selected
+membership as current. A failed selection does not fire the hook. Hook-local
+selection cannot change its parent's command context or fire another automatic
+after-hook.
+
 `HookInvocation` owns either committed entity facts or command name/argument
 facts. Hook text remains charged to its completion root until all descendants
 retire. Selection or admission failures enter bounded diagnostics and preserve
 the primary command result. Runtime hook failures retain ordinary command
-error delivery and independent failure groups. Only `after-rename-session`
-is currently declared; the waiting contract has native queue coverage, not a
-claim of stock `load-buffer` support.
+error delivery and independent failure groups. The waiting contract has native
+queue coverage; stock `load-buffer` remains unsupported.
 
 Reference probes against tmux 3.4 and 3.7 confirm that malformed stock whole-hook
 replacement can leave an empty local override. The declared atomic-assignment

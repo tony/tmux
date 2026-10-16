@@ -18,12 +18,18 @@ Result<HookCatalog> HookCatalog::from_definitions(
     HookCatalog catalog;
     for (const auto descriptions : contributions) {
         for (const auto &description : descriptions) {
+            if (!valid_hook_description(description))
+                return std::unexpected(
+                    TmuxError{TmuxErrorCode::invalid_argument, "invalid hook declaration"});
+            if (const auto *existing = catalog.find(description.name)) {
+                if (existing->scope != description.scope)
+                    return std::unexpected(
+                        TmuxError{TmuxErrorCode::invalid_argument, "conflicting hook declaration"});
+                continue;
+            }
             if (catalog.descriptions_.size() == hook_catalog_name_limit)
                 return std::unexpected(
                     TmuxError{TmuxErrorCode::invalid_argument, "hook declaration limit exceeded"});
-            if (!valid_hook_description(description) || catalog.find(description.name))
-                return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                                 "invalid or duplicate hook declaration"});
             catalog.descriptions_.push_back(description);
         }
     }

@@ -15,7 +15,7 @@ class HookCatalog {
   public:
     /** @brief Represent an environment without declared hooks. */
     HookCatalog() = default;
-    /** @brief Copy entity contributions and reject invalid or conflicting declarations.
+    /** @brief Coalesce identical declarations and reject invalid or conflicting contributions.
      * @details Name strings require static lifetime; contributing arrays need not outlive the call.
      */
     static Result<HookCatalog>

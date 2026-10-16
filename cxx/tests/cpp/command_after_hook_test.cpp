@@ -13,6 +13,70 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Keep hook lookup session-qualified while no-op selection preserves the caller's linked
+ * membership. */
+TEST(CommandAfterHooks, WindowSelectionSeparatesLookupAndCurrent) {
+    for (const auto command :
+         {"select-window -t target:0", "selectw -t target:1", "next -t target", "prev -t target"}) {
+        SCOPED_TRACE(command);
+        Server server;
+        const auto target = server.create_session("target", "/bin/cat");
+        const auto caller = server.create_session("caller", "/bin/cat");
+        ASSERT_TRUE(target && caller);
+        ASSERT_TRUE(server.create_window(target->id, 1, "target-second", "/bin/cat"));
+        ASSERT_TRUE(server.create_window(caller->id, 1, "caller-second", "/bin/cat"));
+        const auto shared = server.link_window(target->window, caller->id, 2);
+        ASSERT_TRUE(shared);
+        ASSERT_TRUE(server.select_window(shared->id));
+        ASSERT_TRUE(server.set_hook(SessionHooks{target->id}, "after-select-window",
+                                    "display-message -p 'hook:#{session_name}:#{window_index}'; "
+                                    "select-window -t caller:0"));
+        ASSERT_TRUE(server.set_hook(SessionHooks{caller->id}, "after-select-window",
+                                    "set-buffer -b recursive wrong"));
+        const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+        const auto list = commands::CommandList::from_control_text(
+            catalog,
+            std::string(command) + "; display-message -p 'tail:#{session_name}:#{window_index}'");
+        ASSERT_TRUE(list);
+        commands::CommandContext context;
+        context.current =
+            commands::CommandTarget{caller->id, shared->id, target->window, target->pane};
+        commands::CommandQueue queue;
+        const auto completion =
+            queue.enqueue_observed(*list, context, commands::CommandSource::submitted);
+        ASSERT_TRUE(completion);
+        const auto initial = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(initial && initial->outcome);
+        EXPECT_FALSE(initial->list_finished);
+        const auto hook = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(hook && hook->outcome && hook->hook && hook->hook->target);
+        EXPECT_EQ(hook->hook->description.name, "after-select-window");
+        EXPECT_EQ(hook->hook->target->session, target->id);
+        const bool unchanged = std::string_view(command) == "select-window -t target:0";
+        EXPECT_EQ(hook->outcome->output, unchanged ? "hook:caller:2\n" : "hook:target:1\n");
+        const auto nested = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(nested && nested->outcome && nested->hook);
+        EXPECT_FALSE(nested->list_finished);
+        const auto tail = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(tail && tail->outcome);
+        EXPECT_FALSE(tail->hook);
+        EXPECT_EQ(tail->outcome->output, unchanged ? "tail:caller:2\n" : "tail:target:1\n");
+        EXPECT_TRUE(tail->list_finished);
+        EXPECT_TRUE(queue.empty());
+        EXPECT_EQ(completion->state(), commands::CommandCompletionState::finished);
+        EXPECT_FALSE(server.read_paste_buffer("recursive"));
+
+        const auto failed =
+            commands::CommandList::from_control_text(catalog, "select-window -t target:99");
+        ASSERT_TRUE(failed);
+        ASSERT_TRUE(queue.enqueue(*failed, context, commands::CommandSource::submitted));
+        const auto error = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(error && !error->outcome);
+        EXPECT_TRUE(error->list_finished);
+        EXPECT_TRUE(queue.empty());
+    }
+}
+
 /** @brief Exercise after-hook retention through a real native wait without adding stock syntax. */
 struct AwaitAfterHook {
     using Request = bool; ///< Whether readiness reports an execution failure.
@@ -40,7 +104,9 @@ struct AwaitAfterHook {
         auto wait = WaitForSignal::execute(invocation.server, {"after-hook-release", std::nullopt});
         if (!wait)
             return std::unexpected(wait.error());
-        invocation.after_hook_target = invocation.context.current;
+        if (invocation.context.current)
+            invocation.after_hook_targets =
+                commands::AfterHookTargets{*invocation.context.current, invocation.context.current};
         return commands::PendingCommand{
             std::nullopt,
             /** @brief Resume the existing wait without repeating target or hook selection. */

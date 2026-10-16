@@ -45,6 +45,6 @@ Result<void> HookEvent::deliver(commands::CommandInvocation &invocation) const {
                                                    session->pane};
         }
     }
-    return insert_hook_commands(invocation, invocation.context.hook, selected);
+    return insert_hook_commands(invocation, invocation.context.hook, selected, selected);
 }
 } // namespace tmux_cxx

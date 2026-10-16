@@ -111,6 +111,96 @@ def hook_reference(server: str, binary: str) -> Generator[list[str]]:
         socket.unlink(missing_ok=True)
 
 
+# Owned reference servers and repeated selection commands belong in the outer loop.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_window_after_hooks_preserve_lookup_and_execution_context(
+    server: str, fixture: str
+) -> None:
+    """Match hook ownership and current targets across shared memberships and selection paths."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        target = connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            run_stock_command(
+                endpoint, "new-window", "-d", "-t", "hooks:1", "/bin/cat", environment=environment
+            )
+            run_stock_command(
+                endpoint, "new-session", "-d", "-s", "caller", "/bin/cat", environment=environment
+            )
+            run_stock_command(
+                endpoint, "new-window", "-d", "-t", "caller:1", "/bin/cat", environment=environment
+            )
+            for owner in ("hooks", "caller"):
+                run_stock_command(
+                    endpoint,
+                    "set-hook",
+                    "-t",
+                    owner,
+                    "after-select-window",
+                    f"display-message -p '{owner}-hook:#{{session_name}}:#{{window_index}}'",
+                    environment=environment,
+                )
+        caller = next(session for session in connection.sessions() if session.name == "caller")
+        connection.link_window(target.window, caller.id, 2)
+        run_stock_command(
+            reference, "link-window", "-s", "hooks:0", "-t", "caller:2", environment=environment
+        )
+        for selection, current in (
+            (("select-window", "-t", "hooks:0"), "caller:2"),
+            (("selectw", "-t", "hooks:1"), "hooks:1"),
+            (("next", "-t", "hooks"), "hooks:1"),
+            (("prev", "-t", "hooks"), "hooks:1"),
+        ):
+            outputs = []
+            for endpoint in (candidate, reference):
+                run_stock_command(
+                    endpoint,
+                    "select-window",
+                    "-t",
+                    "hooks:0",
+                    ";",
+                    "select-window",
+                    "-t",
+                    "caller:0",
+                    environment=environment,
+                )
+                outputs.append(
+                    run_stock_command(
+                        endpoint,
+                        "select-window",
+                        "-t",
+                        "caller:2",
+                        ";",
+                        *selection,
+                        ";",
+                        "display-message",
+                        "-p",
+                        "tail:#{session_name}:#{window_index}",
+                        environment=environment,
+                    )
+                )
+            assert (
+                outputs[0]
+                == outputs[1]
+                == (f"caller-hook:caller:2\nhooks-hook:{current}\ntail:{current}\n".encode())
+            ), (selection, outputs)
+        for endpoint in (candidate, reference):
+            failed = subprocess.run(
+                [*endpoint, "select-window", "-t", "hooks:99"],
+                env=environment,
+                capture_output=True,
+                timeout=0.9,
+                check=False,
+            )
+            assert failed.returncode != 0 and not failed.stdout, failed
+
+
 # Real reference servers and repeated command clients belong in the outer loop.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

@@ -287,5 +287,8 @@ and 3.7 revisions. `commands/command_queue.cpp` retains its 2013 ISC notice.
 `hook/hook_invocation.cpp` retains the 2012 event-delivery and 2013 command-queue
 notices for shared member selection and independent hook contexts. Initial
 invocation selects retained definitions; resumption does not reselect them.
-Real-binary comparisons cover `after-rename-session`, recursive suppression,
-member failures, and continued caller commands on both releases.
+Window-selection hooks additionally follow `cmd-select-window.c` at those
+revisions: assignment lookup uses the target session, while a direct selection
+no-op preserves the caller's context. Real-binary comparisons cover rename,
+unchanged/changed/next/previous selection, linked memberships, recursive
+suppression, member failures, and continued caller commands on both releases.

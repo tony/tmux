@@ -30,6 +30,8 @@ Result<commands::CommandOutcome> NextWindowCommand::execute(commands::CommandInv
     }
     invocation.context.current =
         commands::CommandTarget{selected->id, selected->link, selected->window, selected->pane};
+    invocation.after_hook_targets =
+        commands::AfterHookTargets{*invocation.context.current, invocation.context.current};
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

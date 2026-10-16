@@ -23,11 +23,13 @@ struct NextWindowCommand {
         "next-window requires an exact session target; alerts, last-window, implicit targets, and "
         "other navigation flags are unsupported"};
     /** @brief Borrow command spellings and the typed navigation dependency. */
-    static constexpr commands::CommandDescription description{.name = "next-window",
-                                                              .syntax = "next-window -t session",
-                                                              .aliases = aliases,
-                                                              .operations = operations,
-                                                              .notes = notes};
+    static constexpr commands::CommandDescription description{
+        .name = "next-window",
+        .syntax = "next-window -t session",
+        .aliases = aliases,
+        .operations = operations,
+        .notes = notes,
+        .after_hook = HookDescription{"after-select-window", HookScope::session}};
     /** @brief Require one explicit session target and reject unsupported navigation flags. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Navigate the live session and carry its resulting membership into subsequent
