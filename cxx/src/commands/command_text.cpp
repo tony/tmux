@@ -64,222 +64,243 @@ bool starts_environment_expansion(std::string_view following) {
            (byte >= 'A' && byte <= 'Z');
 }
 
-/** @brief Share literal tokenization while keeping configuration locations and limits explicit. */
-Result<std::vector<ParsedTextCommand>> parse_text(std::string_view text,
-                                                  std::optional<std::string_view> filename) {
-    const bool configuration = filename.has_value();
-    std::uint32_t physical_line = 1;
-    /** @brief Attach the current physical source line to configuration preparation failures. */
-    const auto failure = [&](TmuxErrorCode code, std::string message) {
-        if (filename)
-            message = std::string(*filename) + ":" + std::to_string(physical_line) + ": " + message;
-        return std::unexpected(TmuxError{code, std::move(message)});
-    };
-    if ((!configuration && text.empty()) ||
-        text.size() > (configuration ? command_file_byte_limit : command_group_byte_limit))
-        return failure(TmuxErrorCode::invalid_argument,
-                       configuration ? "configuration text exceeds 1 MiB"
-                                     : "command text line is empty or too long");
+/** @brief Retain literal arguments, quoting, and physical source lines during one bounded parse. */
+class CommandTextParser {
+  public:
+    /** @brief Borrow input and an optional diagnostic filename for this parse only. */
+    CommandTextParser(std::string_view input, std::optional<std::string_view> source_file)
+        : text_(input), filename_(source_file), configuration_(source_file.has_value()) {}
+    /** @brief Return owned commands or the first error with its physical source location. */
+    Result<std::vector<ParsedTextCommand>> parse();
 
-    std::vector<ParsedTextCommand> commands;
-    std::vector<std::string> arguments;
-    std::string argument;
-    QuoteMode quote_mode = QuoteMode::unquoted;
-    std::optional<QuoteMode> last_content_quote;
-    bool argument_started = false;
-    bool escaped = false;
-    bool comment = false;
-    bool quoted_indentation = false;
-    bool line_has_command = false;
-    std::size_t backslash_run = 0;
-    std::size_t argument_count = 0;
-    std::size_t argument_bytes = 0;
+  private:
+    /** @brief Consume one source byte, advancing past a paired line ending or continuation byte. */
+    Result<void> read_byte(std::size_t &index);
+    /** @brief Attach the current physical source line to configuration preparation failures. */
+    std::unexpected<TmuxError> failure(TmuxErrorCode code, std::string message) const;
     /** @brief Commit one started argument while enforcing the whole group's argument bound. */
-    const auto finish_argument = [&]() -> Result<void> {
-        if (!argument_started)
-            return {};
-        if (!configuration && argument_count == command_group_argument_limit)
-            return failure(TmuxErrorCode::invalid_argument, "command group has too many arguments");
-        if (configuration && arguments.empty() && is_environment_assignment(argument))
-            return failure(TmuxErrorCode::unsupported, "configuration assignments are unsupported");
-        if (configuration && argument.size() >= command_file_argument_byte_limit - argument_bytes)
-            return failure(TmuxErrorCode::invalid_argument,
-                           "configuration arguments exceed 256 KiB");
-        argument_bytes += argument.size() + 1;
-        arguments.push_back(std::move(argument));
-        argument.clear();
-        argument_started = false;
-        last_content_quote.reset();
-        ++argument_count;
-        return {};
-    };
+    Result<void> finish_argument();
     /** @brief Commit one command while allowing repeated trailing separators. */
-    const auto finish_command = [&]() -> Result<void> {
-        if (auto finished = finish_argument(); !finished)
-            return finished;
-        if (!arguments.empty()) {
-            if (configuration && commands.size() == command_file_command_limit)
-                return failure(TmuxErrorCode::invalid_argument,
-                               "configuration exceeds 256 commands");
-            commands.push_back({std::move(arguments), physical_line});
-            arguments.clear();
-            line_has_command = true;
-        }
+    Result<void> finish_command();
+
+    std::string_view text_; ///< Borrowed text consumed before the parser is destroyed.
+    std::optional<std::string_view> filename_; ///< Borrowed configuration diagnostic name.
+    bool configuration_; ///< Select file grammar and limits instead of control-line rules.
+    std::uint32_t physical_line_ = 1;         ///< Diagnostic line including consumed continuations.
+    std::vector<ParsedTextCommand> commands_; ///< Complete commands awaiting successful parsing.
+    std::vector<std::string> arguments_;      ///< Complete arguments of the unfinished command.
+    std::string argument_;                    ///< Decoded bytes of the unfinished argument.
+    QuoteMode quote_mode_ = QuoteMode::unquoted;  ///< Active delimiter rule.
+    std::optional<QuoteMode> last_content_quote_; ///< Quoting context of the last appended byte.
+    bool argument_started_ = false;               ///< Preserve empty quoted arguments.
+    bool escaped_ = false;                        ///< Interpret the next byte as an escape operand.
+    bool comment_ = false; ///< Skip comments until an uncontinued newline or end of input.
+    bool quoted_indentation_ = false; ///< Discard indentation after a quoted newline.
+    bool line_has_command_ = false;   ///< Permit repeated separators after a command on this line.
+    std::size_t backslash_run_ = 0;   ///< Consecutive backslashes before continuation detection.
+    std::size_t argument_count_ = 0;  ///< Complete arguments counted across the entire input.
+    std::size_t argument_bytes_ = 0;  ///< Complete argument bytes including terminators.
+};
+
+std::unexpected<TmuxError> CommandTextParser::failure(TmuxErrorCode code,
+                                                      std::string message) const {
+    if (filename_)
+        message = std::string(*filename_) + ":" + std::to_string(physical_line_) + ": " + message;
+    return std::unexpected(TmuxError{code, std::move(message)});
+}
+
+Result<void> CommandTextParser::finish_argument() {
+    if (!argument_started_)
         return {};
-    };
-    for (std::size_t index = 0; index != text.size(); ++index) {
-        auto byte = static_cast<unsigned char>(text[index]);
-        const auto preceding_backslashes = backslash_run;
-        backslash_run = byte == '\\' ? backslash_run + 1 : 0;
-        if (configuration && byte == '\\' && preceding_backslashes % 2 == 0 &&
-            index + 1 != text.size() && text[index + 1] == '\n') {
-            ++index;
-            ++physical_line;
-            backslash_run = 0;
-            continue;
-        }
-        if (configuration && quote_mode == QuoteMode::unquoted && byte == '\r' &&
-            index + 1 != text.size() && text[index + 1] == '\n') {
-            ++index;
-            byte = '\n';
-        }
-        if (configuration && byte == '\n') {
-            comment = false;
-            if (quote_mode == QuoteMode::unquoted) {
-                if (escaped)
-                    return failure(TmuxErrorCode::unsupported,
-                                   "configuration continuations require a line feed");
-                if (auto finished = finish_command(); !finished)
-                    return std::unexpected(finished.error());
-                line_has_command = false;
-            } else {
-                argument.push_back('\n');
-                quoted_indentation = true;
-            }
-            ++physical_line;
-            continue;
-        }
-        if (comment)
-            continue;
-        if (quoted_indentation) {
-            if (is_argument_separator(byte))
-                continue;
-            quoted_indentation = false;
-            if (byte == '#') {
-                const auto following = after_line_continuations(text.substr(index + 1));
-                if (following.empty() ||
-                    std::string_view(",#{}:").find(following.front()) == std::string_view::npos) {
-                    comment = true;
-                    continue;
-                }
-            }
-        }
-        if (escaped) {
-            if (is_rejected_control_byte(byte)) {
-                return failure(TmuxErrorCode::invalid_argument,
-                               "command text contains a control byte");
-            }
-            if (configuration &&
-                std::string_view("01234567abefsvrntuU").find(static_cast<char>(byte)) !=
-                    std::string_view::npos)
+    if (!configuration_ && argument_count_ == command_group_argument_limit)
+        return failure(TmuxErrorCode::invalid_argument, "command group has too many arguments");
+    if (configuration_ && arguments_.empty() && is_environment_assignment(argument_))
+        return failure(TmuxErrorCode::unsupported, "configuration assignments are unsupported");
+    if (configuration_ && argument_.size() >= command_file_argument_byte_limit - argument_bytes_)
+        return failure(TmuxErrorCode::invalid_argument, "configuration arguments exceed 256 KiB");
+    argument_bytes_ += argument_.size() + 1;
+    arguments_.push_back(std::move(argument_));
+    argument_.clear();
+    argument_started_ = false;
+    last_content_quote_.reset();
+    ++argument_count_;
+    return {};
+}
+
+Result<void> CommandTextParser::finish_command() {
+    if (auto finished = finish_argument(); !finished)
+        return finished;
+    if (!arguments_.empty()) {
+        if (configuration_ && commands_.size() == command_file_command_limit)
+            return failure(TmuxErrorCode::invalid_argument, "configuration exceeds 256 commands");
+        commands_.push_back({std::move(arguments_), physical_line_});
+        arguments_.clear();
+        line_has_command_ = true;
+    }
+    return {};
+}
+
+Result<void> CommandTextParser::read_byte(std::size_t &index) {
+    auto byte = static_cast<unsigned char>(text_[index]);
+    const auto preceding_backslashes = backslash_run_;
+    backslash_run_ = byte == '\\' ? backslash_run_ + 1 : 0;
+    if (configuration_ && byte == '\\' && preceding_backslashes % 2 == 0 &&
+        index + 1 != text_.size() && text_[index + 1] == '\n') {
+        ++index;
+        ++physical_line_;
+        backslash_run_ = 0;
+        return {};
+    }
+    if (configuration_ && quote_mode_ == QuoteMode::unquoted && byte == '\r' &&
+        index + 1 != text_.size() && text_[index + 1] == '\n') {
+        ++index;
+        byte = '\n';
+    }
+    if (configuration_ && byte == '\n') {
+        comment_ = false;
+        if (quote_mode_ == QuoteMode::unquoted) {
+            if (escaped_)
                 return failure(TmuxErrorCode::unsupported,
-                               "configuration escape decoding is unsupported");
-            argument.push_back(static_cast<char>(byte));
-            argument_started = true;
-            escaped = false;
-            last_content_quote = quote_mode;
-            continue;
-        }
-        if (quote_mode == QuoteMode::single_quoted) {
-            if (byte == '\'') {
-                quote_mode = QuoteMode::unquoted;
-            } else if (is_rejected_control_byte(byte) && !(configuration && byte == '\t')) {
-                return failure(TmuxErrorCode::invalid_argument,
-                               "command text contains a control byte");
-            } else {
-                argument.push_back(static_cast<char>(byte));
-                last_content_quote = quote_mode;
-            }
-            continue;
-        }
-        if (configuration &&
-            ((byte == '$' && starts_environment_expansion(text.substr(index + 1))) ||
-             (byte == '~' && last_content_quote != quote_mode)))
-            return failure(TmuxErrorCode::unsupported,
-                           "configuration environment and home expansion are unsupported");
-        if (quote_mode == QuoteMode::double_quoted) {
-            if (byte == '"') {
-                quote_mode = QuoteMode::unquoted;
-            } else if (byte == '\\') {
-                escaped = true;
-            } else if (is_rejected_control_byte(byte) && !(configuration && byte == '\t')) {
-                return failure(TmuxErrorCode::invalid_argument,
-                               "command text contains a control byte");
-            } else {
-                argument.push_back(static_cast<char>(byte));
-                last_content_quote = quote_mode;
-            }
-            continue;
-        }
-        if (is_argument_separator(byte)) {
-            if (auto finished = finish_argument(); !finished)
-                return std::unexpected(finished.error());
-            continue;
-        }
-        if (byte == '#' && !argument_started) {
-            if (!configuration)
-                break;
-            comment = true;
-            continue;
-        }
-        if (configuration && (byte == '{' || byte == '}'))
-            return failure(TmuxErrorCode::unsupported,
-                           "configuration command-list arguments are unsupported");
-        if (configuration && byte == '%' && !argument_started &&
-            is_directive_token(text.substr(index)))
-            return failure(TmuxErrorCode::unsupported, "configuration directives are unsupported");
-        if (byte == ';') {
-            if (arguments.empty() && !argument_started &&
-                (configuration ? !line_has_command : commands.empty()))
-                return failure(TmuxErrorCode::invalid_argument,
-                               "command text starts with a separator");
+                               "configuration continuations require a line feed");
             if (auto finished = finish_command(); !finished)
                 return std::unexpected(finished.error());
-            continue;
-        }
-        if (byte == '\'') {
-            quote_mode = QuoteMode::single_quoted;
-            argument_started = true;
-        } else if (byte == '"') {
-            quote_mode = QuoteMode::double_quoted;
-            argument_started = true;
-        } else if (byte == '\\') {
-            escaped = true;
-            argument_started = true;
-        } else if (is_rejected_control_byte(byte)) {
-            return failure(TmuxErrorCode::invalid_argument, "command text contains a control byte");
+            line_has_command_ = false;
         } else {
-            argument.push_back(static_cast<char>(byte));
-            argument_started = true;
-            last_content_quote = quote_mode;
+            argument_.push_back('\n');
+            quoted_indentation_ = true;
+        }
+        ++physical_line_;
+        return {};
+    }
+    if (comment_)
+        return {};
+    if (quoted_indentation_) {
+        if (is_argument_separator(byte))
+            return {};
+        quoted_indentation_ = false;
+        if (byte == '#') {
+            const auto following = after_line_continuations(text_.substr(index + 1));
+            if (following.empty() ||
+                std::string_view(",#{}:").find(following.front()) == std::string_view::npos) {
+                comment_ = true;
+                return {};
+            }
         }
     }
-    if (escaped || quote_mode != QuoteMode::unquoted) {
+    if (escaped_) {
+        if (is_rejected_control_byte(byte)) {
+            return failure(TmuxErrorCode::invalid_argument, "command text contains a control byte");
+        }
+        if (configuration_ &&
+            std::string_view("01234567abefsvrntuU").find(static_cast<char>(byte)) !=
+                std::string_view::npos)
+            return failure(TmuxErrorCode::unsupported,
+                           "configuration escape decoding is unsupported");
+        argument_.push_back(static_cast<char>(byte));
+        argument_started_ = true;
+        escaped_ = false;
+        last_content_quote_ = quote_mode_;
+        return {};
+    }
+    if (quote_mode_ == QuoteMode::single_quoted) {
+        if (byte == '\'') {
+            quote_mode_ = QuoteMode::unquoted;
+        } else if (is_rejected_control_byte(byte) && !(configuration_ && byte == '\t')) {
+            return failure(TmuxErrorCode::invalid_argument, "command text contains a control byte");
+        } else {
+            argument_.push_back(static_cast<char>(byte));
+            last_content_quote_ = quote_mode_;
+        }
+        return {};
+    }
+    if (configuration_ && ((byte == '$' && starts_environment_expansion(text_.substr(index + 1))) ||
+                           (byte == '~' && last_content_quote_ != quote_mode_)))
+        return failure(TmuxErrorCode::unsupported,
+                       "configuration environment and home expansion are unsupported");
+    if (quote_mode_ == QuoteMode::double_quoted) {
+        if (byte == '"') {
+            quote_mode_ = QuoteMode::unquoted;
+        } else if (byte == '\\') {
+            escaped_ = true;
+        } else if (is_rejected_control_byte(byte) && !(configuration_ && byte == '\t')) {
+            return failure(TmuxErrorCode::invalid_argument, "command text contains a control byte");
+        } else {
+            argument_.push_back(static_cast<char>(byte));
+            last_content_quote_ = quote_mode_;
+        }
+        return {};
+    }
+    if (is_argument_separator(byte)) {
+        if (auto finished = finish_argument(); !finished)
+            return std::unexpected(finished.error());
+        return {};
+    }
+    if (byte == '#' && !argument_started_) {
+        comment_ = true;
+        return {};
+    }
+    if (configuration_ && (byte == '{' || byte == '}'))
+        return failure(TmuxErrorCode::unsupported,
+                       "configuration command-list arguments are unsupported");
+    if (configuration_ && byte == '%' && !argument_started_ &&
+        is_directive_token(text_.substr(index)))
+        return failure(TmuxErrorCode::unsupported, "configuration directives are unsupported");
+    if (byte == ';') {
+        if (arguments_.empty() && !argument_started_ &&
+            (configuration_ ? !line_has_command_ : commands_.empty()))
+            return failure(TmuxErrorCode::invalid_argument, "command text starts with a separator");
+        if (auto finished = finish_command(); !finished)
+            return std::unexpected(finished.error());
+        return {};
+    }
+    if (byte == '\'') {
+        quote_mode_ = QuoteMode::single_quoted;
+        argument_started_ = true;
+    } else if (byte == '"') {
+        quote_mode_ = QuoteMode::double_quoted;
+        argument_started_ = true;
+    } else if (byte == '\\') {
+        escaped_ = true;
+        argument_started_ = true;
+    } else if (is_rejected_control_byte(byte)) {
+        return failure(TmuxErrorCode::invalid_argument, "command text contains a control byte");
+    } else {
+        argument_.push_back(static_cast<char>(byte));
+        argument_started_ = true;
+        last_content_quote_ = quote_mode_;
+    }
+    return {};
+}
+
+Result<std::vector<ParsedTextCommand>> CommandTextParser::parse() {
+    if ((!configuration_ && text_.empty()) ||
+        text_.size() > (configuration_ ? command_file_byte_limit : command_group_byte_limit))
+        return failure(TmuxErrorCode::invalid_argument,
+                       configuration_ ? "configuration text exceeds 1 MiB"
+                                      : "command text line is empty or too long");
+
+    for (std::size_t index = 0; index != text_.size(); ++index) {
+        if (auto consumed = read_byte(index); !consumed)
+            return std::unexpected(consumed.error());
+        if (comment_ && !configuration_)
+            break;
+    }
+    if (escaped_ || quote_mode_ != QuoteMode::unquoted) {
         return failure(TmuxErrorCode::invalid_argument, "command text has an incomplete quote");
     }
     if (auto finished = finish_command(); !finished)
         return std::unexpected(finished.error());
-    return commands;
+    return std::move(commands_);
 }
 } // namespace
 
 Result<std::vector<ParsedTextCommand>> parse_configuration_commands(std::string_view text,
                                                                     std::string_view filename) {
-    return parse_text(text, filename);
+    return CommandTextParser(text, filename).parse();
 }
 
 Result<std::vector<std::vector<std::string>>> parse_command_list(std::string_view line) {
-    auto parsed = parse_text(line, std::nullopt);
+    auto parsed = CommandTextParser(line, std::nullopt).parse();
     if (!parsed)
         return std::unexpected(parsed.error());
     std::vector<std::vector<std::string>> commands;
