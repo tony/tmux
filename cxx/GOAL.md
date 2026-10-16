@@ -89,12 +89,21 @@ seconds; existing target tests and all configured gates pass. The
 [membership checkpoint](docs/progress.md#pane-membership-selection-checkpoint)
 records the local result and the still-open cold budget.
 
-Reduce cold analysis cost before adding more tests. Profiles identify
-optional-state analysis as a major cost in pane resize parsing. A separate
-command-declaration dependency probe shows smaller analyzer improvements and
-mixed compiler results. Measure repeatability and affected-source cost before
-adopting that wider change as a timing improvement; keep coverage and budgets
-intact. The research notes retain the necessary direct-consumer includes.
+Pane resize parsing now gives partial request state its own operation-local
+owner. Three paired samples reduced median analyzer CPU time from 15.21 to
+1.50 seconds, and 278,898 compared argument sequences preserved requests and
+errors. Command headers now include description contracts; registration users
+include the registry directly. Independent reviews and all eight configured
+gates pass. The [resize and declaration checkpoint](docs/progress.md#pane-resize-and-command-declaration-checkpoint)
+records the separate changes and their evidence.
+
+Cold analysis still exceeded five minutes after completing 420 of 434 objects.
+Resuming the missing objects passed and does not resolve that failure. Removing
+debug data produced only small sampled compiler savings; configuration remains
+unchanged. Reduce cold analysis cost before adding more tests. Profile the
+remaining expensive test units and assess whether separating their existing
+responsibilities reduces work or the final completion delay. Preserve every
+test, analyzer check, and budget; require matched evidence before adoption.
 Other command hooks, explicit firing, observed key command lists, and public
 hook diagnostics remain unfinished. The complete objective extends beyond this
 hook milestone.

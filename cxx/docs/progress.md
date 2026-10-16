@@ -3505,3 +3505,56 @@ analyze, but compiler results are mixed and the resize analyzer cost barely
 changes. Production command headers remain unchanged pending broader evidence.
 The prior cold failure at 375 of 434 objects remains unresolved. H4, H5, and
 the complete implementation objective remain active.
+
+## Pane resize and command declaration checkpoint
+
+Stock pane-resize parsing retains partial arguments in `PaneResizeArguments`
+before producing a validated typed request. The command still owns iteration;
+the helper owns flag consumption and final validation. Target requirements,
+argument ordering, conflicting modes, default counts, and syntax errors remain
+unchanged. Independent review found no issues.
+
+Three alternating pairs reduced median analyzer CPU time from 15.210569 to
+1.496908 seconds. Compiler medians changed from 1.114185 to 1.152837 seconds.
+Comparison across 278,898 sequences found no request or error differences.
+Changing the default count broke that comparison, and an unchecked optional
+access in the helper still failed analysis. Seven existing focused tests passed.
+
+The separate dependency change makes 31 command headers include
+`CommandDescription`. Nine direct registration consumers include
+`CommandRegistry`, and the prompt declaration includes its own array header.
+Three alternating pairs for resize, pane selection, and session rename show
+smaller compiler and analyzer medians. These measurements establish local
+cost changes only. The include-only diff passed independent review.
+
+| Gate | Result | Whole-command seconds |
+|---|---|---:|
+| Mid checks | PASS | 17.89 |
+| Clang, GCC, C++26 matrix | PASS: 472 CTest entries each | 110.84 |
+| Incremental analysis | PASS: 434/434 sources; consumer checks | 86.64 |
+| Documentation and coverage probes | PASS: 2,728 callables | 147.74 |
+| Native and binding sanitizers | PASS | 97.15 |
+| Protocol, terminal, and format fuzzing | PASS | 4.64 |
+| Installed Python and Node consumers | PASS | 66.54 |
+| Independent source build and installed C++ consumers | PASS | 112.48 |
+| Cold analysis after removing all audited objects | FAIL: 420/434 completed | 300.19 |
+| Resumed analysis of the remaining objects | PASS: complete coverage | 50.49 |
+
+The eight product gates ran sequentially with unchanged tracked inputs before
+this checkpoint documentation. Mid checks first rejected typing errors in the
+C++26 research script; its result construction now has accurate types, and its
+embedded probe sources remain byte-identical. The research report passed live
+verification with nine sources. Raw research remains uncommitted.
+
+The cold run retained configured dependencies and preserved all checks and
+deadlines. Its failure remains separate from resumed completion. Three pairs
+for each of four sources found about 3–7 percent compiler savings without
+debug data; no build configuration change was adopted. Completed cold intervals identify key-table,
+command-registry, and server tests for further phase profiling. Their durations
+overlap and must not be summed as elapsed or CPU time.
+
+Evidence is retained under `_build/analysis-investigation/resize-arguments/`,
+`command-description-paired/`, `command-declarations/`, and `debug-info/`.
+The parser and include changes are separate local commits `73a8a9135` and
+`cfb73b9a4`. Nothing was pushed. H4, H5, the cold-analysis budget, and the
+complete implementation objective remain open.
