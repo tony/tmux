@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hook/hook_table.hpp"
 #include "option/option_table.hpp"
 #include "text/utf8.hpp"
 
@@ -28,6 +29,7 @@ struct Session {
     std::vector<WindowLinkId>
         previous_windows{};     ///< Surviving alternatives in most-recent selection order.
     std::uint64_t activity = 0; ///< Last accepted activity ordinal used by default attachment.
+    HookTable hooks{};          ///< Local hook arrays inheriting live global session assignments.
 };
 /** @brief Reject invalid UTF-8, empty, oversized, or ambiguous tmux session names. */
 inline bool valid_session_name(std::string_view name) {

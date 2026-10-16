@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hook/hook_table.hpp"
 #include "pane/pane_copy_mode.hpp"
 #include "pane/pane_output_buffer.hpp"
 #include "pane/pane_program_input.hpp"
@@ -62,6 +63,7 @@ struct Pane {
     bool exit_drained = false;    ///< Completed child's final output is retained until publication.
     std::string terminal_replies; ///< Earlier query replies awaiting input capacity before later
                                   ///< output is parsed.
+    HookTable hooks{}; ///< Local pane-hook arrays inheriting their shared window's assignments.
 
   private:
     mutable std::uint64_t display_revision_ = 0; ///< Pane-owned display sequence across sources.

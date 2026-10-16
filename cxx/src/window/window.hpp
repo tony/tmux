@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hook/hook_table.hpp"
 #include "option/option_table.hpp"
 #include "window/layout.hpp"
 #include "window/window_size.hpp"
@@ -28,6 +29,7 @@ struct Window {
     std::optional<WindowLayoutPreset> last_layout_preset{};
     ///< Last successful named choice, independent of later manual geometry changes.
     std::optional<WindowZoom> zoom{}; ///< Saved full partition and its visible zoom target.
+    HookTable hooks{}; ///< Shared hook arrays inherited by panes and visible through every link.
 
     /** @brief Borrow the complete partition, including panes hidden by zoom. */
     const WindowLayout &unzoomed_layout() const;

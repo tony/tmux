@@ -45,6 +45,7 @@ class PaneOutputReader;
 class SessionEventReader;
 class SessionSelection;
 class SessionActivity;
+class ServerHookTables;
 /** @brief Own persistent sessions and PTYs; mutation belongs to the server thread.
  * Callers must leave child reaping and owned process-group signaling to this server. */
 class Server {
@@ -264,6 +265,7 @@ class Server {
     friend class SessionEventReader;
     friend class SessionSelection;
     friend class SessionActivity;
+    friend class ServerHookTables;
     struct State;
     /** @brief Spawn one preallocated pane at its owner-qualified initial terminal geometry. */
     Result<void> spawn_pane(PaneId pane, WindowId window, terminal::CellSize size,

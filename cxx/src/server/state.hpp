@@ -42,6 +42,8 @@ struct Server::State {
     options::OptionTable global_window_options =
         window_options::global_defaults(); ///< Defaults and global values inherited by shared
                                            ///< windows.
+    HookTable global_session_hooks;        ///< Global assignments inherited by session hooks.
+    HookTable global_window_hooks; ///< Global assignments inherited by window and pane hooks.
     std::map<SessionId, Session>
         sessions;                       ///< Persistent session entities indexed by stable identity.
     std::map<WindowId, Window> windows; ///< Shared windows independent of session membership.

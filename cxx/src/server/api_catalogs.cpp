@@ -8,6 +8,7 @@
 #include "commands/register_option_commands.hpp"
 #include "configuration/source_file_command.hpp"
 #include "key_table/key_binding_registry.hpp"
+#include "pane/pane_hooks.hpp"
 #include "pane/register_commands.hpp"
 #include "pane/register_key_bindings.hpp"
 #include "pane/register_operations.hpp"
@@ -18,11 +19,13 @@
 #include "server/register_operations.hpp"
 #include "session/register_commands.hpp"
 #include "session/register_operations.hpp"
+#include "session/session_hooks.hpp"
 #include "wait_channel/register_commands.hpp"
 #include "wait_channel/register_operations.hpp"
 #include "window/register_commands.hpp"
 #include "window/register_key_bindings.hpp"
 #include "window/register_operations.hpp"
+#include "window/window_hooks.hpp"
 #include "window_link/register_commands.hpp"
 #include "window_link/register_key_bindings.hpp"
 #include "window_link/register_operations.hpp"
@@ -33,6 +36,10 @@
 
 namespace tmux_cxx {
 Result<ServerApiCatalogs> build_server_api_catalogs() {
+    auto hooks = HookCatalog::from_definitions(
+        {session_hooks::descriptions, window_hooks::descriptions, pane_hooks::descriptions});
+    if (!hooks)
+        return std::unexpected(hooks.error());
     auto client_actions = ClientActionCatalog::from_actions<OpenClientPrompt>();
     if (!client_actions)
         return std::unexpected(client_actions.error());
@@ -119,6 +126,6 @@ Result<ServerApiCatalogs> build_server_api_catalogs() {
         return std::unexpected(key_tables.error());
     }
     return ServerApiCatalogs{std::move(*native_operations), std::move(*command_catalog),
-                             std::move(*key_tables), std::move(*client_actions)};
+                             std::move(*key_tables), std::move(*client_actions), std::move(*hooks)};
 }
 } // namespace tmux_cxx
