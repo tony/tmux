@@ -2,8 +2,9 @@
 
 Reusable definitions, fresh prepared requests, admission-owned contexts, stable
 queue items, deferred insertion, and bounded literal source-file execution are
-implemented, including server-owned startup configuration. Full grammar and
-hooks remain pending.
+implemented, including server-owned startup configuration and entity hooks.
+The first command after-hook, `after-rename-session`, is implemented; other
+command declarations, hook formats, explicit firing, and full grammar remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -34,13 +35,20 @@ failure group. Separately parsed lists receive distinct groups, even for
 identical text. Control text and packed arguments produce one group per list.
 Configuration entries retain their own physical source lines and failure groups,
 with one shared immutable filename. `group_id()` returns zero for mixed groups;
-queue admission uses each entry's group. Stored hook assignments remain pending.
+queue admission uses each entry's group. Native and stock hook assignments retain
+the same definitions.
 
-Definitions retain neither parser arguments nor catalog storage. Queue admission
+Definitions copy exact decoded arguments and canonical command names without
+borrowing parser or catalog storage. Prepared executions share those immutable
+arguments for inspection while owning independent typed requests. Queue admission
 prepares the entire list before publishing ownership or accounting. Repeated
-admissions and cancellation preserve the definition. Mutable requests and
-continuations remain exclusively owned by each execution; shared ownership
-applies only to immutable definition lifetime.
+admissions and cancellation preserve the definition; execution does not reparse
+the retained arguments.
+
+The 64-KiB command-input bound remains separate from storage admission. Each
+retained hook member or queued execution is charged for its typed-request input
+and its inspectable canonical arguments, including terminators. Sharing an
+immutable definition does not reduce that per-member or per-execution charge.
 
 `CommandContext` owns optional `ClientId` and `CommandTarget` values. The target
 carries `WindowLinkId` with its session, window, and pane identities. A shared
@@ -80,8 +88,16 @@ context and retains its own definition failure group. A pending continuation
 stays with its consumed command's canonical metadata. Retirement destroys item
 resources before releasing the context owner.
 
-`CommandInvocation::insert` prepares a whole child list with a separately owned
-context. Invocation access exists only during execution or resumption.
+`enqueue`, `enqueue_observed`, and `CommandInvocation::insert` accept one list
+or a span of separately parsed lists. One call admits all members atomically
+with one mutable context and their original failure groups. Later members see
+earlier target changes across suspension and failure; a failed group does not
+discard separately grouped members. Definition spans are borrowed only during
+admission; the queue owns the resulting requests.
+
+Insertion copies the caller's context into separate child ownership. Distinct
+insertion calls keep independent contexts. Invocation access exists only during
+execution or resumption.
 Accepted batches publish in request order after that call returns, before head
 retirement or failure-group removal. Failed admission leaves the parent, suffix,
 and earlier accepted batches intact. Direct catalog invocations have no queue
@@ -122,7 +138,7 @@ ownership needs them; private stable nodes suffice for current insertion.
 cause per item, without a command invocation or guard. Its origin distinguishes
 plain read errors from configuration causes receiving `%config-error` records.
 A whole cause batch is bounded and prepared before publication. Startup
-completion uses admission retirement; hook event delivery remains planned.
+completion uses admission retirement; hook events have separate completion roots.
 Establish their callback, file, stored-definition, and server budgets with those
 products. Keep them distinct from commands and from a general workflow executor.
 
@@ -198,6 +214,163 @@ prior quote state remain separate from that logical-character lookahead.
 
 ## Hook delivery follows the mutation boundary
 
+`HookTable` stores local overrides as numeric members containing reusable
+`CommandList` values. Missing overrides, empty arrays, and occupied members
+with no commands remain distinct. Replacement changes the whole local array;
+append selects its first free index. Removing the final member retains the
+empty override; unsetting the hook removes it. A copied body retains its
+definitions and failure groups after assignment replacement or removal.
+
+Each table permits 128 hook names of at most 128 bytes, 256 members, 1024
+commands, and 256 KiB of names and retained command text including terminators.
+Rejected updates preserve existing assignments. The table accepts validated definitions;
+it does not parse commands, select inherited owners, or schedule execution.
+
+`HookCatalog` copies immutable declarations contributed by `session_hooks`,
+`window_hooks`, `pane_hooks`, and registered commands, rejecting duplicate names
+and invalid scopes.
+Each session, shared window, and pane owns its local table; the server owns
+global session and window tables. `ServerHookTables` resolves strong owner
+identities and validates the complete target relationship before copying
+effective definitions. An empty local override ends inheritance. Pane hooks
+inherit through their shared window, including its global defaults.
+
+`Server` and native `ServerConnection` operations assign, append, replace or
+remove an indexed member, unset, and inspect hooks. Each operation registers
+under `hook/`; transports use the existing frozen operation catalog.
+`HookOwner` selects `GlobalSessionHooks`,
+`GlobalWindowHooks`, `SessionHooks`, `WindowHooks`, or `PaneHooks`; entity
+selectors retain their strong identities. Supported-name lookup and live-owner
+validation precede command preparation. Preparation uses the server-owned
+command catalog, and invalid bodies leave existing assignments intact.
+
+`set_hook` with absent command text stores an empty override. Present empty
+text stores an occupied, empty member at index zero. Empty indexed bodies
+remain visible and consume an index; removing the last member retains the
+empty override. `unset_hook` removes that override and restores inheritance.
+
+`Server::hooks` returns a server-qualified `HookTableSnapshot` of supported
+names, declared inheritance scopes, and local assignments for the selected owner. Absent overrides,
+empty arrays, and empty indexed bodies remain distinct. `CommandSnapshot`
+copies canonical names and exact decoded argument bytes. Inspection does not
+materialize inherited bodies or retain executable definitions.
+
+Python exposes these owners as concrete classes and decoded arguments as
+`list[bytes]`. Node exposes a `HookOwner` discriminated union and `Buffer[]`
+arguments. Both use the shared C++ connection; asyncio and Node promises use
+the existing bounded request schedulers. Native inspection validates server
+and owner identity, closed tags, counts, and member order before returning a
+snapshot. Catalogs advertise at most 128 supported declarations.
+
+Assignment completion commits the local table; it does not execute the body.
+Entity mutation completion reports the primary effect, while automatic hooks
+run separately. A body can finish with `wait-for -S name`, and a consumer can
+await `wait_for_signal` or `waitForSignal` to observe that point. Hook failures
+remain in the internal bounded diagnostics; binding diagnostics are pending.
+Hook bodies can suspend on `source-file` acquisition. The server queue retains
+their selected definitions while other clients continue. Clientless `wait-for`
+waits and locks fail before channel effects, matching stock tmux; signaling
+and unlocking remain available. `after-rename-session` is the supported command
+after-hook; other command hooks, explicit firing, and hook formats remain unsupported.
+
+`SetHookCommand` and `ShowHooksCommand` register stock assignment and inspection
+beside the six native hook operations. Scope flags and target text remain
+unresolved until execution. A named declaration determines scope; `-p` selects
+a pane only for pane hooks, and `-g` selects global defaults unless pane-local
+scope applies. Window identities remain valid across linked sessions. Supported
+targets are exact session names or `$ids`, `session:window[.pane]` indices,
+`@window`, `%pane`, and the current command target.
+
+Stock literal empty unindexed assignment creates an empty override; empty
+indexed text occupies its index. Empty append preserves an existing array and
+creates an empty override when absent. Whitespace and comment-only bodies
+occupy an empty member. Indices are bounded by `INT_MAX`; indexed `-a` replaces
+that member. Unsupported names and `-R` fail before effects.
+
+Stock inspection prints local assignments in name and numeric index order.
+Absent locals print nothing; global supported declarations expose empty
+defaults. Empty arrays print the name; empty members print `name[index]` and a
+space. Canonical command names and exact arguments use the shared command-display
+escaping also used by initial window names. Argument order is retained; stock
+flag normalization is not reproduced.
+
+`hook_inspection_uses_modern_escaping` declares tmux 3.7 display escaping:
+tmux 3.4 can print an extra backslash before a variable prefix while executing
+the same literal argument. `hook_assignments_validate_before_effects` declares
+atomic failed updates: stock whole replacement may clear an existing array,
+and first append may create an empty override before reporting a parse error.
+The C++ operations preserve the previous table in both cases.
+
+Session lifecycle and selection, window rename/layout/size/pane selection,
+and pane mode changes capture a `HookEvent` at their shared mutation boundaries.
+Its subject identity and name remain copied facts; its
+candidate execution target must still be live at delivery. A stale candidate
+falls back to the most recently active surviving session. Closure captures a
+surviving candidate when the session disappears, preserving that choice if
+it remains live. A targetless session hook can use global assignments.
+
+Window events choose the most recently active session containing the window,
+preferring its selected matching membership, then its lowest matching index.
+Pane events retain their subject pane even when another pane is active.
+Split, zoom, resize, unlink, natural exit, and command-output delivery use the
+same capture path as explicit operations.
+
+Accepted window renames notify even when the name is unchanged. Named layouts
+notify for unzoom, multi-pane arrangement, and command completion separately.
+Pane resizing notifies each requested axis with a border, including clamped
+or unchanged geometry. Resizing the whole window emits layout then size;
+a zoomed window first emits logical unzoom and rezoom layout notifications.
+Only the final geometry is committed to pane terminals.
+These notifications do not require a metadata revision change. Failed requests
+preserve the existing validation-before-effects policy and emit no events.
+Command-output parsing can fail after replacing a mode; that committed
+transition still notifies. Appending to an existing output view does not.
+Pane retirement clears an active copy or output-view mode and captures its
+notification before erasing the pane and window facts. Removing a membership
+does not retire panes while another membership retains their shared window.
+
+Natural exit retains the existing C++ policy of preserving a surviving zoom
+target. Stock tmux unzooms that case. Native hook observations consequently
+omit that unzoom notification. Stock reports declare this difference as
+`pane_exit_keeps_surviving_zoom`.
+
+Each event enters the server command queue as an independent completion root.
+The queue advances without requiring startup configuration. Delivery selects
+current assignments and admits every selected member atomically. Selected
+definitions survive assignment replacement while waiting; their captured
+event text remains charged until the last descendant retires. Cancellation
+releases pending registrations and suffix work without undoing the mutation.
+
+`HookDiagnostics` retains admission, selection, command, and sourced-file
+failures separately from startup causes. It keeps at most 64 records and
+128 KiB of event/error text, including terminators, and counts omitted causes.
+Hook failures do not change a successful primary mutation into a retryable
+failure. Automatic daemon exit waits for the server command queue, including
+suspended final-session hooks, even after all client connections close. A
+closing hook can execute targetless commands using its captured event facts;
+it does not retain the deleted session. Shutdown cancels outstanding source
+reads and their suffix work. Binding diagnostics remain open.
+
+Command descriptions declare their after-hook beside the typed adapter. The
+adapter supplies the applicable target during initial execution. A successful
+or valid waiting reply selects the body once and inserts its members behind
+that command. Resumption does not repeat selection; an already-selected hook
+also survives a failed resumption. The hook context is independent of its
+caller, while all indexed members share that new context. Observed command
+completion includes the inserted descendants.
+
+`HookInvocation` owns either committed entity facts or command name/argument
+facts. Hook text remains charged to its completion root until all descendants
+retire. Selection or admission failures enter bounded diagnostics and preserve
+the primary command result. Runtime hook failures retain ordinary command
+error delivery and independent failure groups. Only `after-rename-session`
+is currently declared; the waiting contract has native queue coverage, not a
+claim of stock `load-buffer` support.
+
+Reference probes against tmux 3.4 and 3.7 confirm that malformed stock whole-hook
+replacement can leave an empty local override. The declared atomic-assignment
+adjustment preserves C++ state instead.
+
 Record committed event facts from shared server operations, covering native,
 stock, and interactive entry paths. Deliver notifications and schedule hook
 commands after mutation regions. A metadata journal supplies observation
@@ -209,6 +382,10 @@ forced into later lookup. Event lookup follows session, pane, then window
 chains. Command after-hooks use the target session chain, declared primary
 command name, and command arguments/flags. Waiting commands select their
 initial after-hook once; resumption does not select a replacement body.
+All selected members of one hook share its mutable execution context while
+retaining separate definition failure groups. A later member observes an
+earlier member's target changes even after failure; the caller's context
+remains separate. Per-member copies would change this behavior.
 
 Suppress automatic command hooks in hook contexts. Explicit `set-hook -R`
 retains its separate insertion route. Event suppression separately
@@ -256,8 +433,8 @@ hook operations retain one file each. Runtime key assignments stay under
 adapters translate file and command traffic; bindings translate types and
 lifetimes. Neither implements configuration or hook semantics.
 
-Complete file grammar and cwd policy. Add owner hook tables, shared event
-capture, declared command hooks, and key command lists after the source-backed
-ordering and failure contracts are proven. Full grammar, environment, cwd,
+Complete file grammar and cwd policy. Add declared command hooks and key
+command lists after the source-backed ordering and failure contracts are proven.
+Full grammar, environment, cwd,
 native hook completion, and post-commit diagnostic contracts remain completion gates.
 Extend contexts only when their source, key, format, or hook consumers exist.

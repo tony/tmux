@@ -393,8 +393,10 @@ Complete these structural corrections before adding another observation API:
 
 Retain `OperationRegistry`, `CommandRegistry`, `KeyBindingRegistry`, and
 `ActionRegistry` only for explicit startup registration. Each is consumed into
-its corresponding immutable catalog before runtime lookup. `ServerApiCatalogs`
-owns the native-operation, stock-command, and key-table catalogs. These types
+its corresponding immutable catalog before runtime lookup. Each `Server` owns
+one const `ServerApiCatalogs` containing native operations, stock commands,
+key tables, client actions, and hook declarations. Construction validates the
+catalogs before creating server state; daemon routes borrow that same instance. These types
 have demonstrated multi-entry reuse and narrow responsibilities. Do not add a
 base dispatcher, manager, service, peer hierarchy, or static self-registration
 framework.
@@ -564,8 +566,9 @@ survive connection disposal and require explicit unlock. The pinned clients
 lack file-drain acknowledgements, so ordinary groups mixing printing and
 attachment reject before effects in either order. See the
 [command queue contracts](../README.md#command-groups-and-wait-channels).
-Hooks, configuration expansion, jobs, attached printed
-output, and full upstream command semantics remain open.
+Attached printed output now uses pane view mode through the registered command
+prompt. Broader command hooks, configuration expansion, jobs, and full upstream
+command semantics remain open.
 
 ### Configuration and hook execution foundation
 
@@ -600,9 +603,19 @@ they are not C++ configuration or hook integration evidence.
    [Startup configuration](../README.md#startup-configuration) retains the
    API and limits. Default discovery, ordinary pane error presentation,
    full grammar, session cwd policy, and read-error delivery timing remain open.
-4. Add owner hook tables and committed mutation events, then command hooks and
-   queued key lists. Define native completion and post-mutation diagnostics
-   before exposing their APIs.
+4. Internal `HookTable` storage now preserves bounded local arrays, sparse
+   indices, empty overrides, and retained command definitions. The
+   [hook execution contract](command_execution.md#hook-delivery-follows-the-mutation-boundary)
+   records storage, execution, and scope behavior checked on tmux 3.4 and 3.7.
+   Immutable entity declarations and local/global owner tables are connected;
+   live identity lookup preserves linked windows and empty overrides. Session
+   lifecycle/selection, window layout/size/rename/pane selection, and pane modes
+   enter ordered server-queue delivery with copied facts and bounded failures,
+   independently of startup completion. The shared producers include natural
+   exit and command-output modes. Typed native and binding APIs expose hook
+   assignment and inspection; stock adapters share those operations. Complete
+   command hooks and queued key lists. Define native completion and
+   post-mutation diagnostics before exposing those remaining APIs.
 
 Full grammar, environment, cwd, include limits, target fallback, and hook
 suppression remain compatibility gates. Do not introduce another evaluator or

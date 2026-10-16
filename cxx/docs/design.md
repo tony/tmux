@@ -10,7 +10,7 @@ The implementation separates persistent tmux entities, request connections, and 
 
 A `Session` owns indexed memberships and its selected membership. A `WindowLink` connects that session index to a shared `Window`. The window owns its pane-partition tree and panes and records all retaining memberships. Removing one membership preserves the window; removing its final membership releases its panes. Public `SessionSnapshot`, `WindowSnapshot`, and `WindowLinkSnapshot` values survive deletion.
 
-`RenameWindow` resolves a shared window identity and returns its copied state. It preserves every membership and session selection; an unchanged name preserves the revision. Creation and renaming share nonempty UTF-8 names bounded to 128 bytes without ASCII controls or DEL. The registered `rename-window`/`renamew` adapter resolves an explicit session index at execution. Formats, automatic names, rename notifications, and interactive prompts remain unsupported.
+`RenameWindow` resolves a shared window identity and returns its copied state. It preserves every membership and session selection; an unchanged name preserves the revision. Creation and renaming share nonempty UTF-8 names bounded to 128 bytes without ASCII controls or DEL. The registered `rename-window`/`renamew` adapter resolves an explicit session index at execution. Formats, automatic names, rename notifications, and interactive rename bindings remain unsupported.
 
 `WindowLayout` owns left-right and top-bottom partition cells with one-cell borders and derived `PaneGeometry` leaves. Split and resize algorithms operate on a candidate tree before the window adopts it. Resizing preserves recursive pane minima and distributes same-axis cells in stable round-robin order. The selected size may clamp above a smaller client offer. `LatestClientWindowSize` applies the declared `latest` policy to the complete layout, resizes every pane PTY and terminal, and invalidates every attached client viewing that window. Other tmux size policies remain open.
 
@@ -72,21 +72,59 @@ owned copies; recording skips consecutive duplicates. Navigation uses the live
 newest-first entries. Down at the newest position clears the edit. Navigation clamps a stale
 recall depth after another client causes eviction.
 
-`Client` owns its prompt, a 4 KiB literal message, and one lifetime-wide status
-revision. Messages overlay prompts; opening a prompt clears the message.
+`PromptClientSelection` prefers an invoking ordinary terminal, then client
+activity within the most recently active session, then eligible clients across
+sessions. It rejects a stale invoking identity. `ClientActivity` records accepted
+keys, attachment, and resumption independently of mutation revisions; resizing
+does not change this ordering. Selection requires an identified, active terminal
+attached to a live session. Environment and TTY inference remain unsupported.
+
+`Client` owns `ClientStatus`, which retains its prompt, a 4 KiB literal message,
+and one lifetime-wide status revision. Messages overlay prompts; opening a
+prompt clears the message. A move-only `PromptEdit` lease owns one completion
+and weakly observes the status lifetime. Dropping it closes only its matching
+editor; an older lease cannot close a replacement. Acceptance/cancellation
+clears the editor and transfers one typed decision. Explicit closure or owner
+destruction invalidates pending leases. Duplicate opening preserves the active
+editor and returns no new lease. `OpenClientPrompt` validates live ordinary
+attachment and a pending command root before opening. `ClientKeyInput` retains
+that root across editor disposal; another unfinished root cannot replace it.
+The default prefix-colon binding admits the registered command and observes its
+root before opening. Editing receives normalized keys while that command waits;
+after submission, suffix keys remain held until its caller and descendants
+retire. Queued opening, acceptance, and retirement use existing daemon readiness.
+Incomplete editor keys retain their decoder deadline without advertising runnable
+input. A pending root without an editor suppresses input routing readiness and
+key deadlines. Descriptor reads continue within the retained input capacity.
+Detachment closes the editor and discards retained terminal input.
+Ordinary attachment loss stops command advancement before further effects or
+output; the protocol cancels that client's queue and completes its departure
+handshake. An external prompt's invoking queue receives the editor's closure
+error independently of the editing terminal's normal departure.
 `ClientStatusLine` clips whole glyphs using the locked parser's cell-width table.
 It displays C0/DEL controls with caret notation and C1 controls as `<XX>`, gives
 leading combining marks a blank base, and keeps the cursor visible even at 1×1.
 Prompt text is never interpreted as terminal commands or tmux formats. Editing
 preserves scalar boundaries; it does not promise grapheme-cluster editing.
 
+`ClientActionCatalog` borrows static descriptions from typed client actions and
+validates their identities and effects during construction. Command prerequisites
+may reference these actions or native operations; key bindings may reference
+native operations or canonical registered commands. Startup rejects missing,
+empty, or duplicate dependencies. Alias spellings remain invocation syntax and
+cannot stand in for a canonical command prerequisite. Execution stays in each
+typed action, command, or binding.
+
 `ClientView` overlays status on the last physical row without resizing panes.
 Ordinary pane presentation freezes while status is active; window or viewport
 changes force a complete redraw. Row-only admission records status freshness
 without consuming hidden pane revisions. Dismissal redraws current pane state.
 Composition does not advance admission state; `ClientViewRefresh` records it
-only after `ClientTerminal` accepts the bytes. Command opening, attached queue
-execution, and message producers/dismissal remain separate integration work.
+only after `ClientTerminal` accepts the bytes. The daemon advances command
+queues before composing redraws, so opening a prompt does not require another
+key to become visible. Printed results reach the selected pane's view; errors
+use client status. External command clients retain ordinary stdout/stderr for
+submitted command results while parse feedback goes to the editing terminal.
 
 `ClientKeyInput` owns one attached client's pending prefix state and at most 64 KiB of terminal bytes awaiting a routing decision. A prefix can therefore cross descriptor-read boundaries without leaking to the pane. The immutable `KeyTableCatalog` resolves normalized keys to operation-backed bindings; the mutable `KeyBindingRegistry` exists only during startup validation. `OptionCatalog` separately owns immutable option definitions; runtime `OptionTable` values remain with their server, session, or shared-window owner. The initial key parser accepts `None`, one ASCII byte, and `C-a` through `C-z` for `prefix` and `prefix2`. Either effective prefix takes precedence in the currently selected pane table. An unmatched prefix-table key retries `root`, then is consumed when lookup began outside `root`, matching tmux's table transition. In the prefix table, `C-b` admits the configured primary prefix through `SendPaneInput`; `"` and `%` split the selected pane; `d` detaches the client; `o` resolves the next pane in logical pane order; `c` creates and selects a window; and `]` pastes the newest automatic buffer. Each binding declares every required native operation before the key catalog freezes. Effect-free backpressure preserves the command key and prefix state for a later event-loop turn. After a completed mutation, the adapter clears `retry_key_on_backpressure`; a later error preserves its classification while consuming the key exactly once. `KeyBindingEffect::client_selection_changed` makes `ClientTerminalRouting` resolve the current session, window membership, window, and pane again before later bytes from the same read. `pane_program_input_changed` resolves input capacity again after send-prefix or paste before admitting the retained suffix; a one-pane `o` reports `client_selection_unchanged`. Complete tmux key decoding, configurable key tables and bindings, repeat timers, `Any` bindings, additional modes, and user-defined command lists remain open.
 
@@ -121,8 +159,9 @@ Target resolution stays at execution, allowing earlier commands to create or
 select a later target. Ordinary startup preflight rejects any group containing
 both printing and attachment before effects, regardless of order. Typed
 metadata drives this check; attachment with mutations or waits remains supported.
-Control printing uses its existing delivery path. Attached output/pager delivery
-and version-dependent file completion remain open.
+Control printing uses its existing delivery path. Attached printed results use
+`ClientCommandOutput` and the selected pane's independent command-output backing.
+Version-dependent file completion remains open.
 
 `commands/command_text.*` owns the bounded text lexer. Quotes and literal
 backslash escapes preserve arguments; unquoted semicolons separate commands.
@@ -134,7 +173,7 @@ empty clauses. Variables, tilde, and C/octal escapes are not expanded. Groups
 allow 1000 arguments and 64 KiB of input/arguments; each client queue permits
 256 commands or ordered errors and 256 KiB of retained arguments/error text.
 
-`Client::commands` owns `CommandQueue` groups in FIFO order.
+Each `Client` owns its `CommandQueue` groups in FIFO order.
 `ClientCommandQueue` resolves a live client for each access; protocols do not
 retain entity pointers. Parsing errors enter the same FIFO without changing
 earlier submissions. Execution errors preserve prior effects and remove only
@@ -143,8 +182,21 @@ completion retires its head without repeating execution or another control
 guard. `%begin`/`%end` surround initial waiting admission, not eventual
 readiness. Other client queues, native requests, and PTYs continue to progress.
 Queue disposal releases waiting ownership and unstarted requests; it cannot
-undo committed effects. Hooks, shell jobs, nested insertion, full configuration
+undo committed effects. Broader command hooks, shell jobs, full configuration
 grammar, and broader options remain open.
+
+Inserted command lists and sourced-file diagnostics retain the caller's
+completion root. Accepted children execute before its suffix; sourced-file
+diagnostics do not prune that suffix. `CommandCompletion` observes this
+root independently of earlier or later submissions. It allocates a shared
+value only when observed and retains no queue, client, or server. `finished`
+means every item retired, including failed or pruned commands; `cancelled`
+means queue clearing discarded unfinished work. Both require serialized server
+access and neither promises success or rollback. Prompt input uses this exact
+root even when an external client or server-owned queue originated the command.
+A prompt parse error is shown directly on the editing client's status when the
+continuation resumes; the originating command completes normally. No additional
+queue slot is needed, and an external command client does not falsely fail.
 
 `WaitChannelStore` owns named signal and global-lock bits, with FIFO signal and
 lock registrations. `WaitChannelWait` owns one registration and completion,
@@ -303,8 +355,12 @@ poll readiness; fragments do not extend it. Completed backpressured keys
 advertise no deadline. Copy tables consume unmatched keys, prefix handling
 retains precedence, and mode changes re-resolve the pane before a retained
 suffix reaches the program. Permanent action failures consume their key and
-retain the attachment; the terminal stages one bounded latest error after
-queued redraw bytes. A later undelivered error replaces the earlier message.
+retain the attachment. `ClientStatus` keeps the latest bounded error while
+`ClientViewRefresh` waits for queued view bytes to drain. Invalid UTF-8 bytes
+become question marks; controls remain literal display data. The first key of
+a later routing turn dismisses old feedback; errors raised during one burst
+remain visible after that burst. No separate terminal error buffer competes
+with the prompt's status row.
 
 Copy resize prepares all backing candidates before PTY effects, then commits
 after the complete layout mutation succeeds, including split-program creation.

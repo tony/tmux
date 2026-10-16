@@ -103,8 +103,9 @@ tilde remain literal; C/octal escapes and broader configuration syntax are
 unimplemented. Packed argv instead splits trailing unescaped semicolons;
 leading or consecutive empty clauses reject the group. Groups allow 1000
 arguments and 64 KiB; each client queue holds at most 256 commands/errors
-and 256 KiB of arguments/error text, including waiting heads and accepted
-staged child lists.
+and 256 KiB of retained text, including waiting heads and accepted staged
+child lists. The byte charge includes typed-request input, inspectable
+canonical arguments, and diagnostics.
 
 `wait-for` (`wait`) waits indefinitely; `-S` signals, `-L` acquires a global
 lock, and `-U` explicitly unlocks it. Combined flags use `-S`, then `-L`, then
@@ -130,10 +131,55 @@ its registration; acquired locks remain held until explicit unlock.
 
 Ordinary startup groups containing both printing and attachment reject before
 effects, regardless of command order. Groups combining attachment with mutations
-or waits remain supported, as does control printing. Attached output/pager
-delivery, version-dependent file completion, shell-job commands, hooks, and
-full configuration parsing remain open. The command engine supports ordered
-child-list insertion and the literal `source-file` subset below. Hooks remain open.
+or waits remain supported, as does control printing. Attached command output
+uses pane view mode. Version-dependent file completion, shell-job commands,
+broader command after-hooks, and full configuration parsing remain
+open. The command engine supports ordered child-list insertion and the literal
+`source-file` subset below.
+
+## Hooks
+
+Native C++, Python, and Node connections can assign, append, replace or remove
+indexed members, unset, and inspect supported entity hooks. Explicit owners
+distinguish global defaults from session, shared-window, and pane assignments.
+Invalid updates preserve the previous assignment.
+
+With an existing daemon selected by `TMUX_CXX_SOCKET`, assign a hook and observe
+its completion through a named signal:
+
+```python
+import os
+import tmux_cxx
+
+with tmux_cxx.ServerConnection(os.environ["TMUX_CXX_SOCKET"]) as server:
+    session = server.create_session("hook-example", "/bin/cat")
+    owner = tmux_cxx.SessionHooks(session.id)
+    server.set_hook(owner, "session-renamed", "wait-for -S hook-example-done")
+    server.rename_session(session.id, "hook-renamed")
+    server.wait_for_signal("hook-example-done", 500)
+    server.unset_hook(owner, "session-renamed")
+```
+
+Entity mutation completion reports its primary effect, independently of later
+hook execution. Inspection returns local assignments and exact command arguments
+as Python `bytes` or Node `Buffer` values. Stock `set-hook` and `show-hooks`
+reach the same operations, with explicit scope, sparse indices, and local
+inspection. Reports declare atomic failed updates and modern display escaping.
+Hooks can suspend on `source-file` acquisition while other clients progress.
+Selected bodies survive assignment replacement; closing hooks finish before
+automatic daemon exit. As in stock tmux, clientless `wait-for` waits and locks
+are rejected; signaling remains available.
+
+`after-rename-session` runs on the command queue after a successful stock
+rename, including its `rename` alias. It uses the renamed session's assignments
+and an independent target context. Each indexed member keeps its own failure
+group; a failed member preserves later members and the caller's remaining
+commands. Automatic after-hooks are suppressed within hook bodies. Native
+renaming produces `session-renamed` without inventing a stock command hook.
+Other command after-hooks, hook formats, explicit firing, and public failure
+diagnostics remain unfinished.
+See [hook contracts](docs/command_execution.md#hook-delivery-follows-the-mutation-boundary)
+for supported events, inheritance, empty states, and storage bounds.
 
 ## Source files
 
@@ -364,7 +410,13 @@ Run native tests, real-server pytest and Vitest suites, Ruff, ty, Oxc syntax and
 $ _build/tools/just/just check mid
 ```
 
-Generate Doxygen HTML/XML and check compiler-derived callable coverage, Python docstrings, and JSDoc. Controlled negatives prove missing documentation, malformed tags/references, filler, duplicated contracts, and excess words fail.
+Generate the domain reference at `_build/docs/html/index.html` and the complete
+maintainer reference at `_build/docs/html/internal/index.html`. The reader site
+groups public types and operations by tmux concept; its navigation and search
+exclude anonymous namespaces. Both light and dark themes use the same layout.
+The gate also checks compiler-derived callable coverage, Python docstrings,
+and JSDoc. Controlled negatives prove missing private and public documentation,
+malformed tags/references, filler, duplicated contracts, and excess words fail.
 
 ```console
 $ _build/tools/just/just docs
@@ -614,7 +666,7 @@ Program sources retain the captured parser revision, history count, alternate
 screen, completeness, and history gap. Command sources retain their own parser
 revision, completeness, and discarded-prefix evidence. Display freshness belongs
 to the pane and remains independent of either parser's revision.
-Command-output backing is internal while the command prompt remains unfinished.
+Printed commands submitted through `C-b :` use this command-output backing.
 
 Stock `copy-mode -t %pane` and `send-keys -X [-N count] -t %pane action`
 require explicit pane targets. Counts are positive; boundary and selection
@@ -838,10 +890,22 @@ resize retains the established behavior of clearing selection.
 `terminal/` owns retained libvterm state independently of PTYs and client rendering. `ClientViewRefresh` selects and queues current-state window redraws; `ClientTerminalRouting` applies descriptor readiness; `ClientKeyInput` retains each client's active key table and bounded undecided input; `ClientTerminal` owns delivery and restoration. Input reaches the selected pane only after key-table lookup. `set-option -g prefix|prefix2 value` changes inherited defaults; `set-option -t target prefix|prefix2 value` changes one resolved session through the same typed operation. Supported values are `None`, one ASCII byte, and `C-a` through `C-z`. The prefix table binds `C-b` to send the configured primary prefix, `"`/`%` to split, `z` to toggle zoom, `d` to detach, and `o` to select the next pane. It consumes unmatched prefix-table input as tmux does and retries a binding that reports effect-free backpressure. `read_pane_text`/`readPaneText` returns copied UTF-8 rows, server/pane ownership, parser freshness, and input status. `send_pane_input`/`sendPaneInput` admits at most 64 KiB per request into a bounded ordered queue; completion can precede delivery. Terminal replies retain stream order through partial PTY writes. See [ownership and observation limits](docs/design.md).
 
 `ClientPrompt` owns a bounded UTF-8 edit and copied command targets;
-`PromptHistory` retains accepted lines for all clients. Literal prompt/message
-rendering uses the parser's cell widths and preserves pane redraws while status
-is visible. These internal components do not yet open through `C-b :` or submit
-attached commands; registration and queue integration remain open.
+`PromptHistory` retains accepted lines for all clients. `ClientStatus` owns
+editing and feedback; move-only `PromptEdit` leases cancel their matching editor
+without retaining client pointers. `OpenClientPrompt` validates the ordinary
+terminal and retains its exact command root. `ClientActionCatalog` describes
+typed client actions; command and key catalogs validate their declared dependencies.
+Literal prompt/message rendering uses the parser's cell widths and preserves
+pane redraws while status is visible.
+
+Press `C-b :`, type `display-message -p '#{session_name}'`, and press Enter.
+Printed results open the pane's command-output view; `q` returns to the program.
+Escape or `C-c` cancels editing. Only the default `command-prompt` form is
+supported; flags and templates are rejected before opening an editor.
+Retained keys wait until the prompt's originating command group and inserted
+commands finish, including waits. Other clients and panes keep progressing.
+Parse errors appear on the terminal that supplied the edit and preserve the
+originating caller's remaining commands, even when its queue is full.
 
 `paste_buffer/` owns the server-global `PasteBufferStore` and one typed file per operation. Names require valid UTF-8 without control bytes and at most 128 bytes. Each buffer holds at most 256 KiB, with separate 50-entry limits for named and automatic buffers. Automatic creation evicts only the oldest automatic buffer; default paste skips named entries. Pasting maps line feed to carriage return and admits the complete request through the pane's existing program-input queue; it does not make the buffer pane-owned or consume it.
 
