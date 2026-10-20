@@ -118,7 +118,7 @@ def analysis_compile_targets(
     build: Path,
     analyzer: Path,
 ) -> list[str]:
-    """Audit every authored analyzer edge and return deterministic object targets."""
+    """Audit analyzer compile edges and return deterministic object targets."""
     expected = {source.resolve() for source in expected}
     required = {
         (
@@ -129,7 +129,7 @@ def analysis_compile_targets(
         if (Path(record["directory"]) / record["file"]).resolve() in expected
     }
     if not expected or {source for source, _ in required} != expected:
-        raise RuntimeError("analysis requires compile records for every authored source")
+        raise RuntimeError("analysis requires compile records for every expected source")
     if any(not output.is_relative_to(build) for _, output in required) or len(
         {output for _, output in required}
     ) != len(required):
@@ -158,8 +158,28 @@ def analysis_compile_targets(
         output = compiler[compiler.index("-o") + 1]
         analyzed.add(((build / sources[0]).resolve(), (build / output).resolve()))
     if required - analyzed:
-        raise RuntimeError("analysis requires a checked compile edge for every authored object")
+        raise RuntimeError("analysis requires a checked compile edge for every expected object")
     return sorted(str(output.relative_to(build)) for _, output in required)
+
+
+def analysis_header_sources(records: list[dict[str, str]], build: Path) -> set[Path]:
+    """Require authored-header diagnostics and collect every consumed precompiled-header source."""
+    sources: set[Path] = set()
+    for record in records:
+        arguments = shlex.split(record["command"])
+        if "-include-pch" not in arguments:
+            continue
+        position = arguments.index("-include-pch")
+        if arguments[position + 1 : position + 2] != ["-Xclang"] or len(arguments) <= position + 2:
+            raise RuntimeError("analysis requires the locked Clang precompiled-header command")
+        cache = (Path(record["directory"]) / arguments[position + 2]).resolve()
+        if not cache.is_relative_to(build) or cache.name != "cmake_pch.hxx.pch":
+            raise RuntimeError("analysis requires precompiled headers inside its build")
+        wrapper = cache.with_suffix("")
+        if not wrapper.is_file() or "system_header" in wrapper.read_text():
+            raise RuntimeError("analysis requires cached headers to preserve authored diagnostics")
+        sources.add(cache.with_suffix(".cxx"))
+    return sources
 
 
 def analysis() -> None:
@@ -192,9 +212,12 @@ def analysis() -> None:
         report=ROOT / "_build/reports/analysis-prerequisites.log",
     )
     records = json.loads((build / "compile_commands.json").read_text())
+    header_sources = analysis_header_sources(records, build)
     commands = ROOT / "_build/reports/analysis-commands.log"
     run([str(ROOT / ".venv/bin/ninja"), "-C", str(build), "-t", "commands"], report=commands)
-    targets = analysis_compile_targets(expected, records, commands.read_text(), build, analyzer)
+    targets = analysis_compile_targets(
+        expected | header_sources, records, commands.read_text(), build, analyzer
+    )
     probe = ROOT / "_build/probes/analysis/rejected.cpp"
     probe.parent.mkdir(parents=True, exist_ok=True)
     probe.write_text(
@@ -243,6 +266,7 @@ def analysis() -> None:
                 "completed": len(expected),
                 "expected_sources": sorted(str(source) for source in expected),
                 "completed_sources": sorted(str(source) for source in expected),
+                "precompiled_header_sources": sorted(str(source) for source in header_sources),
                 "compile_targets": targets,
             },
             indent=2,

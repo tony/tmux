@@ -13,6 +13,10 @@ endif()
 set(TMUX_CXX_STDLIB "libstdc++" CACHE STRING "C++ standard library")
 option(TMUX_CXX_SANITIZE "Instrument every native target with ASan and UBSan" OFF)
 option(TMUX_CXX_ANALYZE "Run locked clang-tidy before compiling authored C++" OFF)
+if(TMUX_CXX_ANALYZE)
+  # CMake's default Clang prologue suppresses diagnostics in cached project headers.
+  set(CMAKE_PCH_PROLOGUE "")
+endif()
 option(TMUX_CXX_BUILD_PYTHON_BINDING "Build the nanobind Python adapter" ON)
 option(TMUX_CXX_BUILD_NODE_BINDING "Build the Node-API JavaScript adapter" ON)
 set(TMUX_CXX_NODE_ROOT "${CMAKE_SOURCE_DIR}/_build/tools/node_current" CACHE PATH "Locked Node distribution")
@@ -87,7 +91,7 @@ endif()
 
 # Apply coherent C++23, warning, runtime, instrumentation, and optional analysis settings.
 function(tmux_cxx_target target)
-  cmake_parse_arguments(settings "SKIP_ANALYSIS" "" "" ${ARGN})
+  cmake_parse_arguments(settings "SKIP_ANALYSIS" "" "ANALYSIS_HEADERS" ${ARGN})
   if(settings_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR "Unknown native target settings: ${settings_UNPARSED_ARGUMENTS}")
   endif()
@@ -102,8 +106,13 @@ function(tmux_cxx_target target)
     set_property(TARGET ${target} PROPERTY CXX_CLANG_TIDY
       "${analyzer};--quiet;--config-file=${CMAKE_SOURCE_DIR}/.clang-tidy;-p;${CMAKE_BINARY_DIR}")
     get_target_property(target_sources ${target} SOURCES)
+    if(settings_ANALYSIS_HEADERS)
+      target_precompile_headers(${target} PRIVATE ${settings_ANALYSIS_HEADERS})
+      list(APPEND target_sources
+        "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${target}.dir/cmake_pch.hxx.cxx")
+    endif()
     foreach(source IN LISTS target_sources)
-      if(source MATCHES "\\.cpp$")
+      if(source MATCHES "\\.(cpp|cxx)$")
         set_property(SOURCE "${source}" APPEND PROPERTY OBJECT_DEPENDS
           "${CMAKE_SOURCE_DIR}/.clang-tidy"
           "${CMAKE_SOURCE_DIR}/support/toolchain.lock.toml"
@@ -253,7 +262,7 @@ target_include_directories(tmux_cxx_connection PUBLIC
 target_include_directories(tmux_cxx_connection PRIVATE src)
 target_link_libraries(tmux_cxx_connection PRIVATE tmux_cxx_tmux_protocol)
 set_target_properties(tmux_cxx_connection PROPERTIES EXPORT_NAME connection)
-tmux_cxx_target(tmux_cxx_connection)
+tmux_cxx_target(tmux_cxx_connection ANALYSIS_HEADERS <tmux_cxx/connection/server_connection.hpp>)
 
 set(exposure_contract "${CMAKE_BINARY_DIR}/generated/exposure.cpp")
 add_custom_command(OUTPUT "${exposure_contract}"
@@ -445,7 +454,7 @@ target_link_libraries(tmux_cxx_server PUBLIC tmux_cxx_connection
   PRIVATE tmux_cxx_terminal tmux_cxx_tmux_protocol util)
 target_include_directories(tmux_cxx_server PRIVATE src)
 set_target_properties(tmux_cxx_server PROPERTIES EXPORT_NAME server)
-tmux_cxx_target(tmux_cxx_server)
+tmux_cxx_target(tmux_cxx_server ANALYSIS_HEADERS <tmux_cxx/server/server.hpp>)
 
 find_path(TMUX_CXX_TERMINFO_INCLUDE_DIR term.h REQUIRED)
 find_library(TMUX_CXX_TERMINFO_LIBRARY NAMES tinfo REQUIRED)
@@ -687,7 +696,7 @@ if(BUILD_TESTING)
   # Source-reader tests execute the daemon; their compilation only needs its path.
   set_property(TARGET server_test APPEND PROPERTY LINK_DEPENDS "$<TARGET_FILE:tmux-cxx>")
   target_include_directories(server_test PRIVATE src)
-  tmux_cxx_target(server_test)
+  tmux_cxx_target(server_test ANALYSIS_HEADERS <gtest/gtest.h> <tmux_cxx/server/server.hpp>)
   add_executable(sanitizer_probe tests/cpp/sanitizer_probe.cpp)
   tmux_cxx_target(sanitizer_probe SKIP_ANALYSIS)
   add_executable(stock_server_client_test tests/cpp/stock_server_client_test.cpp)

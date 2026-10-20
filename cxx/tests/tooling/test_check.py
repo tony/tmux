@@ -183,7 +183,7 @@ def test_elapsed_budget_failure_is_recorded_in_gate_report(
 def test_analysis_compile_targets_require_checked_objects(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Reject missing or bypassed analyzer edges before admitting native object targets."""
+    """Reject missing or bypassed analyzer edges for authored sources and cached headers."""
     root = Path(__file__).resolve().parents[2]
     monkeypatch.syspath_prepend(str(root / "support"))
     from support import check
@@ -191,12 +191,14 @@ def test_analysis_compile_targets_require_checked_objects(
     monkeypatch.setattr(check, "ROOT", tmp_path)
     build = tmp_path / "analysis build"
     analyzer = tmp_path / "LLVM tools/clang-tidy"
-    first, second = tmp_path / "first source.cpp", tmp_path / "second.cpp"
+    first = tmp_path / "first source.cpp"
+    second = build / "CMakeFiles/example.dir/cmake_pch.hxx.cxx"
+    second.parent.mkdir(parents=True)
     first.write_text("int first();\n")
     second.write_text("int second();\n")
     records = [
         {"directory": str(build), "file": str(first), "output": "first.o"},
-        {"directory": str(build), "file": str(second), "output": "second.o"},
+        {"directory": str(build), "file": str(second), "output": "cmake_pch.hxx.pch"},
     ]
     tidy = (
         f"--tidy={analyzer};--quiet;--config-file={tmp_path / '.clang-tidy'};"
@@ -219,17 +221,17 @@ def test_analysis_compile_targets_require_checked_objects(
                 str(source),
             ]
         )
-        for source, output in ((first, "first.o"), (second, "second.o"))
+        for source, output in ((first, "first.o"), (second, "cmake_pch.hxx.pch"))
     )
     expected = {first, second}
     assert check.analysis_compile_targets(expected, records, commands, build, analyzer) == [
+        "cmake_pch.hxx.pch",
         "first.o",
-        "second.o",
     ]
     rejected = (
         "",
         commands.splitlines()[0],
-        commands.replace("second.o", "unrelated.o"),
+        commands.replace("cmake_pch.hxx.pch", "unrelated.o"),
         commands.replace("--tidy=", "--unused-tidy="),
         commands.replace("__run_co_compile", "echo"),
         commands.replace(";--quiet;", ";--quiet;-checks=-*;"),
@@ -242,6 +244,45 @@ def test_analysis_compile_targets_require_checked_objects(
         check.analysis_compile_targets(expected, records[:1], commands, build, analyzer)
     with pytest.raises(RuntimeError, match=r"analysis.*compile"):
         check.analysis_compile_targets(set(), records, commands, build, analyzer)
+
+
+def test_analysis_headers_preserve_authored_diagnostics(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Discover consumed caches independently of their records and reject suppressed headers."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "support"))
+    from support import check
+
+    build = tmp_path / "analysis build"
+    wrapper = build / "CMakeFiles/example.dir/cmake_pch.hxx"
+    wrapper.parent.mkdir(parents=True)
+    wrapper.write_text("#include <example.hpp>\n")
+    record = {
+        "directory": str(build),
+        "file": str(tmp_path / "example.cpp"),
+        "command": shlex.join(
+            [
+                "clang++",
+                "-Xclang",
+                "-include-pch",
+                "-Xclang",
+                str(wrapper.with_suffix(".hxx.pch")),
+                "-Xclang",
+                "-include",
+                "-Xclang",
+                str(wrapper),
+                "-c",
+                str(tmp_path / "example.cpp"),
+            ]
+        ),
+    }
+    assert check.analysis_header_sources([record], build) == {wrapper.with_suffix(".hxx.cxx")}
+    wrapper.write_text("#pragma clang system_header\n#include <example.hpp>\n")
+    with pytest.raises(RuntimeError, match=r"header.*diagnostics"):
+        check.analysis_header_sources([record], build)
+    wrapper.unlink()
+    with pytest.raises(RuntimeError, match="header"):
+        check.analysis_header_sources([record], build)
 
 
 def test_analysis_failure_removes_prior_completion(

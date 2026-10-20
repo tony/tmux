@@ -442,9 +442,15 @@ Run clang-tidy across first-party units, both bindings, and the generated exposu
 
 The dedicated `analysis` preset runs [target-scoped clang-tidy](https://cmake.org/cmake/help/v4.4/prop_tgt/LANG_CLANG_TIDY.html)
 before compiling each required object. Coverage preflight matches every authored
-source and object to its configured analyzer command. The gate builds those
+source, generated header cache, and object to its configured analyzer command. The gate builds those
 objects without linking products, then checks installed C++ consumer sources.
 It replaces prior completion evidence only after these checks succeed.
+
+Analysis privately precompiles frequently reused headers for the server,
+connection, and native test targets. The preflight rejects CMake's default
+system-header marker, which would suppress first-party diagnostics. Cache
+creation receives the same analysis and toolchain dependencies as source objects.
+Other presets and installed consumers compile without these caches.
 
 Ninja retains successful steps after an interruption. Source, header, compiler
 flags, analysis configuration, lock, or tool changes invalidate affected steps.
