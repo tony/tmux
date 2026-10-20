@@ -111,10 +111,9 @@ not establish an aggregate regression or improvement. Resuming unfinished work
 and the comment-only parser rebuild restored complete coverage. Test profiles
 attribute most sampled cost to path exploration; three paired batches favor
 the configured ten workers over five. No test split, debug-data change, or
-worker-count change was adopted. Reduce cold analysis cost before adding more
-tests. Investigate shared compiler work and remaining expensive analysis paths,
-preserving every source, check, and budget. Require matched evidence before
-adopting a build or structural change.
+worker-count change was adopted. Keep ten workers and preserve every source,
+check, and budget. Require matched evidence before adopting further build or
+structural changes.
 Other command hooks, explicit firing, observed key command lists, and public
 hook diagnostics remain unfinished. The complete objective extends beyond this
 hook milestone.
@@ -126,6 +125,14 @@ authored objects; resumed coverage passed. The
 [rebase and lookup checkpoint](docs/progress.md#rebase-and-direct-pane-lookup-checkpoint)
 records the upstream replay, cold documentation fixture fix, and separate
 mid-loop timeout and passing remeasurement.
+
+Private project-header caches now reduce shared compiler work during analysis.
+The complete cold gate passes in 278.16 seconds after removing all 434 authored
+objects and three cache outputs. Diagnostic classification, input freshness,
+and complete coverage remain checked. All configured gates and installed
+consumers pass. The [cache checkpoint](docs/progress.md#analysis-header-cache-checkpoint)
+retains the preceding timeout and the variable timing margin. Continue H4
+within the existing check budgets.
 
 H4 implementation order:
 

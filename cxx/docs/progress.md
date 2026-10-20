@@ -3660,3 +3660,50 @@ Evidence is retained under `_build/rebase-20261020/`,
 `_build/analysis-investigation/pane-geometry/adoption-20261020/`, and
 `_build/documentation-probe-output/`. The research record adds source S32;
 raw study files remain uncommitted. The complete implementation goal remains active.
+
+## Analysis header cache checkpoint
+
+Commit `878848163` privately precompiles project headers for the server,
+connection, and native test targets in the analysis preset. CMake's default
+system-header marker suppressed first-party diagnostics; the configuration
+removes it and preflight rejects its reappearance. Cache compilation retains
+the analyzer configuration, lock, analyzer, and compiler dependencies.
+
+Coverage derives cache sources from consuming compile commands and audits their
+analyzer edges alongside all 434 authored sources. Controlled fixtures prove
+each input change rebuilds the cache and its consumer. Missing dependencies,
+suppressed header diagnostics, and a null dereference through a cached header
+fail their checks. Independent review also identified an isolated-test import
+dependency; explicit path setup fixes it, and the test passes alone.
+
+The isolated complete-object comparison takes 323.87 seconds without the
+caches and 257.66 with them, including three cold cache compilations. Compiler
+settings match apart from cache arguments, and both report the same 829 distinct
+first-party diagnostics. The production cold gate subsequently times out once;
+its compile and analyzer commands match the candidate after path normalization.
+The fresh cold run passes, with all 437 outputs removed before starting.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Focused gate tests | PASS: 10 tests | 0.55 |
+| Development CTest | PASS: 472 entries | 19.98 |
+| Mid: native, bindings, typing, generation, formatting | PASS | 18.45 |
+| Documentation and coverage probes | PASS | 11.86 |
+| First cold analysis | FAIL: 426/437 objects | 300.27 |
+| Resumed analysis and consumer checks | PASS: complete coverage | 75.55 |
+| Fresh cold analysis and consumer checks | PASS: 434 sources and 3 caches | 278.16 |
+| Native and binding sanitizers | PASS | 70.68 |
+| Protocol, terminal, and format fuzzing | PASS | 4.91 |
+| Installed Python and Node consumers | PASS | 73.93 |
+| Independent source build and installed C++ consumers | PASS | 118.30 |
+
+All seven passing configured gates use the same tracked contents, unchanged
+during each command. Development and sanitizer regeneration requires no
+compilation, and the final analysis dry run requires no object work. The cold
+pass includes configuration, cache creation, all expected source objects,
+consumer analysis, and the fatal probe. It records 2610.63 child CPU seconds.
+The preceding timeout remains separate; stable timing headroom is not promised.
+
+Evidence is retained under `_build/analysis-investigation/pch-adoption-20261020/`.
+Research sources S42–S45 preserve the measurements and limits; raw study files
+remain uncommitted. H4, H5, and the complete tmux implementation remain open.
