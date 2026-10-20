@@ -26,6 +26,7 @@ void expect_geometry(const WindowLayout &layout, PaneId pane, std::uint32_t top,
                      terminal::CellSize size) {
     const auto geometry = layout.pane(pane);
     ASSERT_TRUE(geometry);
+    EXPECT_EQ(geometry->pane, pane);
     EXPECT_EQ(geometry->top, top);
     EXPECT_EQ(geometry->left, left);
     EXPECT_EQ(geometry->size.rows, size.rows);

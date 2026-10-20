@@ -405,6 +405,19 @@ Result<bool> resize_pane_extent(WindowLayout::Cell &root, PaneId pane, LayoutAxi
                             static_cast<std::uint32_t>(change > 0 ? change : -change));
 }
 
+/** @brief Borrow the first matching pane leaf until its owning layout changes. */
+const WindowLayout::Cell *find_pane_cell(const WindowLayout::Cell &cell, PaneId pane) {
+    if (cell.kind == WindowLayoutCellKind::leaf) {
+        return cell.pane == pane ? &cell : nullptr;
+    }
+    for (const auto &child : cell.children) {
+        if (const auto *found = find_pane_cell(*child, pane)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
 /** @brief Append leaf geometry in depth-first geometric traversal order. */
 void collect_panes(const WindowLayout::Cell &cell, std::vector<PaneGeometry> &panes) {
     if (cell.kind == WindowLayoutCellKind::leaf) {
@@ -578,9 +591,11 @@ Result<bool> WindowLayout::resize_pane_to(PaneId pane, std::optional<std::uint32
 }
 
 std::optional<PaneGeometry> WindowLayout::pane(PaneId pane_id) const {
-    const auto all_panes = panes();
-    auto pane = std::ranges::find(all_panes, pane_id, &PaneGeometry::pane);
-    return pane == all_panes.end() ? std::nullopt : std::optional(*pane);
+    const auto *cell = find_pane_cell(*root_, pane_id);
+    if (!cell) {
+        return std::nullopt;
+    }
+    return PaneGeometry{cell->pane, cell->top, cell->left, cell->size};
 }
 
 terminal::CellSize WindowLayout::size() const { return root_->size; }
