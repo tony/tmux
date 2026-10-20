@@ -105,6 +105,7 @@ def doxygen_probe(source: str, name: str, expected: str | None) -> None:
     configuration.write_text(
         f"@INCLUDE = {ROOT / 'support/Doxyfile'}\nINPUT = {path}\n"
         f"OUTPUT_DIRECTORY = {directory}\nWARN_LOGFILE = {warnings}\nSOURCE_BROWSER = NO\n"
+        "HTML_OUTPUT = html\n"
     )
     completed = subprocess.run(
         [str(ROOT / "_build/tools/doxygen/bin/doxygen"), str(configuration)],
