@@ -119,6 +119,14 @@ Other command hooks, explicit firing, observed key command lists, and public
 hook diagnostics remain unfinished. The complete objective extends beyond this
 hook milestone.
 
+Direct pane geometry lookup now copies the matching leaf without materializing
+all panes. Existing geometry tests, allocation comparisons, and product checks
+pass. A fresh cold analyzer run still exceeded five minutes after 409 of 434
+authored objects; resumed coverage passed. The
+[rebase and lookup checkpoint](docs/progress.md#rebase-and-direct-pane-lookup-checkpoint)
+records the upstream replay, cold documentation fixture fix, and separate
+mid-loop timeout and passing remeasurement.
+
 H4 implementation order:
 
 1. Declare supported after-hooks beside their commands and compose the hook

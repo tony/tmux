@@ -3610,3 +3610,53 @@ Evidence is retained under `_build/analysis-investigation/command-text-bytes/`,
 `test-phase-costs/`, `test-function-costs/`, and `test-concurrency/`.
 Raw research remains uncommitted. The cold-analysis budget, H4, H5, and the
 complete implementation objective remain open.
+
+## Rebase and direct pane lookup checkpoint
+
+On 2026-10-20, all 141 local commits replayed unchanged onto upstream master
+`e2432b7147c10db6c47be3aeb53888177c63d2dc`. The six release-3.8a fixes match
+ancestor changes on that branch, excluding CVS revision identifiers.
+The reference checkout, original C++ subtree, and 422 untracked research files
+were preserved. The original tip remains on
+`rebase-backup-707a4fbe79c44037b2118527a611bc62`. Nothing was pushed.
+
+`WindowLayout::pane()` now searches for one leaf and returns copied geometry.
+It preserves first-match traversal and missing-pane behavior. Existing geometry
+assertions now verify pane identity. All nineteen layout tests pass, and a
+deliberately wrong identity fails the existing singleton case. Across 33,410
+matching lookups, ordinary allocations fell from 33,410 to zero. Earlier paired
+analyzer ranges overlap; this change makes no analyzer timing claim.
+
+Fresh documentation fixtures exposed an inherited `html/internal` output path
+whose parent did not exist. The fixture now selects local `html` output.
+Cold positive extraction and deliberately wrong parameter/reference cases pass;
+production documentation navigation and warning policy are unchanged. Independent
+reviews found no actionable defect in either change.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Development CTest | PASS: 472 entries | 19.49 |
+| GCC configure / build / CTest | PASS: 472 entries | 3.05 / 172.70 / 22.05 |
+| C++26 configure / build / CTest | PASS: 472 entries | 3.28 / 153.23 / 23.10 |
+| Release configure / build / CTest | PASS: 472 entries | 0.56 / 161.93 / 18.32 |
+| Documentation after fixture fix | PASS | 18.68 |
+| Native and binding sanitizers | PASS | 73.47 |
+| Protocol, terminal, and format fuzzing | PASS | 6.38 |
+| Installed Python and Node consumers | PASS | 178.69 |
+| Independent source build and native consumers | PASS | 178.69 |
+| Cold analysis | FAIL: 409/434 authored objects | 300.21 |
+| Resumed analysis | PASS: complete coverage and consumer checks | 101.26 |
+| Mid loop before fixture fix | PASS | 17.90 |
+| Later mid loop | FAIL: deadline during integration | 30.10 |
+| Unchanged-input mid remeasurement | PASS | 18.15 |
+
+All configured sources and checks remain enabled, with unchanged budgets.
+The failed mid run completed its recorded suites successfully but exhausted
+the whole-command budget before the final Node LTS suite finished. The later
+passing run does not identify the cause of that slowdown. Cold analysis remains
+an open gate. Replayed history does not establish C++ protocol parity with 3.8a.
+
+Evidence is retained under `_build/rebase-20261020/`,
+`_build/analysis-investigation/pane-geometry/adoption-20261020/`, and
+`_build/documentation-probe-output/`. The research record adds source S32;
+raw study files remain uncommitted. The complete implementation goal remains active.
