@@ -127,12 +127,15 @@ records the upstream replay, cold documentation fixture fix, and separate
 mid-loop timeout and passing remeasurement.
 
 Private project-header caches now reduce shared compiler work during analysis.
-The complete cold gate passes in 278.16 seconds after removing all 434 authored
-objects and three cache outputs. Diagnostic classification, input freshness,
-and complete coverage remain checked. All configured gates and installed
-consumers pass. The [cache checkpoint](docs/progress.md#analysis-header-cache-checkpoint)
-retains the preceding timeout and the variable timing margin. Continue H4
-within the existing check budgets.
+One complete cold gate passed in 278.16 seconds after removing all 434 authored
+objects and three cache outputs. A later run after rebasing onto current
+upstream master exceeded the unchanged 300-second budget at 409 of 437 outputs;
+resumed coverage and the other configured gates passed. The rebase preserved
+the C++ subtree. Diagnostic classification, input freshness, and complete
+coverage remain checked. The [latest checkpoint](docs/progress.md#latest-upstream-rebase-checkpoint)
+retains the failed cold run separately from its continuation. Resolve the
+remaining analysis cost before adding H4 behavior or tests; keep every source,
+check, and budget.
 
 H4 implementation order:
 

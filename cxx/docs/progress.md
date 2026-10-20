@@ -3707,3 +3707,40 @@ The preceding timeout remains separate; stable timing headroom is not promised.
 Evidence is retained under `_build/analysis-investigation/pch-adoption-20261020/`.
 Research sources S42–S45 preserve the measurements and limits; raw study files
 remain uncommitted. H4, H5, and the complete tmux implementation remain open.
+
+## Latest upstream rebase checkpoint
+
+All 146 commits replayed unchanged onto upstream master
+`6f655f487338c0a49a3ec2052e559f73f4419c8a`. The six 3.8a release fixes are
+present in its history. No paths overlapped, no conflicts required resolution,
+and the C++ subtree stayed identical. The original tip remains on
+`rebase-backup-5b1571c263ce43f995c32e1da523a510`; the reference checkout and
+untracked studies were preserved. Nothing was pushed. This source rebase does
+not establish C++ protocol compatibility with 3.8a.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Development build / CTest | PASS: 472 entries | 185.57 / 30.32 |
+| Mid: native, bindings, typing, generation, formatting | PASS | 25.46 |
+| Documentation | PASS | 17.67 |
+| Cold analysis | FAIL: deadline at 409/437 outputs | 300.31 |
+| Resumed analysis and consumers | PASS: complete coverage | 80.72 |
+| Native and binding sanitizers | PASS | 230.10 |
+| Protocol, terminal, and format fuzzing | PASS | 5.13 |
+| Installed Python and Node consumers | PASS | 125.92 |
+| Independent source build and installed C++ consumers | PASS | 136.95 |
+
+The failed cold run has no process CPU or host-pressure record, so its slower
+completion cannot be attributed to the rebase. Completed Ninja intervals
+overlap and do not substitute for whole-command or CPU timings. Evidence is
+retained under `_build/rebase-latest-20261020/`.
+
+An isolated LLVM frontend adapter preserves diagnostic policy in controlled
+probes, but its sampled gains do not establish complete coverage or a faster
+gate. It remains a measurement tool. Function-level timing locates expensive
+optional analysis in `run_server` and one control-client lifecycle test.
+Moving the complete poll snapshot into a local owner increases median daemon
+analysis CPU time from 17.33 to 19.58 seconds across three alternating pairs;
+the candidate is rejected. Research sources S46–S50 retain the measurements,
+code, and limitations outside committed history. No analyzer policy, test,
+runtime source, worker count, or budget changed. H4 and H5 remain unfinished.
