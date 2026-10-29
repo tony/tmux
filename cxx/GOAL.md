@@ -237,7 +237,13 @@ targets in the command adapters at execution; preserve hook-visible arguments
 instead of fabricating explicit targets. Validate prerequisites at startup and
 prepare default command definitions once.
 
-Implement and verify in this order:
+The bounded queue prerequisite is implemented: move-owned callbacks retain
+their FIFO position, inserted descendants, suspension, cancellation, and
+independent failure ownership. Terminal key routing still needs to use it.
+Keep prompt suffix bytes available while an editor's command root waits;
+opaque per-key captures must not strand input behind that waiting root.
+
+Continue implementation and verification in this order:
 
 1. Ordered key callbacks: earlier startup replacement/selection, later
    admissions, prompts, queue pressure, departure, and independent progress.
@@ -641,6 +647,11 @@ Implement identification, descriptors, command responses, attach/detach, resize,
 Use a dedicated socket and the separately named `tmux-cxx` executable. Do not replace the system tmux binary or assume a stock client's auto-start path launches this implementation.
 
 Deliver persistent sessions, windows and linked windows, panes, shell/process lifecycle, splits, selection, resizing, layouts, terminal input/output, terminal-state restoration, scrollback, copy/paste, basic copy mode, and multiple clients. Preserve essential supported commands, configuration, key bindings, formats, hooks, and command ordering. Core lifecycle, correct PTY handling, and usable interactive terminal behavior are required; completion cannot be reduced to a controller-server demonstration.
+
+Resolve terminal REP copy counts, wrapping, and combining ownership against
+the selected stock baseline. Whole-glyph bounds now prevent out-of-row writes,
+but libvterm's row-limited repetition and clipped resize cells remain fidelity
+limits. Memory-safety regressions do not establish terminal parity.
 
 Use differential tests against pinned upstream releases for supported behavior and profile boundaries. Build references only in disposable owned fixtures; their C objects/executables must never become production dependencies. Test real unmodified client/server binaries and both connection directions. Include controlled-negative cases for invalid/ambiguous/mismatched profiles, malformed traffic, descriptor ownership, and non-destructive unsupported operations.
 

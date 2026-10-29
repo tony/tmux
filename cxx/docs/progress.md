@@ -4028,3 +4028,50 @@ Research sources S45–S54 retain source pins, binary hashes, probe source, and
 observations. Raw studies remain uncommitted. Production code and the previous
 implementation qualification are unchanged; this checkpoint adds a source-backed
 design contract without claiming runtime key-table support or full tmux parity.
+
+## Ordered callback prerequisite and terminal bounds
+
+`CommandQueue::enqueue_callback` admits bounded, move-owned work at the FIFO
+tail. It shares command insertion, suspension, and cancellation ownership,
+without acquiring a stock command name or automatic after-hook. Observed
+completion includes inserted descendants. An ungrouped failure retires only
+that item, preserving independent later callbacks. Tests prove execution-time
+lookup, waiting children, lifetime release, exception isolation, and atomic
+capacity rejection. A controlled negative proves failure-group isolation.
+Independent review found no required changes to this increment.
+
+Fuzzing found a separate libvterm crash: a repeated wide glyph could start in
+the final column and write a nonexistent continuation cell. A C++ extent
+predicate now bounds both REP emission and screen glyph mutation before any
+cell changes. Sanitizer regressions cover partial and exact-fit repetition,
+one-column screens, and combining after shrink; the minimized input remains
+in the fuzz corpus. Generated external source hashes remain locked. Repetition
+fidelity and already-clipped resize cells remain separate limitations.
+
+The helper rebuild also exposed a missing archive dependency. Explicit object
+prerequisites now refresh the static archive when a C++ helper changes.
+The negative receipt retains differing compiled-object and archive-member
+hashes; after repair they match, and an unchanged build performs no work.
+Independent review approved the bounds and dependency corrections.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 18.73 |
+| Development CTest | PASS: 487 entries | 21.33 |
+| Dependency-current analysis and installed consumers | PASS | 3.23 |
+| Documentation and coverage probes | PASS | 154.50 |
+| Native and binding sanitizers | PASS | 80.84 |
+| Protocol, terminal, and format fuzzing | PASS | 4.83 |
+| Installed Python and Node consumers | PASS | 73.84 |
+| Independent source build and installed C++ consumers | PASS | 121.78 |
+| GCC and C++26 checks | PASS: 487 entries each | 147.34 |
+
+The preceding full analysis rebuild covered 437 authored sources and three
+header caches in 298.81 seconds. The archive dependency changed during that
+run; the subsequent 3.23-second check verifies stable final inputs. The full
+rebuild's 1.19-second margin does not establish reliable cold-budget headroom.
+Earlier failures and the unchanged five-minute budget remain recorded.
+
+Terminal key FIFO integration, default command definitions, mutable table
+ownership, stock adapters, typed binding operations, wider hooks, and the
+complete application goal remain open. Raw studies remain uncommitted.
