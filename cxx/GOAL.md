@@ -253,9 +253,8 @@ pane, and otherwise uses attachment then session activity. Native requests
 still require pane identities; command arguments remain unchanged. Real tmux
 3.4/3.7 comparisons, independent review, and all configured gates pass. The
 [pane-target checkpoint](docs/progress.md#omitted-pane-target-checkpoint)
-records this prerequisite. Relative `:.+` selection, omitted targets in the
-remaining default commands, and `send-prefix` still precede the complete
-default-command conversion.
+records this prerequisite. Omitted targets in the remaining default commands
+and `send-prefix` still precede the complete default-command conversion.
 
 `copy-mode` and `send-keys -X` now accept omitted targets through the same pane
 resolver. `CopyModeAction` retains a validated factory and count independently
@@ -276,6 +275,17 @@ review, and all configured checks pass. The
 [resize and layout checkpoint](docs/progress.md#resize-and-layout-target-checkpoint)
 records this prerequisite; canonical default definitions and mutable key
 tables remain unfinished.
+
+Pane adapters now retain exact identities or typed relative offsets. `:.+[N]`
+and `:.-[N]` wrap from the resolved window's live active pane while preserving
+its exact queued membership. Copy and resize preserve caller context; selection
+and splitting retain their existing update rules. Native regressions and real
+tmux 3.4/3.7 comparisons pass. The
+[relative-pane checkpoint](docs/progress.md#relative-pane-target-checkpoint)
+records full product verification, a separate documentation traversal
+simplification, and unresolved timing variability. Before expanding tests,
+address the recurring sanitizer timing margin without reducing coverage or
+raising deadlines. Dependable cold-analysis headroom also remains unproven.
 
 Continue implementation and verification in this order:
 

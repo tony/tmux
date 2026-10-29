@@ -4238,3 +4238,61 @@ Relative pane selection, paste/prefix continuation ownership, `detach-client`,
 canonical default definitions, mutable key tables, wider hooks, and the full
 application objective remain open. Raw studies remain uncommitted; nothing was
 pushed.
+
+## Relative pane target checkpoint
+
+2026-10-29: `split-window`, `select-pane`, `resize-pane`, `copy-mode`, and
+`send-keys -X` retain typed exact identities or relative pane offsets. `:.+[N]`
+and `:.-[N]` wrap through logical pane order from the resolved window's live
+active pane. Queued membership remains exact, including shared windows linked
+twice into a session. A retired queued pane invalidates the whole default before
+fallback. Native operations still receive concrete identities. The change is
+committed as `31e415791`.
+
+Focused failures established the missing behavior before implementation.
+Regressions cover definition reuse, non-numeric pane order, wrapping, large
+counts, unchanged selection, zoom, stale clients, and retired-pane fallback.
+Real tmux 3.4/3.7 comparisons retain a linked target across a wait while another
+client changes selection. Malformed, zero, and oversized offsets reject before
+effects; the pinned older releases can treat those inputs as no-ops.
+Independent review found no actionable defects.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 20.15 |
+| Development CTest | PASS: 508 entries | 27.41 |
+| Dependency-current analysis and installed consumers | PASS | 98.34 |
+| Cold documentation inventory and coverage probes | PASS | 239.03 |
+| Native and binding sanitizers, with diagnostic output | PASS: 508 entries | 85.78 |
+| Protocol, terminal, and format fuzzing | PASS | 5.77 |
+| Installed Python and Node consumers | PASS | 84.67 |
+| Independent source build and installed C++ consumers | PASS | 134.92 |
+| GCC and C++26 checks | PASS: 508 entries each | 71.47 |
+
+Documentation traversal now checks token presence without copying every token,
+and skips that unused inspection for lambdas. This separate change is
+`457eac8eb`. All 2,802 callable records match the preceding complete inventory
+byte for byte; controlled positive and negative probes pass. Independent review
+found no semantic or token-lifetime defects. Three paired local measurements
+had mixed timing results, so they do not establish a reliable speedup.
+
+The earlier cold documentation gate exceeded 300 seconds after finishing its
+inventory, leaving insufficient time for the probes. Resumed verification
+passed before the traversal change. Both records remain separate from the
+subsequent cold pass. Analysis covers 439 authored sources and three header
+caches; its incremental result does not establish dependable cold headroom.
+
+Timing variability remains unresolved. An earlier mid gate exceeded 30 seconds;
+phase instrumentation passed in 27.32 seconds before the final canonical pass.
+Two sanitizer gates exceeded individual suite deadlines: six suites initially,
+then the hook-reference suite alone. Targeted diagnostics passed, followed by
+the full pass with verbose pytest timing output. The 22-case hook-reference
+suite took 4.42 seconds against its unchanged five-second deadline. No cause
+for the earlier overruns was established, and no assertions, cases, or deadlines
+were relaxed. Failed receipts remain preserved.
+
+An unchanged development build performs no work. Paste/prefix continuation
+ownership, `detach-client`, canonical default definitions, mutable key tables,
+wider hooks, and the complete application objective remain unfinished. Address
+the recurring sanitizer timing margin before expanding tests. Raw studies
+remain uncommitted; nothing was pushed.
