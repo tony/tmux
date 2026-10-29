@@ -169,6 +169,14 @@ comparisons, independent review, and all configured product checks pass;
 [the window rename checkpoint](docs/progress.md#window-rename-after-hook-checkpoint)
 records the evidence and the unchanged broader H4/H5 requirements.
 
+Default next/previous and digit window bindings now admit their registered
+commands and retain suffix input through waiting after-hooks. Exact arguments,
+target fallback, real terminal clients, and configured product checks pass;
+the [window-key checkpoint](docs/progress.md#window-key-command-checkpoint)
+retains the analysis overrun and the verified structural correction.
+Runtime key-table assignment/removal, retained definitions after replacement,
+and ordering behind earlier startup commands remain required H4 work.
+
 H4 implementation order:
 
 1. Declare supported after-hooks beside their commands and compose the hook

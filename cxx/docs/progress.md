@@ -3941,3 +3941,58 @@ Nothing was pushed. Exact session:index targets and the existing bounded name
 and format contracts remain the supported subset. Wider after-hooks,
 configurable key admissions, resumed hook suppression, binding diagnostics,
 H4/H5 completion, and the full multiplexer objective remain open.
+
+## Window key command checkpoint
+
+Commit `8d687ff11` queues default next/previous and digit selections through
+their registered command adapters. `ClientKeyInput` retains suffix bytes until
+the observed command root and inserted hooks finish. Prompt editing shares
+that ownership boundary. Admission backpressure preserves an unaccepted key;
+accepted work consumes it once, including when execution later fails.
+
+Navigation retains its targetless arguments, and digit bindings supply
+`-t :=N`. The shared session resolver handles omitted command targets, while
+selection accepts exact current-session indices. Failed indices and
+single-window navigation produce bounded client errors. Native navigation
+keeps its existing no-op behavior for one membership.
+
+The original regression failed because direct key dispatch bypassed the queue.
+Named next/previous/digit cases now preserve hook arguments and retain a split
+suffix through a waiting hook. Real C++ and stock tmux 3.4/3.7 clients prove
+program-input ordering, independent client progress, and terminal restoration.
+Owned stock-server probes agree with paste detection disabled. Additional
+tests cover stale defaults, attachment/activity fallback, absent clients, and
+malformed indices. Independent review approved the implementation and tests.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 20.81 |
+| Development CTest | PASS: 480 entries | 22.48 |
+| Affected analysis rebuild and installed consumers | PASS | 294.31 |
+| Documentation and coverage probes | PASS | 218.69 |
+| Native and binding sanitizers | PASS | 191.59 |
+| Protocol, terminal, and format fuzzing | PASS | 5.76 |
+| Installed Python and Node consumers | PASS | 80.00 |
+| Independent source build and installed C++ consumers | PASS | 156.32 |
+| GCC and C++26 checks | PASS: 480 entries each | 267.91 |
+
+The first affected analysis rebuild exceeded 300 seconds at 313 of 314
+outputs. Replacing the new test's loop with three named parameter cases
+preserved every scenario and assertion. One isolated comparison reduced
+analyzer CPU time from 52.26 to 31.99 seconds. The passing aggregate run
+invalidated and rebuilt the same 314 outputs, retained all checks, and verified
+coverage of all 436 authored sources and three header caches. Its 5.69-second
+margin remains fragile; this is neither a full cold run nor dependable timing
+headroom. The earlier failure remains recorded.
+
+An early shared-header development build also exceeded its requested
+30-second budget and reached its 60-second watchdog. Continued development
+builds completed within the outer budget; the failed receipt is retained.
+
+All nine final gate receipts preserve unchanged tracked inputs matching the
+archived implementation. Research sources S39–S44 retain the reference probe,
+pinned key/input sources, review, patch, timing comparisons, and verification.
+Raw studies remain uncommitted and nothing was pushed. Runtime configurable
+key tables, replacement/removal semantics, ordering behind earlier startup
+commands, wider after-hooks, resumed hook suppression, public diagnostics,
+H4/H5 completion, and the full multiplexer objective remain open.
