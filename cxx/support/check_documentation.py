@@ -178,8 +178,10 @@ def translation_unit_inventory(
             if not owned(path) and path != probe:
                 return
             if cursor.kind in FUNCTIONS:
-                tokens = list(cursor.get_tokens())
-                if cursor.kind != CursorKind.LAMBDA_EXPR and not tokens:
+                if (
+                    cursor.kind != CursorKind.LAMBDA_EXPR
+                    and next(cursor.get_tokens(), None) is None
+                ):
                     source = path.read_bytes()[cursor.location.offset : cursor.location.offset + 20]
                     authored_body = cursor.is_definition() and (
                         (
