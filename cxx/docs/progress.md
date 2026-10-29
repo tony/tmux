@@ -3899,3 +3899,45 @@ Evidence is retained under `_build/recovery-20261029/`,
 sources S58–S59 retain the profiles, comparisons, review, and product receipts.
 Raw studies remain uncommitted and nothing was pushed. H4, H5, and the full
 implementation objective remain open.
+
+## Window rename after-hook checkpoint
+
+Commit `0f99620a5` declares `after-rename-window` beside `RenameWindowCommand`.
+Shared argument parsing retains repeated target flags and original replacement
+expressions. The adapter resolves an exact membership, expands supported
+formats before the native mutation, and supplies that membership for hook
+lookup and execution. Session selection and the caller's context remain intact.
+No command-specific branch was added to dispatch, transport, or the event loop.
+
+The focused native regression failed while the hook was unsupported and passes
+with the implementation. Owned tmux 3.4/3.7 comparisons cover a noncurrent
+window shared by two sessions, target-owned assignments, original hook
+arguments, shared naming, caller continuity, missing-target failure, and native
+mutation without stock command hooks. The existing malformed-format rejection
+case checks that failure preserves the name and revision. Independent review
+found no actionable issues in the adapter, tests, or tracked documentation.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 24.35 |
+| Development CTest | PASS: 476 entries | 23.55 |
+| Dependency-current analysis and installed consumers | PASS | 20.42 |
+| Documentation and coverage probes | PASS | 166.17 |
+| Native and binding sanitizers | PASS | 78.48 |
+| Protocol, terminal, and format fuzzing | PASS | 5.08 |
+| Installed Python and Node consumers | PASS | 77.83 |
+| Independent source build and installed C++ consumers | PASS | 162.64 |
+| Incremental GCC and C++26 checks | PASS: 476 entries each | 64.11 |
+
+All nine configured gate receipts preserve unchanged tracked inputs matching
+the archived implementation. Analysis covers 436 authored sources and three
+header-cache outputs through dependency-current CMake work. These analysis
+and alternate-compiler runs reuse existing builds; they do not establish new
+cold timing or resolve the earlier cold-budget failures.
+
+Research sources S35–S38 retain the reference probe, pinned command sources,
+review, patch, and verification receipts. Raw studies remain uncommitted.
+Nothing was pushed. Exact session:index targets and the existing bounded name
+and format contracts remain the supported subset. Wider after-hooks,
+configurable key admissions, resumed hook suppression, binding diagnostics,
+H4/H5 completion, and the full multiplexer objective remain open.

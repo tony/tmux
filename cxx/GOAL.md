@@ -162,6 +162,13 @@ GCC/C++26 checks pass. The [terminal test checkpoint](docs/progress.md#terminal-
 records the similar aggregate local cost and narrow cold margin. Earlier
 failures remain recorded; dependable timing headroom is still unproven.
 
+Window renaming now expands supported formats against its exact targeted
+membership and declares `after-rename-window` beside its typed adapter.
+Session selection and caller defaults remain intact. Real tmux 3.4/3.7
+comparisons, independent review, and all configured product checks pass;
+[the window rename checkpoint](docs/progress.md#window-rename-after-hook-checkpoint)
+records the evidence and the unchanged broader H4/H5 requirements.
+
 H4 implementation order:
 
 1. Declare supported after-hooks beside their commands and compose the hook
