@@ -310,7 +310,10 @@ and expanded names, ignored assignment flags, missing-target expansion,
 fallback lookup, linked targets, nested firing, and retained sparse members
 across suspension and replacement.
 
-Stock rename expansion follows `cmd-rename-session.c` at the pinned revisions;
-`session/operations/rename_session_command.cpp` retains its 2007 ISC notice.
-The C++ adapter uses the existing captured target and format catalogs before
-calling the literal native rename operation.
+Stock rename expansion follows `cmd-rename-session.c` and `cmd-rename-window.c`
+at the pinned revisions. `session/operations/rename_session_command.cpp` and
+`window/operations/rename_window_command.cpp` retain their 2007 ISC notices.
+Both C++ adapters use the existing captured target and format catalogs before
+calling the literal native rename operations. Real tmux 3.4/3.7 comparisons
+cover a noncurrent shared window, its targeted hook owner, original replacement
+arguments, and the caller's unchanged command context.

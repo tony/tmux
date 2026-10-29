@@ -3,8 +3,8 @@
 Reusable definitions, fresh prepared requests, admission-owned contexts, stable
 queue items, deferred insertion, and bounded literal source-file execution are
 implemented, including server-owned startup configuration and entity hooks.
-`after-rename-session` and `after-select-window` are implemented; other command
-declarations and full grammar remain pending.
+`after-rename-session`, `after-rename-window`, and `after-select-window` are
+implemented; other command declarations and full grammar remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -273,8 +273,9 @@ remain in the internal bounded diagnostics; binding diagnostics are pending.
 Hook bodies can suspend on `source-file` acquisition. The server queue retains
 their selected definitions while other clients continue. Clientless `wait-for`
 waits and locks fail before channel effects, matching stock tmux; signaling
-and unlocking remain available. `after-rename-session` and `after-select-window`
-are supported command after-hooks; other command hooks remain unsupported.
+and unlocking remain available. `after-rename-session`, `after-rename-window`,
+and `after-select-window` are supported command after-hooks; other command hooks
+remain unsupported.
 
 `SetHookCommand` and `ShowHooksCommand` register stock assignment, firing, and inspection
 beside the six native hook operations. Scope flags and target text remain
@@ -370,6 +371,14 @@ Changed selections and next/previous navigation establish the selected
 membership as current. A failed selection does not fire the hook. Hook-local
 selection cannot change its parent's command context or fire another automatic
 after-hook.
+
+`rename-window` declares `after-rename-window` with session-owned assignments.
+The exact targeted membership supplies both lookup and initial hook context,
+including when the shared window belongs to other sessions or is not selected.
+The command expands its replacement against that window before mutation and
+retains the original expression in hook arguments. Renaming changes neither
+session selection nor the caller's default target. Failed renames insert no
+after-hook; native renames produce entity events only.
 
 `HookInvocation` owns committed entity facts or retains immutable parsed command
 arguments. `CommandArgumentSyntax` declares supported flags and positional

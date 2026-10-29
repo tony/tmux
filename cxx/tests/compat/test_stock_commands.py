@@ -247,7 +247,7 @@ def test_stock_window_creation_and_selection(server: str, fixture: str) -> None:
         assert observer.window(links[1].window).name == "stock:shared.1"
         before_rename_rejection = observer.window(links[1].window)
         rejected_rename = subprocess.run(
-            [*base, "rename-window", "-t", "windows:7", "#{pane_current_command}"],
+            [*base, "rename-window", "-t", "windows:7", "#{unterminated"],
             env=environment,
             capture_output=True,
             timeout=0.9,

@@ -626,6 +626,113 @@ def test_window_after_hooks_preserve_lookup_and_execution_context(
             assert failed.returncode != 0 and not failed.stdout, failed
 
 
+# Owned reference servers compare shared-window mutation and command context.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_window_rename_after_hook_preserves_membership_and_caller(
+    server: str, fixture: str
+) -> None:
+    """Match target expansion, hook ownership, and caller defaults across linked windows."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        target = connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            run_stock_command(
+                endpoint,
+                "new-window",
+                "-d",
+                "-t",
+                "hooks:4",
+                "-n",
+                "before",
+                "/bin/cat",
+                environment=environment,
+            )
+            run_stock_command(
+                endpoint, "new-session", "-d", "-s", "caller", "/bin/cat", environment=environment
+            )
+        window = next(link.window for link in connection.window_links(target.id) if link.index == 4)
+        caller = next(session for session in connection.sessions() if session.name == "caller")
+        connection.link_window(window, caller.id, 7)
+        run_stock_command(
+            reference,
+            "link-window",
+            "-d",
+            "-s",
+            "hooks:4",
+            "-t",
+            "caller:7",
+            environment=environment,
+        )
+        for endpoint in (candidate, reference):
+            for owner in ("hooks", "caller"):
+                run_stock_command(
+                    endpoint,
+                    "set-hook",
+                    "-t",
+                    owner,
+                    "after-rename-window",
+                    f"display-message -p '{owner}|#{{hook}}|#{{hook_argument_0}}|"
+                    "#{hook_flag_t}|#{session_name}|#{window_index}|#{window_name}|"
+                    "#{pane_index}|#{hook_window_name}'",
+                    environment=environment,
+                )
+            output = run_stock_command(
+                endpoint,
+                "select-window",
+                "-t",
+                "caller:0",
+                ";",
+                "renamew",
+                "-tignored",
+                "-t",
+                "hooks:4",
+                "new #{session_name}-#{window_index}",
+                ";",
+                "display-message",
+                "-p",
+                "tail:#{session_name}:#{window_index}",
+                environment=environment,
+            )
+            assert output == (
+                b"hooks|after-rename-window|new #{session_name}-#{window_index}|"
+                b"hooks:4|hooks|4|new hooks-4|0|\ntail:caller:0\n"
+            )
+            assert (
+                run_stock_command(
+                    endpoint,
+                    "display-message",
+                    "-p",
+                    "-t",
+                    "caller:7",
+                    "#{window_name}",
+                    environment=environment,
+                )
+                == b"new hooks-4\n"
+            )
+            failed = subprocess.run(
+                [*endpoint, "rename-window", "-t", "hooks:99", "bad"],
+                env=environment,
+                capture_output=True,
+                timeout=0.9,
+                check=False,
+            )
+            assert failed.returncode != 0 and not failed.stdout, failed
+        connection.set_hook(
+            tmux_cxx.SessionHooks(target.id),
+            "after-rename-window",
+            "set-buffer -b native-wrong bad",
+        )
+        connection.rename_window(window, "native")
+        with pytest.raises(tmux_cxx.TmuxError):
+            connection.read_paste_buffer("native-wrong")
+
+
 # Real reference servers and repeated command clients belong in the outer loop.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

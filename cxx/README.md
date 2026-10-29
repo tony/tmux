@@ -170,8 +170,11 @@ Selected bodies survive assignment replacement; closing hooks finish before
 automatic daemon exit. As in stock tmux, clientless `wait-for` waits and locks
 are rejected; signaling remains available.
 
-`after-rename-session` runs after a successful stock rename, including its
-`rename` alias. `select-window`, `next-window`, and `previous-window` share
+`after-rename-session` and `after-rename-window` run after their successful
+stock commands, including the `rename` and `renamew` aliases. A window rename
+uses its targeted membership for hook lookup and execution without changing
+session selection or the caller's command context.
+`select-window`, `next-window`, and `previous-window` share
 `after-select-window`, including their aliases. The target session supplies
 the assignments. Selecting an already-current window preserves the caller's
 command context even when another session owns the hook; changed selection
@@ -189,7 +192,7 @@ entity deletion; ordinary entity fields still describe the live command target.
 `display-message -a` lists present fields. Pane hooks include their captured
 window fields under the declared tmux 3.4 adaptation.
 
-Stock renaming expands its replacement format against the targeted session.
+Stock renaming expands its replacement format against the targeted session or window.
 The hook retains the original expression. The registered rename and window
 selection commands accept attached or repeated `-t` values, using the last.
 Explicit `set-hook -R` inserts the selected hook members into the caller's

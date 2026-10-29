@@ -13,6 +13,51 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Rename a shared noncurrent window using its target while keeping hook facts and caller
+ * defaults independent. */
+TEST(CommandAfterHooks, WindowRenamePreservesMembershipAndCaller) {
+    Server server;
+    const auto target = server.create_session("target", "/bin/cat");
+    const auto caller = server.create_session("caller", "/bin/cat");
+    ASSERT_TRUE(target && caller);
+    const auto window = server.create_window(target->id, 4, "before", "/bin/cat");
+    ASSERT_TRUE(window);
+    ASSERT_TRUE(server.link_window(window->window, caller->id, 7));
+    ASSERT_TRUE(server.set_hook(SessionHooks{target->id}, "after-rename-window",
+                                "display-message -p '#{hook}|#{hook_argument_0}|#{hook_flag_t}|"
+                                "#{session_name}|#{window_index}|#{window_name}|#{pane_index}|"
+                                "#{hook_window_name}'"));
+    ASSERT_TRUE(server.set_hook(SessionHooks{caller->id}, "after-rename-window",
+                                "display-message -p wrong-owner"));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "renamew -tignored -t target:4 'new #{session_name}-#{window_index}'; "
+                 "display-message -p 'tail:#{session_name}:#{window_index}'");
+    ASSERT_TRUE(list);
+    commands::CommandContext context;
+    context.current =
+        commands::CommandTarget{caller->id, caller->link, caller->window, caller->pane};
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list, context, commands::CommandSource::submitted));
+    const auto initial = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(initial && initial->outcome);
+    const auto hook = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(hook && hook->outcome);
+    EXPECT_EQ(hook->outcome->output,
+              "after-rename-window|new #{session_name}-#{window_index}|target:4|"
+              "target|4|new target-4|0|\n");
+    const auto tail = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(tail && tail->outcome);
+    EXPECT_EQ(tail->outcome->output, "tail:caller:0\n");
+    EXPECT_TRUE(queue.empty());
+    const auto renamed = server.window(window->window);
+    ASSERT_TRUE(renamed);
+    EXPECT_EQ(renamed->name, "new target-4");
+    const auto selection = server.session_window_selection(target->id);
+    ASSERT_TRUE(selection);
+    EXPECT_EQ(selection->current_link, target->link);
+}
+
 /** @brief Expand a stock rename against its target while retaining the unexpanded hook argument. */
 TEST(CommandAfterHooks, RenameFormatsUseTheTargetBeforeMutation) {
     Server server;
