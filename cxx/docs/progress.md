@@ -4120,3 +4120,42 @@ failed documentation coverage before correction; no coverage rule was relaxed.
 Default command definitions, mutable key tables, startup binding replacement,
 stock adapters, typed inspection, wider hooks, and the complete application
 objective remain open. Raw studies remain uncommitted; nothing was pushed.
+
+## Omitted pane target checkpoint
+
+`split-window` and `select-pane` now resolve omitted targets when they execute.
+They preserve a live queued target's exact window membership and pane, including
+an inactive pane in another linked session. Invalid defaults fall back to the
+invoking client's attachment, then session activity. A stale client fails before
+either lookup. Explicit pane membership rules and mandatory native identities
+remain unchanged; no synthetic `-t` argument enters the command definition.
+
+Native regressions cover retained definitions, membership removal, changed
+attachment, session activity, and stale clients. Real tmux 3.4 and 3.7 reference
+tests suspend a command group, change its active pane from another client, then
+verify selection and splitting retain the queued membership and pane. Three
+native cases failed before implementation. An obsolete zoom rejection failed
+the first mid check; it now verifies supported omitted selection while retaining
+missing-value rejection. Independent review found no remaining issues in this
+prerequisite, committed as `f2941bf0a`.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 20.71 |
+| Development CTest | PASS: 498 entries | 21.72 |
+| Dependency-current analysis and installed consumers | PASS | 33.99 |
+| Documentation and coverage probes | PASS | 242.74 |
+| Native and binding sanitizers | PASS | 87.93 |
+| Protocol, terminal, and format fuzzing | PASS | 5.29 |
+| Installed Python and Node consumers | PASS | 131.93 |
+| Independent source build and installed C++ consumers | PASS | 188.51 |
+| GCC and C++26 checks | PASS: 498 entries each | 68.92 |
+
+Analysis covers 439 authored sources and three header caches. This incremental
+run does not establish reliable cold-budget headroom. An unchanged development
+build performs no work. The existing budgets and earlier failure records remain.
+
+Relative pane selection, remaining default-command prerequisites, retained key
+definitions, mutable tables, typed table operations, wider hooks, and the full
+application objective remain open. Raw studies remain uncommitted; nothing was
+pushed.

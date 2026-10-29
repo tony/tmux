@@ -247,6 +247,16 @@ both bindings, installed consumers, and all configured checks pass. The
 [ordered-key checkpoint](docs/progress.md#ordered-terminal-key-checkpoint)
 records the evidence and the remaining runtime-table work.
 
+Omitted pane targets now work for `split-window` and `select-pane`. Execution
+validates the invoking client, preserves an exact live queued membership and
+pane, and otherwise uses attachment then session activity. Native requests
+still require pane identities; command arguments remain unchanged. Real tmux
+3.4/3.7 comparisons, independent review, and all configured gates pass. The
+[pane-target checkpoint](docs/progress.md#omitted-pane-target-checkpoint)
+records this prerequisite. Relative `:.+` selection, omitted targets in the
+remaining default commands, and `send-prefix` still precede the complete
+default-command conversion.
+
 Continue implementation and verification in this order:
 
 1. Default command definitions: preserve every existing key's arguments,
