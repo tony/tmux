@@ -14,7 +14,7 @@ TmuxError select_pane_syntax_error() {
 } // namespace
 
 Result<SelectPaneCommand::Request> SelectPaneCommand::read(std::span<const std::string> arguments) {
-    std::optional<PaneId> pane;
+    std::optional<PaneTarget> target;
     bool preserve_zoom = false;
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         if (arguments[index] == "-Z") {
@@ -23,23 +23,23 @@ Result<SelectPaneCommand::Request> SelectPaneCommand::read(std::span<const std::
             }
             preserve_zoom = true;
         } else if (arguments[index] == "-t") {
-            if (pane || ++index == arguments.size()) {
+            if (target || ++index == arguments.size()) {
                 return std::unexpected(select_pane_syntax_error());
             }
-            pane = parse_pane_target(arguments[index]);
-            if (!pane) {
+            target = parse_pane_target(arguments[index]);
+            if (!target) {
                 return std::unexpected(select_pane_syntax_error());
             }
         } else {
             return std::unexpected(select_pane_syntax_error());
         }
     }
-    return Request{pane, preserve_zoom};
+    return Request{target, preserve_zoom};
 }
 
 Result<commands::CommandOutcome> SelectPaneCommand::execute(commands::CommandInvocation &invocation,
                                                             Request request) {
-    const auto target = resolve_pane_target(invocation, request.pane);
+    const auto target = resolve_pane_target(invocation, request.target);
     if (!target)
         return std::unexpected(target.error());
     if (auto selected =

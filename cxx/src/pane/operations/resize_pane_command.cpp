@@ -64,11 +64,11 @@ class PaneResizeArguments {
             }
             toggle_zoom_ = true;
         } else if (argument == "-t") {
-            if (pane_ || ++index == arguments.size()) {
+            if (target_ || ++index == arguments.size()) {
                 return false;
             }
-            pane_ = parse_pane_target(arguments[index]);
-            if (!pane_) {
+            target_ = parse_pane_target(arguments[index]);
+            if (!target_) {
                 return false;
             }
         } else {
@@ -91,17 +91,17 @@ class PaneResizeArguments {
             return std::unexpected(resize_pane_syntax_error());
         }
         if (toggle_zoom_) {
-            return Request{pane_, ResizePaneCommand::ZoomToggle{}};
+            return Request{target_, ResizePaneCommand::ZoomToggle{}};
         }
         if (direction_) {
-            return Request{pane_,
+            return Request{target_,
                            ResizePaneCommand::RelativeResize{*direction_, cells_.value_or(1)}};
         }
-        return Request{pane_, ResizePaneCommand::AbsoluteResize{columns_, rows_}};
+        return Request{target_, ResizePaneCommand::AbsoluteResize{columns_, rows_}};
     }
 
   private:
-    std::optional<PaneId> pane_; ///< Exact identity, absent for the live command default.
+    std::optional<PaneTarget> target_; ///< Exact identity, offset, or live default when absent.
     std::optional<PaneResizeDirection> direction_; ///< Absent for absolute resizing or zoom.
     std::optional<std::uint32_t> cells_;           ///< Omitted relative count means one cell.
     std::optional<std::uint32_t> columns_;         ///< Omitted width remains unchanged.
@@ -121,7 +121,7 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
 
 Result<commands::CommandOutcome> ResizePaneCommand::execute(commands::CommandInvocation &invocation,
                                                             Request request) {
-    const auto target = resolve_pane_target(invocation, request.pane);
+    const auto target = resolve_pane_target(invocation, request.target);
     if (!target)
         return std::unexpected(target.error());
     /** @brief Finish stock output without exposing the operation's copied native result. */

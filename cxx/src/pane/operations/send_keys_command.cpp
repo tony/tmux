@@ -26,7 +26,7 @@ TmuxError send_keys_syntax_error() {
 
 Result<SendKeysCommand::Request> SendKeysCommand::read(std::span<const std::string> arguments) {
     bool mode_action = false;
-    std::optional<PaneId> pane;
+    std::optional<PaneTarget> target;
     std::optional<std::uint32_t> count;
     std::optional<std::string_view> action;
     for (std::size_t index = 0; index < arguments.size(); ++index) {
@@ -37,11 +37,11 @@ Result<SendKeysCommand::Request> SendKeysCommand::read(std::span<const std::stri
             }
             mode_action = true;
         } else if (argument == "-t") {
-            if (pane || ++index == arguments.size()) {
+            if (target || ++index == arguments.size()) {
                 return std::unexpected(send_keys_syntax_error());
             }
-            pane = parse_pane_target(arguments[index]);
-            if (!pane) {
+            target = parse_pane_target(arguments[index]);
+            if (!target) {
                 return std::unexpected(send_keys_syntax_error());
             }
         } else if (argument == "-N") {
@@ -69,12 +69,12 @@ Result<SendKeysCommand::Request> SendKeysCommand::read(std::span<const std::stri
     auto prepared = read_copy_mode_action(*action, count.value_or(1));
     if (!prepared)
         return std::unexpected(prepared.error());
-    return Request{pane, std::move(*prepared)};
+    return Request{target, std::move(*prepared)};
 }
 
 Result<commands::CommandOutcome> SendKeysCommand::execute(commands::CommandInvocation &invocation,
                                                           Request request) {
-    const auto target = resolve_pane_target(invocation, request.pane);
+    const auto target = resolve_pane_target(invocation, request.target);
     if (!target)
         return std::unexpected(target.error());
     const auto observed = ReadCopyMode::execute(invocation.server, {target->pane.id});

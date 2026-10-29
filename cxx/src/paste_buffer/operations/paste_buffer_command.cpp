@@ -35,7 +35,7 @@ PasteBufferCommand::read(std::span<const std::string> arguments) {
             if (pane) {
                 return std::unexpected(paste_buffer_syntax_error());
             }
-            pane = parse_pane_target(arguments[index]);
+            pane = parse_pane_id(arguments[index]);
             if (!pane) {
                 return std::unexpected(paste_buffer_syntax_error());
             }

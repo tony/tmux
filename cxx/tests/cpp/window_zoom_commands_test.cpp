@@ -120,7 +120,8 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
     const auto parsed = ResizePaneCommand::read(std::span(zoom_first).subspan(1));
     ASSERT_TRUE(parsed);
     EXPECT_TRUE(std::holds_alternative<ResizePaneCommand::ZoomToggle>(parsed->adjustment));
-    EXPECT_EQ(parsed->pane, session->pane);
+    ASSERT_TRUE(parsed->target);
+    EXPECT_EQ(std::get<PaneId>(*parsed->target), session->pane);
     const auto zoomed = catalogs->stock_commands.invoke(invocation, zoom_first);
     ASSERT_TRUE(zoomed);
     const auto *outcome = std::get_if<commands::CommandOutcome>(&*zoomed);
@@ -228,7 +229,8 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
     const std::vector<std::string> default_split{"-v", "-t", first_target, "-Z"};
     const auto parsed_split = SplitWindowCommand::read(default_split);
     ASSERT_TRUE(parsed_split);
-    EXPECT_EQ(parsed_split->pane, session->pane);
+    ASSERT_TRUE(parsed_split->target);
+    EXPECT_EQ(std::get<PaneId>(*parsed_split->target), session->pane);
     EXPECT_EQ(parsed_split->orientation, PaneSplitOrientation::top_bottom);
     EXPECT_EQ(parsed_split->command, "/bin/sh");
     EXPECT_TRUE(parsed_split->zoom_new_pane);

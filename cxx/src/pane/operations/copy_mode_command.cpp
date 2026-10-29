@@ -7,8 +7,8 @@ Result<CopyModeCommand::Request> CopyModeCommand::read(std::span<const std::stri
     if (arguments.empty())
         return Request{};
     if (arguments.size() == 2 && arguments[0] == "-t") {
-        if (const auto pane = parse_pane_target(arguments[1])) {
-            return Request{*pane};
+        if (const auto target = parse_pane_target(arguments[1])) {
+            return Request{*target};
         }
     }
     return std::unexpected(
@@ -18,7 +18,7 @@ Result<CopyModeCommand::Request> CopyModeCommand::read(std::span<const std::stri
 
 Result<commands::CommandOutcome> CopyModeCommand::execute(commands::CommandInvocation &invocation,
                                                           Request request) {
-    const auto target = resolve_pane_target(invocation, request.pane);
+    const auto target = resolve_pane_target(invocation, request.target);
     if (!target)
         return std::unexpected(target.error());
     if (auto entered = EnterCopyMode::execute(invocation.server, {target->pane.id}); !entered) {

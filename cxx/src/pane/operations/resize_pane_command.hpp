@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_description.hpp"
+#include "pane/pane_target.hpp"
 #include <tmux_cxx/client/operations/list_clients.hpp>
 #include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/pane/operations/resize_pane.hpp>
@@ -32,7 +33,7 @@ struct ResizePaneCommand {
     struct ZoomToggle {};
     /** @brief Keep a validated adjustment separate from its execution-time pane selection. */
     struct Request {
-        std::optional<PaneId> pane; ///< Exact identity, or the live command default.
+        std::optional<PaneTarget> target; ///< Exact identity, active-pane offset, or live default.
         std::variant<RelativeResize, AbsoluteResize, ZoomToggle>
             adjustment; ///< One supported form.
     };
@@ -43,20 +44,19 @@ struct ResizePaneCommand {
         ListPanes::description.id};
     ///< All supported adjustments and target queries are required.
     /** @brief Supported resize forms and numeric bounds owned by pane layout operations. */
-    static constexpr std::array<std::string_view, 1> notes{
-        "resize-pane accepts optional exact -t %pane and requires an isolated zoom toggle, one "
-        "direction with "
+    static constexpr std::array<std::string_view, 2> notes{
+        pane_target_support,
+        "resize-pane requires an isolated zoom toggle, one direction with "
         "optional count, or absolute dimensions in 1..2147483647; zero, percentages, mixed forms, "
-        "duplicate flags, and mouse resizing are unsupported; omission uses live queued context, "
-        "client attachment, then session activity"};
+        "duplicate flags, and mouse resizing are unsupported"};
     static constexpr commands::CommandDescription description{
         .name = "resize-pane",
-        .syntax =
-            "resize-pane [-t %pane] (-L|-R|-U|-D [cells] | -x columns [-y rows] | -y rows | -Z)",
+        .syntax = "resize-pane [-t target-pane] (-L|-R|-U|-D [cells] | -x columns [-y rows] | -y "
+                  "rows | -Z)",
         .aliases = aliases,
         .operations = operations,
         .notes = notes}; ///< Stock spellings and required operation.
-    /** @brief Accept an optional exact pane target and require one resize form or an isolated zoom
+    /** @brief Accept an optional pane target and require one resize form or an isolated zoom
      * toggle. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Invoke the shared pane operation and return a completed command. */

@@ -119,8 +119,8 @@ TEST(PaneExit, FinalOutputPrecedesSharedWindowRetirement) {
     EXPECT_TRUE(server.send_pane_input(surviving->pane, "still-live\n"));
 }
 
-/** @brief A retired pane invalidates a queued layout default even while its window and membership
- * remain live. */
+/** @brief A retired pane invalidates queued layout and relative-pane defaults even while its window
+ * remains live. */
 TEST(PaneExit, LayoutDefaultDiscardsRetiredPane) {
     Server server;
     const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
@@ -144,6 +144,9 @@ TEST(PaneExit, LayoutDefaultDiscardsRetiredPane) {
     const auto before = server.window(source->window)->revision;
     const std::vector<std::string> select{"select-layout", "even-vertical"};
     ASSERT_TRUE(catalog.invoke(invocation, select));
+    const std::vector<std::string> zoom{"resize-pane", "-Z", "-t", ":.+"};
+    ASSERT_TRUE(catalog.invoke(invocation, zoom));
+    EXPECT_EQ(server.window_zoom(other->window)->pane, other->pane);
     EXPECT_EQ(server.window(source->window)->revision, before);
     EXPECT_EQ(server.panes(other->window)->front().columns, 80U);
     ASSERT_TRUE(context.current);

@@ -80,7 +80,8 @@ TEST(PaneAbsoluteResizeCommands, TypedRequestsPreserveDimensions) {
     ASSERT_TRUE(parsed);
     const auto *absolute = std::get_if<ResizePaneCommand::AbsoluteResize>(&parsed->adjustment);
     ASSERT_NE(absolute, nullptr);
-    EXPECT_EQ(parsed->pane, PaneId{7});
+    ASSERT_TRUE(parsed->target);
+    EXPECT_EQ(std::get<PaneId>(*parsed->target), PaneId{7});
     EXPECT_EQ(absolute->columns, 25U);
     EXPECT_EQ(absolute->rows, 8U);
 
@@ -106,7 +107,8 @@ TEST(PaneAbsoluteResizeCommands, TypedRequestsPreserveDimensions) {
     ASSERT_TRUE(movement);
     const auto *border = std::get_if<ResizePaneCommand::RelativeResize>(&movement->adjustment);
     ASSERT_NE(border, nullptr);
-    EXPECT_EQ(movement->pane, PaneId{7});
+    ASSERT_TRUE(movement->target);
+    EXPECT_EQ(std::get<PaneId>(*movement->target), PaneId{7});
     EXPECT_EQ(border->direction, PaneResizeDirection::right);
     EXPECT_EQ(border->cells, 2U);
 }

@@ -561,7 +561,7 @@ preserves the window size and active pane. A successful nonzero request
 clears zoom; a zero cell count preserves zoom and the revision.
 
 Stock `resize-pane`/`resizep` accepts one of `-L`, `-R`, `-U`, or `-D`, an
-optional exact `-t %pane` target, and an optional count in `1..2147483647`.
+optional `-t target-pane`, and an optional count in `1..2147483647`.
 The count defaults to one. `-x columns` and `-y rows` request absolute sizes, separately
 or together, within `1..2147483647`. Zero, percentages, mixed directional
 and absolute forms, and duplicate flags are rejected before effects.
@@ -569,6 +569,13 @@ Omitted targets use live queued context, then client attachment, then session
 activity. Resizing preserves caller context. Mouse resizing, resize keys, and
 layout notifications remain unfinished. The separate zoom form is described
 below.
+
+For `split-window`, `select-pane`, `resize-pane`, `copy-mode`, and `send-keys -X`,
+`target-pane` accepts an exact `%pane` or `:.+[N]`/`:.-[N]`. Offsets wrap in
+logical pane order from the resolved window's current active pane. `N` defaults
+to one and must be in `1..2147483647`. Omitted targets retain the queued pane;
+an offset uses live active selection even when that pane differs. Malformed,
+zero, and oversized offsets are rejected before effects.
 
 `resize_pane_to(pane, columns=30, rows=12)` in Python and
 `resizePaneTo(pane, 30, 12)` in Node request pane dimensions in cells and
@@ -647,12 +654,13 @@ require negotiated `pane_zoom` only when true; default requests retain their
 existing native payloads. Named layout intent survives these changes.
 
 Prefix-`z` toggles the attached pane through the same operation. Stock forms
-are `resize-pane -Z [-t %pane]`, `select-pane [-Z] [-t %pane]`, and
-`split-window [-h|-v] [-Z] [-t %pane] [command]`. Omitted pane
+are `resize-pane -Z [-t target-pane]`, `select-pane [-Z] [-t target-pane]`, and
+`split-window [-h|-v] [-Z] [-t target-pane] [command]`. Omitted pane
 targets resolve at execution: live queued membership and pane, then client
-attachment, then session activity. Explicit targets still require exact pane
-identities. Zoom cannot be combined with relative or absolute `resize-pane`
-sizing. Zoom may change the active pane without replacing the command context.
+attachment, then session activity. Explicit targets accept exact identities or
+the relative offsets described above. Zoom cannot be combined with relative or
+absolute `resize-pane` sizing. Zoom may change the active pane without replacing
+the command context.
 Floating panes, layout notifications, and other stock flags remain outside
 this subset.
 
@@ -727,9 +735,10 @@ revision, completeness, and discarded-prefix evidence. Display freshness belongs
 to the pane and remains independent of either parser's revision.
 Printed commands submitted through `C-b :` use this command-output backing.
 
-Stock `copy-mode [-t %pane]` and `send-keys -X [-N count] [-t %pane] action`
-resolve omitted targets from the live queued context, then client attachment,
-then session activity. Copy commands preserve that context and shared pane
+Stock `copy-mode [-t target-pane]` and
+`send-keys -X [-N count] [-t target-pane] action` accept the same exact and
+relative pane targets. Omitted targets use live queued context, then client
+attachment, then session activity. Copy commands preserve that context and shared pane
 selection. Actions and counts are validated once; retained definitions select
 their pane when executed. Counts are positive; boundary and selection actions
 ignore them as stock tmux does. Unsupported syntax fails before changing the

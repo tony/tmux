@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <charconv>
+#include <iterator>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -44,16 +46,31 @@ const WindowLinkSnapshot *pane_window_membership(WindowId window, std::optional<
     return ambiguous ? nullptr : chosen;
 }
 
-/** @brief Observe the pane selected by the shared command-default rules without changing selection.
+/** @brief Resolve the command's window before choosing its retained pane or an active-pane offset.
  */
-Result<ResolvedPaneTarget> resolve_default_pane_target(commands::CommandInvocation &invocation) {
-    const auto current =
-        commands::resolve_default_command_target(invocation.server, invocation.context);
+Result<ResolvedPaneTarget> resolve_context_pane_target(commands::CommandInvocation &invocation,
+                                                       std::optional<PaneOffset> offset) {
+    auto current = commands::resolve_default_command_target(invocation.server, invocation.context);
     if (!current)
         return std::unexpected(current.error());
     const auto panes = ListPanes::execute(invocation.server, {current->window});
     if (!panes)
         return std::unexpected(panes.error());
+    if (offset) {
+        if (offset->steps == 0 || offset->steps == std::numeric_limits<std::int32_t>::min())
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "pane offset requires 1..2147483647 steps"});
+        const auto active = std::ranges::find(*panes, true, &PaneSnapshot::active);
+        if (active == panes->end())
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::not_found, "selected window has no active pane"});
+        const auto count = static_cast<std::int64_t>(panes->size());
+        const auto index =
+            (std::distance(panes->begin(), active) + offset->steps % count + count) % count;
+        const auto &pane = (*panes)[static_cast<std::size_t>(index)];
+        current->pane = pane.id;
+        return ResolvedPaneTarget{pane, *current};
+    }
     const auto pane = std::ranges::find(*panes, current->pane, &PaneSnapshot::id);
     if (pane == panes->end())
         return std::unexpected(TmuxError{TmuxErrorCode::not_found, "pane no longer exists"});
@@ -61,7 +78,7 @@ Result<ResolvedPaneTarget> resolve_default_pane_target(commands::CommandInvocati
 }
 } // namespace
 
-std::optional<PaneId> parse_pane_target(std::string_view target) {
+std::optional<PaneId> parse_pane_id(std::string_view target) {
     if (target.size() < 2 || target.front() != '%') {
         return std::nullopt;
     }
@@ -74,10 +91,28 @@ std::optional<PaneId> parse_pane_target(std::string_view target) {
     return PaneId{value};
 }
 
+std::optional<PaneTarget> parse_pane_target(std::string_view target) {
+    if (const auto pane = parse_pane_id(target))
+        return PaneTarget{*pane};
+    if (target.size() < 3 || !target.starts_with(":.") || (target[2] != '+' && target[2] != '-'))
+        return std::nullopt;
+    std::int32_t steps = 1;
+    if (target.size() > 3) {
+        const auto [end, error] =
+            std::from_chars(target.data() + 3, target.data() + target.size(), steps);
+        if (error != std::errc{} || end != target.data() + target.size() || steps <= 0)
+            return std::nullopt;
+    }
+    return PaneTarget{PaneOffset{target[2] == '+' ? steps : -steps}};
+}
+
 Result<ResolvedPaneTarget> resolve_pane_target(commands::CommandInvocation &invocation,
-                                               std::optional<PaneId> pane) {
-    if (!pane)
-        return resolve_default_pane_target(invocation);
+                                               const std::optional<PaneTarget> &target) {
+    if (!target)
+        return resolve_context_pane_target(invocation, std::nullopt);
+    if (const auto *offset = std::get_if<PaneOffset>(&*target))
+        return resolve_context_pane_target(invocation, *offset);
+    const auto pane = std::get<PaneId>(*target);
     const auto attached =
         commands::invoking_client_session(invocation.server, invocation.context.client);
     if (!attached)
@@ -97,7 +132,7 @@ Result<ResolvedPaneTarget> resolve_pane_target(commands::CommandInvocation &invo
                 const auto panes = ListPanes::execute(invocation.server, {link.window});
                 if (!panes)
                     return std::unexpected(panes.error());
-                const auto found = std::ranges::find(*panes, *pane, &PaneSnapshot::id);
+                const auto found = std::ranges::find(*panes, pane, &PaneSnapshot::id);
                 if (found != panes->end())
                     observed = *found;
             }

@@ -114,7 +114,7 @@ Result<commands::CommandTarget> resolve_hook_target(commands::CommandInvocation 
         }
     }
     if (text && text->starts_with('%')) {
-        const auto pane = parse_pane_target(*text);
+        const auto pane = parse_pane_id(*text);
         if (!pane)
             return std::unexpected(
                 TmuxError{TmuxErrorCode::invalid_argument, "invalid hook pane target"});

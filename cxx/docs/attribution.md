@@ -174,6 +174,14 @@ no live current target or attachment applies. Owned tmux 3.4 and 3.7 comparisons
 verify that omitted pane targets retain the queued membership and pane across
 waits and another client's selection changes.
 
+Relative pane offsets reference `cmd_find_get_pane_with_window` in `cmd-find.c`
+and `window_pane_next_by_number`/`window_pane_previous_by_number` in `window.c`
+at both pinned releases. C++ uses the resolved window's live active pane and
+logical order, reducing the offset before lookup. Owned comparisons verify
+wrapping, no-op context preservation, and linked membership across waits.
+Malformed, zero, and oversized counts are rejected; the pinned releases can
+silently retain their active pane for these inputs.
+
 Stable command-item insertion and stored failure-group removal follow
 `cmdq_insert_after`, `cmdq_get_command`, `cmdq_remove_group`, and `cmdq_next`
 in `cmd-queue.c` at the same pinned revisions. The C++ queue uses owned lists,

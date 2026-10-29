@@ -2,6 +2,7 @@
 
 #include "commands/command_description.hpp"
 #include "pane/copy_mode.hpp"
+#include "pane/pane_target.hpp"
 
 #include <tmux_cxx/client/operations/list_clients.hpp>
 #include <tmux_cxx/pane/operations/enter_copy_mode.hpp>
@@ -17,7 +18,7 @@ namespace tmux_cxx {
 struct CopyModeCommand {
     /** @brief Retain optional pane selection until the entry command executes. */
     struct Request {
-        std::optional<PaneId> pane; ///< Exact pane identity, or the live command default.
+        std::optional<PaneTarget> target; ///< Exact identity, active-pane offset, or live default.
     };
     static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate stock spelling.
     static constexpr std::array operations{
@@ -27,15 +28,15 @@ struct CopyModeCommand {
     /** @brief Capture and selection guarantees exposed by copy-mode entry. */
     static constexpr std::array<std::string_view, 4> notes{
         copy_mode_capture_support, copy_mode_selection_support, copy_mode_reflow_support,
-        "copy-mode accepts an optional exact percent-prefixed pane target; omission uses live "
-        "queued context, client attachment, then session activity; other flags are unsupported"};
+        pane_target_support};
     static constexpr commands::CommandDescription description{.name = "copy-mode",
-                                                              .syntax = "copy-mode [-t %pane]",
+                                                              .syntax =
+                                                                  "copy-mode [-t target-pane]",
                                                               .aliases = aliases,
                                                               .operations = operations,
                                                               .notes = notes};
     ///< Stock spelling and shared operation dependency.
-    /** @brief Accept an omitted or exact percent-prefixed pane target before entry effects. */
+    /** @brief Accept an optional pane target before entry effects. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Enter shared pane mode and return no command-stream output. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,

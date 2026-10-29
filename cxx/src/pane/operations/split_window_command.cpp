@@ -15,7 +15,7 @@ TmuxError split_window_syntax_error() {
 
 Result<SplitWindowCommand::Request>
 SplitWindowCommand::read(std::span<const std::string> arguments) {
-    std::optional<PaneId> pane;
+    std::optional<PaneTarget> target;
     std::optional<PaneSplitOrientation> explicit_orientation;
     std::optional<std::string> command;
     bool zoom_new_pane = false;
@@ -37,11 +37,11 @@ SplitWindowCommand::read(std::span<const std::string> arguments) {
             continue;
         }
         if (argument == "-t") {
-            if (pane || ++index == arguments.size()) {
+            if (target || ++index == arguments.size()) {
                 return std::unexpected(split_window_syntax_error());
             }
-            pane = parse_pane_target(arguments[index]);
-            if (!pane) {
+            target = parse_pane_target(arguments[index]);
+            if (!target) {
                 return std::unexpected(split_window_syntax_error());
             }
             continue;
@@ -51,13 +51,13 @@ SplitWindowCommand::read(std::span<const std::string> arguments) {
         }
         command = argument;
     }
-    return Request{pane, explicit_orientation.value_or(PaneSplitOrientation::top_bottom),
+    return Request{target, explicit_orientation.value_or(PaneSplitOrientation::top_bottom),
                    command.value_or("/bin/sh"), zoom_new_pane};
 }
 
 Result<commands::CommandOutcome>
 SplitWindowCommand::execute(commands::CommandInvocation &invocation, Request request) {
-    auto target = resolve_pane_target(invocation, request.pane);
+    auto target = resolve_pane_target(invocation, request.target);
     if (!target)
         return std::unexpected(target.error());
     auto split =

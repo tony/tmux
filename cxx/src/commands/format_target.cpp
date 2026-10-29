@@ -256,7 +256,7 @@ Result<FormatWindowTarget> resolve_format_target(const FormatTargets &targets,
         return resolve_window_identity(targets, WindowId{*identity});
     }
     if (target && target->starts_with('%')) {
-        const auto pane = parse_pane_target(*target);
+        const auto pane = parse_pane_id(*target);
         if (!pane) {
             return std::unexpected(
                 TmuxError{TmuxErrorCode::invalid_argument, "invalid pane target identity"});

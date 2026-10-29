@@ -76,6 +76,17 @@ synthesize `-t` flags. Copy commands preserve the caller's default and shared
 selection; `send-keys -X` checks mode state and applies its prepared action to
 the same resolved pane.
 
+These pane adapters retain `PaneTarget` values: exact identities or signed
+`PaneOffset` values. `:.+[N]` and `:.-[N]` use the resolved window's active pane,
+not the retained pane, and wrap through logical pane order. Omitted `N` means
+one; explicit counts must be decimal values in `1..2147483647`. Counts reduce
+by the pane count before lookup. A retired queued pane invalidates the entire
+default before offset lookup, even when the window survives. Resolving an
+offset copies the resulting pane into the resolved membership without changing
+caller context; selection and split adapters retain their existing update rules.
+The strict count grammar rejects malformed, zero, and oversized offsets before
+effects. The pinned stock releases can treat these invalid counts as no-ops.
+
 `next-layout`, `previous-layout`, and `select-layout` accept omitted window
 targets. They share `resolve_default_command_target` with the pane adapters,
 discarding a queued target whose pane has disappeared while its

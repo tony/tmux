@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/command_description.hpp"
+#include "pane/pane_target.hpp"
 #include <tmux_cxx/client/operations/list_clients.hpp>
 #include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/pane/operations/select_pane.hpp>
@@ -15,8 +16,8 @@ namespace tmux_cxx {
 struct SelectPaneCommand {
     /** @brief Resolve optional pane selection only when its command executes. */
     struct Request {
-        std::optional<PaneId> pane; ///< Exact pane identity, or the live command default.
-        bool preserve_zoom;         ///< Preserve existing zoom when changing active panes.
+        std::optional<PaneTarget> target; ///< Exact identity, active-pane offset, or live default.
+        bool preserve_zoom;               ///< Preserve existing zoom when changing active panes.
     };
     /** @brief Declared alternate stock spelling for this command. */
     static constexpr std::array<std::string_view, 1> aliases{"selectp"};
@@ -26,17 +27,15 @@ struct SelectPaneCommand {
         ListPanes::description.id}; ///< Required selection and pre-mutation target observations.
     /** @brief Target and zoom guarantees shared with pane selection. */
     static constexpr std::array<std::string_view, 2> notes{
-        "select-pane -Z preserves existing zoom; explicit targets require exact percent-prefixed "
-        "pane identities; other flags are unsupported",
-        "omitted pane targets use live queued context, client attachment, then session activity"};
+        "select-pane -Z preserves existing zoom; other flags are unsupported", pane_target_support};
     /** @brief Borrowed spellings and the required pane operation identity. */
-    static constexpr commands::CommandDescription description{.name = "select-pane",
-                                                              .syntax =
-                                                                  "select-pane [-Z] [-t %pane]",
-                                                              .aliases = aliases,
-                                                              .operations = operations,
-                                                              .notes = notes};
-    /** @brief Parse an optional exact pane target and zoom preservation flag. */
+    static constexpr commands::CommandDescription description{
+        .name = "select-pane",
+        .syntax = "select-pane [-Z] [-t target-pane]",
+        .aliases = aliases,
+        .operations = operations,
+        .notes = notes};
+    /** @brief Parse an optional pane target and zoom preservation flag. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Select a changed pane and replace its command default when membership is resolved.
      * @details Already-active selection preserves current; changed ambiguous membership clears it.
