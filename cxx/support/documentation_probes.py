@@ -56,6 +56,21 @@ std::move_only_function<int()> continuation() {
 }
 """
 
+TEST_SOURCE = r"""
+#include <gtest/gtest.h>
+/** @brief Supply the fixture type required by a named test body. */
+class Fixture : public ::testing::Test {};
+/** @brief Supply values required by a parameterized test body. */
+class Parameterized : public ::testing::TestWithParam<int> {};
+/** @brief Verify ordinary test bodies remain visible to documentation checks. */
+TEST(Ordinary, Body) { EXPECT_TRUE(true); }
+/** @brief Verify fixture test bodies remain visible to documentation checks. */
+TEST_F(Fixture, Body) { EXPECT_TRUE(true); }
+/** @brief Verify parameterized test bodies remain visible to documentation checks. */
+TEST_P(Parameterized, Body) { EXPECT_TRUE(true); }
+INSTANTIATE_TEST_SUITE_P(Values, Parameterized, ::testing::Values(1, 2));
+"""
+
 
 def native_probe(source: str, expected: str | None) -> None:
     """Require a valid C++23 fixture to pass or fail for its specified documentation defect."""
@@ -64,7 +79,7 @@ def native_probe(source: str, expected: str | None) -> None:
     path = directory / "callables.cpp"
     path.write_text(source)
     records = json.loads((ROOT / "_build/dev/compile_commands.json").read_text())
-    baseline = next(r for r in records if r["file"].endswith("src/protocol/native/framing.cpp"))
+    baseline = next(r for r in records if r["file"].endswith("tests/cpp/tmux_protocol_test.cpp"))
     record = dict(
         directory=baseline["directory"],
         file=str(path),
@@ -302,10 +317,15 @@ def compiler_flags_cache_probe() -> None:
 def main() -> None:
     """Prove C++23 extraction and reject missing, malformed, or bloated contracts."""
     native_probe(SOURCE, None)
+    native_probe(TEST_SOURCE, None)
+    for kind in ("ordinary", "fixture", "parameterized"):
+        brief = f"/** @brief Verify {kind} test bodies remain visible to documentation checks. */"
+        native_probe(TEST_SOURCE.replace(brief, ""), "missing brief")
     entrypoint_probe()
     generated_contract_probe()
     compiler_flags_cache_probe()
     doxygen_probe(SOURCE, "positive", None)
+    doxygen_probe(SOURCE + TEST_SOURCE, "test-bodies", None)
     briefs = (
         "Return a terminal count through an explicit result.",
         "Preserve the terminal count before static conversion.",
@@ -384,7 +404,7 @@ def main() -> None:
         json.dumps(
             dict(
                 passed=True,
-                missing=["public", "private", "static", "lambda"],
+                missing=["public", "private", "static", "lambda", "TEST", "TEST_F", "TEST_P"],
                 negative=[
                     "ambiguous overload",
                     "unresolved reference",

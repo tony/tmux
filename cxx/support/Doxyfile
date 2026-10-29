@@ -31,6 +31,9 @@ INCLUDE_PATH = include src
 MACRO_EXPANSION = YES
 EXPAND_ONLY_PREDEF = YES
 PREDEFINED = "NB_MODULE(name,module)=void initialize_python(nanobind::module_ &module)" \
-             "TEST(suite,name)=void suite##name()"
+             "TEST(suite,name)=void suite##name()" \
+             "TEST_F(suite,name)=void suite##name()" \
+             "TEST_P(suite,name)=void suite##name()" \
+             "INSTANTIATE_TEST_SUITE_P(prefix,suite,...)="
 CLANG_ASSISTED_PARSING = NO
 HAVE_DOT = NO

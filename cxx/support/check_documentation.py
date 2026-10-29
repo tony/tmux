@@ -182,7 +182,10 @@ def translation_unit_inventory(
                 if cursor.kind != CursorKind.LAMBDA_EXPR and not tokens:
                     source = path.read_bytes()[cursor.location.offset : cursor.location.offset + 20]
                     authored_body = cursor.is_definition() and (
-                        (cursor.spelling == "TestBody" and source.startswith(b"TEST("))
+                        (
+                            cursor.spelling == "TestBody"
+                            and source.startswith((b"TEST(", b"TEST_F(", b"TEST_P("))
+                        )
                         or (
                             cursor.spelling.endswith("exec_impl")
                             and source.startswith(b"NB_MODULE(")
