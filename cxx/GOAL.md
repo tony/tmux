@@ -133,9 +133,16 @@ upstream master exceeded the unchanged 300-second budget at 409 of 437 outputs;
 resumed coverage and the other configured gates passed. The rebase preserved
 the C++ subtree. Diagnostic classification, input freshness, and complete
 coverage remain checked. The [latest checkpoint](docs/progress.md#latest-upstream-rebase-checkpoint)
-retains the failed cold run separately from its continuation. Resolve the
-remaining analysis cost before adding H4 behavior or tests; keep every source,
-check, and budget.
+retains the failed cold run separately from its continuation.
+
+Named control-client departure cases now preserve the four existing scenarios
+while reducing sampled compiler/analyzer CPU median from 36.46 to 25.82 seconds.
+Documentation inventory covers ordinary, fixture, and parameterized test bodies.
+All eight configured gates pass for these changes, including a complete cold
+analysis in 281.98 seconds. The
+[departure checkpoint](docs/progress.md#control-departure-analysis-checkpoint)
+retains earlier cold failures and the limited timing margin. Continue H4 with
+every source, check, and budget preserved.
 
 H4 implementation order:
 

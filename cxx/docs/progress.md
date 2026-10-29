@@ -3744,3 +3744,51 @@ analysis CPU time from 17.33 to 19.58 seconds across three alternating pairs;
 the candidate is rejected. Research sources S46–S50 retain the measurements,
 code, and limitations outside committed history. No analyzer policy, test,
 runtime source, worker count, or budget changed. H4 and H5 remain unfinished.
+
+## Control departure analysis checkpoint
+
+Commit `7e215685c` names the existing four control-client departure cases by
+framing and attachment state. The assertions and scenarios remain unchanged.
+Three alternating comparisons reduce combined compiler/analyzer CPU median
+from 36.46 to 25.82 seconds with the same 50 distinct diagnostics. All four
+cases reject an inverted departure assertion; controlled optional-access and
+fatal path defects remain detectable inside parameterized bodies.
+
+Commit `e36cd159b` includes ordinary, fixture, and parameterized test bodies in
+the callable inventory and Doxygen extraction. Positive and missing-brief
+probes cover all three forms. The naming callback has its own documented
+function, outside macro registration scaffolding.
+
+Commit `d5d3b69e5` restores the locked legacy fixture from a dated Ubuntu
+snapshot after its archive disappeared from the live mirror. Package version,
+archive hash, and executable hash remain unchanged. Bootstrap restores the
+removed local environment and build tools.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Recovery cold analysis | FAIL: deadline at 431/437 outputs | 300.22 |
+| Resumed recovery analysis | PASS: complete coverage | 55.04 |
+| Development CTest | PASS: 475 entries | 26.24 |
+| Mid: native, bindings, typing, generation, formatting | PASS | 18.83 |
+| Cold documentation inventory and coverage probes | PASS | 160.46 |
+| Cold analysis and consumers | PASS: 434 sources and 3 caches | 281.98 |
+| Native and binding sanitizers | PASS | 279.45 |
+| Protocol, terminal, and format fuzzing | PASS | 5.33 |
+| Installed Python and Node consumers | PASS | 138.79 |
+| Independent source build and installed C++ consumers | PASS | 216.52 |
+
+All eight passing gates used unchanged inputs matching the committed test and
+documentation changes. The sanitizer build first needed its documented
+configure step. The complete cold pass rebuilt every authored object and
+header cache; its 18-second margin does not establish dependable timing.
+Paired measurements support local savings, but changing host conditions
+prevent attributing the full-gate difference to this test change alone.
+Earlier failures remain recorded. Alternate compiler presets were not rerun
+for this test and documentation increment.
+
+Evidence is retained under `_build/recovery-20261029/` and
+`_build/analysis-investigation/control-case-20261029/`. Research sources
+S51–S55 preserve the comparisons and limits; raw studies remain uncommitted.
+Nothing was pushed. Continue the remaining command hooks, explicit firing,
+key-command admissions, and public hook diagnostics under H4/H5. The full
+implementation objective remains active.
