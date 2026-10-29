@@ -4075,3 +4075,48 @@ Earlier failures and the unchanged five-minute budget remain recorded.
 Terminal key FIFO integration, default command definitions, mutable table
 ownership, stock adapters, typed binding operations, wider hooks, and the
 complete application goal remain open. Raw studies remain uncommitted.
+
+## Ordered terminal key checkpoint
+
+Terminal keys now join the invoking client's FIFO before table or target lookup.
+Earlier commands and their descendants finish first; key command bodies insert
+before later admissions. Callbacks retain client and key identities, while the
+client owns the decoded records and raw bytes. Prompt editing can consume those
+bytes during a waiting root, including one in another queue. Ordinary suffix
+input retains that root's completion boundary.
+
+Admission is bounded to 64 decoded keys per readiness turn and 64 KiB of raw
+input, including queued keys. ASCII batching cannot cross admission bursts.
+Rejected admission wakes when capacity returns; a full queue rejects an
+executing key's command body without waiting on itself. PTY pressure suspends
+whole keys while other clients progress. Departure discards input without
+reusing identities retained by old callbacks.
+
+The original regression split the old window before an earlier waiting
+selection completed. It now splits the selected window before later commands.
+Review also exposed a prompt readiness spin, proved by a failing regression;
+consuming prompt input now retires that readiness. Existing tmux 3.4 and 3.7
+tests caught an error overlay obscuring later pane output. Message dismissal
+now follows command-root completion, with the existing test deadlines retained.
+Independent review has no remaining blocking findings for this increment.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 20.69 |
+| Development CTest | PASS: 494 entries | 24.35 |
+| Dependency-current analysis and installed consumers | PASS | 147.80 |
+| Documentation and coverage probes | PASS | 163.69 |
+| Native and binding sanitizers | PASS | 152.04 |
+| Protocol, terminal, and format fuzzing | PASS | 5.36 |
+| Installed Python and Node consumers | PASS | 72.24 |
+| Independent source build and installed C++ consumers | PASS | 139.69 |
+| GCC and C++26 checks | PASS: 494 entries each | 205.30 |
+
+Analysis covers 439 authored sources and three header caches. This incremental
+run does not establish dependable cold-budget headroom; earlier failures and
+the unchanged five-minute budget remain recorded. Two misplaced lambda briefs
+failed documentation coverage before correction; no coverage rule was relaxed.
+
+Default command definitions, mutable key tables, startup binding replacement,
+stock adapters, typed inspection, wider hooks, and the complete application
+objective remain open. Raw studies remain uncommitted; nothing was pushed.

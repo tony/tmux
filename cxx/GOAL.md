@@ -237,24 +237,27 @@ targets in the command adapters at execution; preserve hook-visible arguments
 instead of fabricating explicit targets. Validate prerequisites at startup and
 prepare default command definitions once.
 
-The bounded queue prerequisite is implemented: move-owned callbacks retain
-their FIFO position, inserted descendants, suspension, cancellation, and
-independent failure ownership. Terminal key routing still needs to use it.
-Keep prompt suffix bytes available while an editor's command root waits;
-opaque per-key captures must not strand input behind that waiting root.
+The bounded queue prerequisite and terminal integration are implemented.
+Ordinary keys enter the client FIFO before binding and target lookup; their
+command bodies insert before later admissions. Client-owned decoded records
+keep prompt input available through waiting roots. Tests cover earlier waiting
+selection, later admissions, batch boundaries, decoder deadlines, cancellation,
+reattachment, queue capacity, and independent PTY progress. Real stock clients,
+both bindings, installed consumers, and all configured checks pass. The
+[ordered-key checkpoint](docs/progress.md#ordered-terminal-key-checkpoint)
+records the evidence and the remaining runtime-table work.
 
 Continue implementation and verification in this order:
 
-1. Ordered key callbacks: earlier startup replacement/selection, later
-   admissions, prompts, queue pressure, departure, and independent progress.
-2. Default command definitions: preserve every existing key's arguments,
+1. Default command definitions: preserve every existing key's arguments,
    supported effect, target ownership, mode behavior, and after-hook regressions.
-3. Mutable table ownership: atomic replacement/removal, retained definitions,
+2. Mutable table ownership: atomic replacement/removal, retained definitions,
    same-name recreation, root removal, bounded snapshots, and stale client IDs.
-4. Stock adapters and generated Python/Node interfaces: prove prefix, root,
+   Prove startup binding replacement precedes already-admitted key lookup.
+3. Stock adapters and generated Python/Node interfaces: prove prefix, root,
    both copy-mode tables, custom-table selection, self-rebinding, and waiting
    definitions through the shared C++ server and installed products.
-5. Independent review and all configured gates within the existing budgets.
+4. Independent review and all configured gates within the existing budgets.
 
 The first runtime slice must support complete replacement bodies, individual and
 whole-table removal, client table selection, and typed inspection. Repeat
