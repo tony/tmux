@@ -176,6 +176,8 @@ the [window-key checkpoint](docs/progress.md#window-key-command-checkpoint)
 retains the analysis overrun and the verified structural correction.
 Runtime key-table assignment/removal, retained definitions after replacement,
 and ordering behind earlier startup commands remain required H4 work.
+The [runtime-key design checkpoint](docs/progress.md#runtime-key-design-checkpoint)
+records the measured ownership and ordering contract; implementation is pending.
 
 H4 implementation order:
 
@@ -196,6 +198,71 @@ H4 implementation order:
    automatic after-hook suppression, server-queue event suppression, and
    explicit firing independently, including resumed continuations. Compare
    both stock releases before declaring each supported behavior.
+
+### Runtime key-table implementation contract
+
+Keep `KeyBindingRegistry` construction-only and freeze supported startup
+assignments into `DefaultKeyBindingCatalog`. Reserve `key_table::KeyTable`
+for mutable table state. `ServerKeyTables` owns current name lookup, while
+`ClientKeyInput` retains its selected table object. A binding owns one reusable
+`commands::CommandList`, a normalized key, and its declared metadata.
+
+Seed live defaults once. Removing a binding never restores its default.
+Removing the last custom binding can remove the table's name while a client
+retains the old empty object; recreating that name must not alias it. Whole-table
+removal drops the name before resetting clients selecting that exact object.
+Removing root therefore gives those clients a fresh empty root. Prepare fallback
+allocation and validate resource bounds before publishing this transition.
+Account for client-retained tables as well as named tables and queued bodies.
+
+Put ordinary decoded keys into the invoking client's FIFO before resolving
+their table, binding, or target. Earlier commands and inserted descendants run
+first; later admissions cannot overtake the key. A move-owned queue callback
+provides this ordering boundary without key-specific branches in the queue.
+The client adapter resolves state at execution and inserts retained binding
+commands before later FIFO work. Keep prompt editing immediate while its root
+waits, preserve effect-free admission backpressure, and cancel owned input on
+client departure. Waiting commands must leave other clients and PTYs responsive.
+
+Use registered `BindKey`, `UnbindKey`, `RemoveKeyTable`, and `ReadKeyTables`
+operations in `key_table/operations/`. Keep `SelectClientKeyTable` with client
+operations. Stock `bind-key`, `unbind-key`, `list-keys`, and `switch-client -T`
+adapters share those operations with typed Python and Node methods. Return
+copied, server-qualified snapshots and canonical command arguments; never
+expose table references or registration builders through bindings.
+
+Convert existing direct default actions to retained canonical command lists
+before claiming uniform inspection or after-hook behavior. Resolve omitted
+targets in the command adapters at execution; preserve hook-visible arguments
+instead of fabricating explicit targets. Validate prerequisites at startup and
+prepare default command definitions once.
+
+Implement and verify in this order:
+
+1. Ordered key callbacks: earlier startup replacement/selection, later
+   admissions, prompts, queue pressure, departure, and independent progress.
+2. Default command definitions: preserve every existing key's arguments,
+   supported effect, target ownership, mode behavior, and after-hook regressions.
+3. Mutable table ownership: atomic replacement/removal, retained definitions,
+   same-name recreation, root removal, bounded snapshots, and stale client IDs.
+4. Stock adapters and generated Python/Node interfaces: prove prefix, root,
+   both copy-mode tables, custom-table selection, self-rebinding, and waiting
+   definitions through the shared C++ server and installed products.
+5. Independent review and all configured gates within the existing budgets.
+
+The first runtime slice must support complete replacement bodies, individual and
+whole-table removal, client table selection, and typed inspection. Repeat
+timers, `Any`, mouse routing, note-only updates, and quiet failures retain their
+separate requirements; reject unsupported forms before effects. Note-only
+behavior differs between 3.4 and 3.7. Quiet unbinding can discard a group tail
+while suppressing diagnostics and retaining a zero process exit status. Listing
+also has release-sensitive presentation. Declare supported behavior without
+turning those differences into ambiguous native results.
+
+These are separate implementation commits within H4, not separate claims of
+complete key-table support. Wider after-hooks, resumed hook suppression, H5,
+and the complete application objective remain required. This work does not
+require a stdexec dependency.
 
 ## Verified checkpoint: client command prompt
 

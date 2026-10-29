@@ -3996,3 +3996,35 @@ Raw studies remain uncommitted and nothing was pushed. Runtime configurable
 key tables, replacement/removal semantics, ordering behind earlier startup
 commands, wider after-hooks, resumed hook suppression, public diagnostics,
 H4/H5 completion, and the full multiplexer objective remain open.
+
+## Runtime key design checkpoint
+
+Runtime key-table implementation remains pending. Sixteen owned reference
+scenarios on tmux 3.4 and 3.7 establish the next ownership and ordering contract.
+They cover atomic assignment, pending replacement/removal, client-retained
+tables after name reuse, startup FIFO ordering, both copy-mode tables, and
+root removal. Terminal cases restore their clients normally. Debug-log events
+prove the startup keys entered the blocked queue before its wait was released.
+
+The planned model separates `DefaultKeyBindingCatalog`, live `KeyTable`
+objects, `ServerKeyTables` name lookup, and client-held table identity. Key
+callbacks resolve bindings at their FIFO position and insert retained command
+definitions before later work. Registered operations supply stock commands and
+typed Python/Node interfaces. The implementation sequence is in `GOAL.md`.
+
+Independent design review identified incorrect root-removal ordering in the
+draft. The corrected contract removes name lookup before clients resolve their
+fallback. Two additional reference cases prove that deleted root bindings stay
+inactive and existing clients observe the replacement root. The reviewer found
+no remaining material planning questions.
+
+The comparison also records release differences in note-only updates and
+listing presentation. Quiet unbinding can return process status zero while
+discarding its group's remaining commands. Initial probe assumptions about
+exit status and singleton stdout are retained separately from the successful
+bulk-listing observations. These are reference findings, not C++ feature tests.
+
+Research sources S45–S54 retain source pins, binary hashes, probe source, and
+observations. Raw studies remain uncommitted. Production code and the previous
+implementation qualification are unchanged; this checkpoint adds a source-backed
+design contract without claiming runtime key-table support or full tmux parity.
