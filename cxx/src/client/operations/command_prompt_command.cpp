@@ -16,8 +16,8 @@
 
 #include "client/operations/command_prompt_command.hpp"
 
+#include "client/attached_client_selection.hpp"
 #include "client/client_command_output.hpp"
-#include "client/prompt_client_selection.hpp"
 #include "commands/command_list.hpp"
 
 namespace tmux_cxx {
@@ -34,7 +34,8 @@ CommandPromptCommand::execute(commands::CommandInvocation &invocation, Request) 
     if (!invocation.command_catalog)
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                          "command-prompt requires the command catalog"});
-    const auto client = PromptClientSelection::resolve(invocation.server, invocation.context);
+    const auto client =
+        AttachedClientSelection::resolve_terminal(invocation.server, invocation.context);
     if (!client)
         return std::unexpected(client.error());
     auto completion = invocation.completion();

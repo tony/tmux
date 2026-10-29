@@ -1,10 +1,10 @@
+#include "client/attached_client_selection.hpp"
 #include "client/client_command_output.hpp"
 #include "client/client_command_queue.hpp"
 #include "client/client_key_input.hpp"
 #include "client/client_terminal_routing.hpp"
 #include "client/client_view_refresh.hpp"
 #include "client/operations/open_client_prompt.hpp"
-#include "client/prompt_client_selection.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_queue.hpp"
 #include "platform/posix/owned_fd.hpp"
@@ -169,8 +169,9 @@ TEST(PromptClientSelection, PrefersInvokingTerminalAndEligibleFallback) {
     const auto second = attach_prompt_terminal(server, second_session->id);
     ASSERT_TRUE(first);
     ASSERT_TRUE(second);
-    EXPECT_EQ(PromptClientSelection::resolve(server, {}).value(), second->client);
-    EXPECT_EQ(PromptClientSelection::resolve(server, {first->client}).value(), first->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), second->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {first->client}).value(),
+              first->client);
 
     const auto control = StockClientLifecycle::accept(server);
     ASSERT_TRUE(control);
@@ -180,14 +181,18 @@ TEST(PromptClientSelection, PrefersInvokingTerminalAndEligibleFallback) {
         protocol::tmux::ConnectionMode::control);
     ASSERT_TRUE(StockClientLifecycle::identify_command(server, *control, std::move(compatibility)));
     ASSERT_TRUE(server.attach_client(*control, first_session->id));
-    EXPECT_EQ(PromptClientSelection::resolve(server, {*control}).value(), first->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {*control}).value(), first->client);
+    EXPECT_EQ(AttachedClientSelection::resolve(server, {*control}).value(), *control);
+    EXPECT_EQ(AttachedClientSelection::resolve(server, {}).value(), *control);
 
     const auto unattached = server.create_session("unattached", "/bin/cat");
     ASSERT_TRUE(unattached);
-    EXPECT_EQ(PromptClientSelection::resolve(server, {}).value(), second->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), second->client);
+    EXPECT_EQ(AttachedClientSelection::resolve(server, {}).value(), *control);
     const auto unidentified = StockClientLifecycle::accept(server);
     ASSERT_TRUE(unidentified);
-    EXPECT_EQ(PromptClientSelection::resolve(server, {*unidentified}).value(), second->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {*unidentified}).value(),
+              second->client);
 }
 
 /** @brief Accepted input, attachment, and resumption change activity; resize and deferred input do
@@ -204,7 +209,7 @@ TEST(PromptClientSelection, UsesAcceptedActivityInsteadOfEntityRevisions) {
     ASSERT_TRUE(first);
     ASSERT_TRUE(second);
     ASSERT_TRUE(third);
-    EXPECT_EQ(PromptClientSelection::resolve(server, {}).value(), third->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), third->client);
 
     const auto catalogs = build_server_api_catalogs();
     const auto prefixes = server.session_prefix_keys(first_session->id);
@@ -218,28 +223,28 @@ TEST(PromptClientSelection, UsesAcceptedActivityInsteadOfEntityRevisions) {
         input.route_pending(server, first->client, selection, *prefixes, 0, catalogs->key_tables)
             .value(),
         key_table::KeyBindingEffect::client_selection_unchanged);
-    EXPECT_EQ(PromptClientSelection::resolve(server, {}).value(), third->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), third->client);
     ASSERT_EQ(
         input.route_pending(server, first->client, selection, *prefixes, 1, catalogs->key_tables)
             .value(),
         key_table::KeyBindingEffect::pane_program_input_changed);
-    EXPECT_EQ(PromptClientSelection::resolve(server, {}).value(), first->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), first->client);
 
     ASSERT_TRUE(server.resize_client(second->client));
-    EXPECT_EQ(PromptClientSelection::resolve(server, {}).value(), first->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), first->client);
     ASSERT_TRUE(StockClientLifecycle::resume(server, second->client));
-    EXPECT_EQ(PromptClientSelection::resolve(server, {}).value(), second->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), second->client);
     ASSERT_TRUE(server.attach_client(first->client, first_session->id));
-    EXPECT_EQ(PromptClientSelection::resolve(server, {}).value(), first->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), first->client);
     SessionActivity::record(server, second_session->id);
-    EXPECT_EQ(PromptClientSelection::resolve(server, {}).value(), third->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), third->client);
 }
 
 /** @brief Departure removes eligibility and a stale invoking identity cannot silently target
  * another client. */
 TEST(PromptClientSelection, RevalidatesInvokingAndSelectedClients) {
     Server server;
-    const auto missing = PromptClientSelection::resolve(server, {});
+    const auto missing = AttachedClientSelection::resolve_terminal(server, {});
     ASSERT_FALSE(missing);
     EXPECT_EQ(missing.error().code, TmuxErrorCode::not_found);
     const auto session = server.create_session("retained", "/bin/cat");
@@ -249,14 +254,15 @@ TEST(PromptClientSelection, RevalidatesInvokingAndSelectedClients) {
     ASSERT_TRUE(first);
     ASSERT_TRUE(second);
     ASSERT_TRUE(server.detach_client(second->client));
-    EXPECT_EQ(PromptClientSelection::resolve(server, {second->client}).value(), first->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {second->client}).value(),
+              first->client);
     StockClientLifecycle::disconnect(server, second->client);
-    const auto disconnected = PromptClientSelection::resolve(server, {second->client});
+    const auto disconnected = AttachedClientSelection::resolve_terminal(server, {second->client});
     ASSERT_FALSE(disconnected);
     EXPECT_EQ(disconnected.error().code, TmuxErrorCode::not_found);
-    EXPECT_EQ(PromptClientSelection::resolve(server, {}).value(), first->client);
+    EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), first->client);
     ASSERT_TRUE(server.kill_session(session->id));
-    EXPECT_FALSE(PromptClientSelection::resolve(server, {first->client}));
+    EXPECT_FALSE(AttachedClientSelection::resolve_terminal(server, {first->client}));
 }
 /** @brief Keep same-read suffix keys behind queued opening, editing, and submitted commands. */
 TEST(CommandPrompt, RoutesOwnedTerminalInputThroughItsCommandRoot) {

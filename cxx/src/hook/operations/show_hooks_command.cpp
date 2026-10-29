@@ -64,7 +64,7 @@ Result<ShowHooksCommand::Request> ShowHooksCommand::read(std::span<const std::st
 
 Result<commands::CommandOutcome> ShowHooksCommand::execute(commands::CommandInvocation &invocation,
                                                            Request request) {
-    const auto owner = resolve_hook_command_target(
+    const auto owner = resolve_hook_assignment_owner(
         invocation, request.target,
         request.hook ? std::optional<std::string_view>{request.hook->name} : std::nullopt);
     if (!owner)

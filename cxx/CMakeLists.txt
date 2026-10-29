@@ -283,7 +283,7 @@ add_library(tmux_cxx_server STATIC
   src/session/session_activity.cpp src/session/session_selection.cpp
   src/client/client.cpp src/client/client_terminal.cpp src/client/client_terminal_routing.cpp
   src/client/client_key_input.cpp
-  src/client/client_activity.cpp src/client/prompt_client_selection.cpp
+  src/client/client_activity.cpp src/client/attached_client_selection.cpp
   src/client/client_prompt.cpp src/client/prompt_history.cpp
   src/client/client_status.cpp src/client/prompt_edit.cpp
   src/client/operations/open_client_prompt.cpp
@@ -350,6 +350,7 @@ add_library(tmux_cxx_server STATIC
   src/hook/register_commands.cpp src/hook/hook_command_arguments.cpp
   src/commands/command_display.cpp
   src/hook/hook_command_target.cpp
+  src/hook/operations/fire_hook.cpp
   src/hook/operations/set_hook_command.cpp src/hook/operations/show_hooks_command.cpp
   src/hook/hook_event.cpp src/hook/hook_invocation.cpp src/hook/format_fields.cpp
   src/hook/hook_diagnostics.cpp src/hook/server_hook_events.cpp

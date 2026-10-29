@@ -18,6 +18,7 @@
 #include "hook/operations/set_hook_command.hpp"
 
 #include "hook/hook_command_target.hpp"
+#include "hook/operations/fire_hook.hpp"
 
 #include <algorithm>
 
@@ -60,14 +61,17 @@ Result<SetHookCommand::Request> SetHookCommand::read(std::span<const std::string
     if (!flags)
         return std::unexpected(flags.error());
     const auto values = arguments.subspan(flags->next);
-    if (values.empty() || values.size() > 2 || (!flags->unset && values.size() != 2))
+    if (values.empty() || values.size() > 2 ||
+        (!flags->unset && !flags->fire && values.size() != 2))
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                          "supported syntax: " + std::string(description.syntax)});
-    auto hook = read_hook_command_name(values.front());
+    auto hook = flags->fire ? Result<HookCommandName>{{values.front(), std::nullopt}}
+                            : read_hook_command_name(values.front());
     if (!hook)
         return std::unexpected(hook.error());
     return Request{std::move(flags->target), std::move(*hook),
-                   flags->unset    ? Action::unset
+                   flags->fire     ? Action::fire
+                   : flags->unset  ? Action::unset
                    : flags->append ? Action::append
                                    : Action::replace,
                    values.size() == 2 ? values[1] : std::string{}};
@@ -75,7 +79,13 @@ Result<SetHookCommand::Request> SetHookCommand::read(std::span<const std::string
 
 Result<commands::CommandOutcome> SetHookCommand::execute(commands::CommandInvocation &invocation,
                                                          Request request) {
-    const auto owner = resolve_hook_command_target(invocation, request.target, request.hook.name);
+    if (request.action == Action::fire) {
+        auto fired = fire_hook(invocation, request.target.text, request.hook.name);
+        if (!fired)
+            return std::unexpected(fired.error());
+        return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
+    }
+    const auto owner = resolve_hook_assignment_owner(invocation, request.target, request.hook.name);
     if (!owner)
         return std::unexpected(owner.error());
     const auto assigned = assign_hook(invocation.server, *owner, std::move(request));

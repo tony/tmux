@@ -43,18 +43,24 @@ HookOwner hook_owner(HookScope scope, SessionId session, WindowId window, PaneId
     std::unreachable();
 }
 
-/** @brief Select an explicit window's most recent containing session when the hook requires session
- * ownership. */
-Result<HookOwner> window_hook_owner(const Server &server, HookScope scope, WindowId window,
-                                    PaneId pane) {
-    if (scope == HookScope::pane)
-        return PaneHooks{pane};
-    if (scope == HookScope::window)
-        return WindowHooks{window};
+/** @brief Select the recent containing session and its current or first matching membership. */
+Result<commands::CommandTarget> window_hook_target(const Server &server, WindowId window,
+                                                   PaneId pane) {
     const auto session = SessionSelection::most_recent(server, window);
     if (!session)
         return std::unexpected(session.error());
-    return SessionHooks{*session};
+    const auto sessions = server.sessions();
+    const auto selected = std::ranges::find(sessions, *session, &SessionSnapshot::id);
+    const auto links = server.window_links(*session);
+    if (!links)
+        return std::unexpected(links.error());
+    auto membership = std::ranges::find(*links, selected->link, &WindowLinkSnapshot::id);
+    if (membership == links->end() || membership->window != window)
+        membership = std::ranges::find(*links, window, &WindowLinkSnapshot::window);
+    if (membership == links->end())
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::not_found, "hook window has no session membership"});
+    return commands::CommandTarget{*session, membership->id, window, pane};
 }
 
 /** @brief Parse one explicit positive window identity without accepting partial or overflowed
@@ -69,9 +75,9 @@ Result<WindowId> hook_window_identity(std::string_view digits) {
 }
 } // namespace
 
-Result<HookOwner> resolve_hook_command_target(commands::CommandInvocation &invocation,
-                                              const HookCommandTarget &target,
-                                              std::optional<std::string_view> name) {
+Result<HookOwner> resolve_hook_assignment_owner(commands::CommandInvocation &invocation,
+                                                const HookCommandTarget &target,
+                                                std::optional<std::string_view> name) {
     HookScope scope = target.pane     ? HookScope::pane
                       : target.window ? HookScope::window
                                       : HookScope::session;
@@ -89,47 +95,54 @@ Result<HookOwner> resolve_hook_command_target(commands::CommandInvocation &invoc
             return GlobalSessionHooks{};
         return GlobalWindowHooks{};
     }
-    if (!target.text && invocation.context.current) {
+    const auto selected = resolve_hook_target(
+        invocation, target.text ? std::optional<std::string_view>{*target.text} : std::nullopt);
+    if (!selected)
+        return std::unexpected(selected.error());
+    return hook_owner(scope, selected->session, selected->window, selected->pane);
+}
+
+Result<commands::CommandTarget> resolve_hook_target(commands::CommandInvocation &invocation,
+                                                    std::optional<std::string_view> text) {
+    if (!text && invocation.context.current) {
         const auto live =
             commands::command_target_is_live(invocation.server, *invocation.context.current);
         if (!live)
             return std::unexpected(live.error());
         if (*live) {
-            const auto &current = *invocation.context.current;
-            return hook_owner(scope, current.session, current.window, current.pane);
+            return *invocation.context.current;
         }
     }
-    if (target.text && target.text->starts_with('%')) {
-        const auto pane = parse_pane_target(*target.text);
+    if (text && text->starts_with('%')) {
+        const auto pane = parse_pane_target(*text);
         if (!pane)
             return std::unexpected(
                 TmuxError{TmuxErrorCode::invalid_argument, "invalid hook pane target"});
         const auto resolved = resolve_pane_target(invocation, *pane);
         if (!resolved)
             return std::unexpected(resolved.error());
-        return window_hook_owner(invocation.server, scope, resolved->pane.window, *pane);
+        return window_hook_target(invocation.server, resolved->pane.window, *pane);
     }
-    if (target.text && target.text->starts_with('@')) {
-        const auto identity = hook_window_identity(std::string_view(*target.text).substr(1));
+    if (text && text->starts_with('@')) {
+        const auto identity = hook_window_identity(text->substr(1));
         if (!identity)
             return std::unexpected(identity.error());
         const auto window = invocation.server.window(*identity);
         if (!window)
             return std::unexpected(window.error());
-        return window_hook_owner(invocation.server, scope, window->id, window->pane);
+        return window_hook_target(invocation.server, window->id, window->pane);
     }
     std::optional<std::uint32_t> pane_index;
     std::optional<SessionWindowTarget> explicit_target;
-    if (target.text) {
-        const std::string_view text = *target.text;
-        const auto colon = text.find(':');
-        const auto dot = colon == text.npos ? text.npos : text.find('.', colon + 1);
-        const auto parsed = parse_session_window_target(text.substr(0, dot));
+    if (text) {
+        const auto colon = text->find(':');
+        const auto dot = colon == text->npos ? text->npos : text->find('.', colon + 1);
+        const auto parsed = parse_session_window_target(text->substr(0, dot));
         if (!parsed)
             return std::unexpected(parsed.error());
         explicit_target = *parsed;
-        if (dot != text.npos) {
-            const auto digits = text.substr(dot + 1);
+        if (dot != text->npos) {
+            const auto digits = text->substr(dot + 1);
             std::uint32_t index = 0;
             const auto [end, error] =
                 std::from_chars(digits.data(), digits.data() + digits.size(), index);
@@ -153,11 +166,13 @@ Result<HookOwner> resolve_hook_command_target(commands::CommandInvocation &invoc
             TmuxError{TmuxErrorCode::not_found, "hook session no longer exists"});
     auto window = selected->window;
     auto pane = selected->pane;
+    auto membership = selected->link;
     if (explicit_target && explicit_target->index) {
         const auto link = resolve_window_link_target(invocation.server, *explicit_target);
         if (!link)
             return std::unexpected(link.error());
         window = link->window;
+        membership = link->id;
         const auto snapshot = invocation.server.window(window);
         if (!snapshot)
             return std::unexpected(snapshot.error());
@@ -172,6 +187,6 @@ Result<HookOwner> resolve_hook_command_target(commands::CommandInvocation &invoc
                 TmuxError{TmuxErrorCode::not_found, "hook pane index no longer exists"});
         pane = (*panes)[*pane_index].id;
     }
-    return hook_owner(scope, *session, window, pane);
+    return commands::CommandTarget{*session, membership, window, pane};
 }
 } // namespace tmux_cxx

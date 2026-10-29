@@ -192,8 +192,15 @@ window fields under the declared tmux 3.4 adaptation.
 Stock renaming expands its replacement format against the targeted session.
 The hook retains the original expression. The registered rename and window
 selection commands accept attached or repeated `-t` values, using the last.
-Other command after-hooks, explicit firing, and public failure diagnostics
-remain unfinished.
+Explicit `set-hook -R` inserts the selected hook members into the caller's
+queue, including inside another hook. It supplies `hook` without inventing
+entity-event or command-argument fields. Members retain their definitions
+across waits and replacement; the caller keeps its own command context.
+Assignment flags and body text are ignored, and brackets remain literal parts
+of the expanded hook name. Unknown names insert no work. Name expansion retains
+resolved target ancestors and attached-client defaults; a failed execution
+target separately falls back to the most recent session.
+Other command after-hooks and public failure diagnostics remain unfinished.
 See [hook contracts](docs/command_execution.md#hook-delivery-follows-the-mutation-boundary)
 for supported events, inheritance, empty states, and storage bounds.
 

@@ -6,6 +6,7 @@
 #include <array>
 #include <charconv>
 #include <limits>
+#include <utility>
 
 namespace tmux_cxx {
 namespace {
@@ -30,6 +31,7 @@ constexpr std::array hook_flags{
 Result<HookCommandArguments> read_hook_command_arguments(std::span<const std::string> arguments,
                                                          HookCommandKind kind) {
     HookCommandArguments parsed;
+    std::array<bool, hook_flags.size()> present{};
     while (parsed.next < arguments.size() && arguments[parsed.next].starts_with('-')) {
         const auto &group = arguments[parsed.next++];
         if (group == "--")
@@ -44,26 +46,8 @@ Result<HookCommandArguments> read_hook_command_arguments(std::span<const std::st
                 (kind == HookCommandKind::inspection && flag->assignment_only))
                 return std::unexpected(
                     TmuxError{TmuxErrorCode::invalid_argument, "unsupported hook flag"});
-            switch (flag->flag) {
-            case HookFlag::global:
-                parsed.target.global = true;
-                break;
-            case HookFlag::window:
-                parsed.target.window = true;
-                break;
-            case HookFlag::pane:
-                parsed.target.pane = true;
-                break;
-            case HookFlag::append:
-                parsed.append = true;
-                break;
-            case HookFlag::unset:
-                parsed.unset = true;
-                break;
-            case HookFlag::fire:
-                return std::unexpected(
-                    TmuxError{TmuxErrorCode::unsupported, "explicit hook firing is unsupported"});
-            case HookFlag::target:
+            present[std::to_underlying(flag->flag)] = true;
+            if (flag->flag == HookFlag::target) {
                 if (index + 1 < group.size()) {
                     parsed.target.text = group.substr(index + 1);
                 } else if (parsed.next < arguments.size()) {
@@ -72,11 +56,16 @@ Result<HookCommandArguments> read_hook_command_arguments(std::span<const std::st
                     return std::unexpected(
                         TmuxError{TmuxErrorCode::invalid_argument, "hook -t requires a target"});
                 }
-                index = group.size();
                 break;
             }
         }
     }
+    parsed.target.global = present[std::to_underlying(HookFlag::global)];
+    parsed.target.window = present[std::to_underlying(HookFlag::window)];
+    parsed.target.pane = present[std::to_underlying(HookFlag::pane)];
+    parsed.append = present[std::to_underlying(HookFlag::append)];
+    parsed.unset = present[std::to_underlying(HookFlag::unset)];
+    parsed.fire = present[std::to_underlying(HookFlag::fire)];
     return parsed;
 }
 

@@ -8,7 +8,11 @@
 namespace tmux_cxx {
 /** @brief Resolve declaration-owned scope and a live stock target without changing entity
  * selection. */
-Result<HookOwner> resolve_hook_command_target(commands::CommandInvocation &invocation,
-                                              const HookCommandTarget &target,
-                                              std::optional<std::string_view> name);
+Result<HookOwner> resolve_hook_assignment_owner(commands::CommandInvocation &invocation,
+                                                const HookCommandTarget &target,
+                                                std::optional<std::string_view> name);
+/** @brief Resolve an exact hook execution target, preserving session-qualified window membership.
+ */
+Result<commands::CommandTarget> resolve_hook_target(commands::CommandInvocation &invocation,
+                                                    std::optional<std::string_view> text);
 } // namespace tmux_cxx

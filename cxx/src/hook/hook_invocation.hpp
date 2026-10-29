@@ -34,12 +34,15 @@ struct CommandHookSubject {
     std::shared_ptr<const commands::CommandArguments> arguments;
     ///< Non-null parsed arguments shared immutably with the triggering command.
 };
+/** @brief Mark explicit firing, which supplies no entity-event or command-argument facts. */
+struct ExplicitHookSubject {};
 /** @brief Own a hook's triggering facts independently of its selected execution context. */
 struct HookInvocation {
     HookDescription description; ///< Declaration backed by static catalog names.
-    std::variant<SessionHookSubject, WindowHookSubject, PaneHookSubject, CommandHookSubject>
+    std::variant<SessionHookSubject, WindowHookSubject, PaneHookSubject, CommandHookSubject,
+                 ExplicitHookSubject>
         subject;
-    ///< Entity events and command arguments remain distinct alternatives.
+    ///< Entity events, command arguments, and explicit firing remain distinct alternatives.
     std::optional<commands::CommandTarget> target; ///< Target captured at the triggering boundary.
     /** @brief Count retained hook text, including terminators, for bounded admission. */
     std::size_t text_bytes() const noexcept;

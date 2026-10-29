@@ -14,36 +14,49 @@
  * OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
-#include "client/prompt_client_selection.hpp"
+#include "client/attached_client_selection.hpp"
 
 #include "client/client.hpp"
 #include "server/state.hpp"
 #include "session/session_selection.hpp"
 
 namespace tmux_cxx {
-bool PromptClientSelection::eligible(const Server &server, const Client &client) {
+bool AttachedClientSelection::eligible(const Server &server, const Client &client,
+                                       bool terminal_only) {
     return client.stock_identification_complete && client.session &&
-           server.state_->sessions.contains(*client.session) && client.terminal &&
-           client.terminal->active();
+           server.state_->sessions.contains(*client.session) &&
+           (!terminal_only || (client.terminal && client.terminal->active()));
 }
 
-Result<void> PromptClientSelection::require_eligible(const Server &server, ClientId client) {
+Result<void> AttachedClientSelection::require_terminal(const Server &server, ClientId client) {
     const auto entry = server.state_->clients.find(client);
     if (entry == server.state_->clients.end())
         return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
-    if (!eligible(server, *entry->second))
+    if (!eligible(server, *entry->second, true))
         return std::unexpected(
             TmuxError{TmuxErrorCode::unsupported, "client has no active ordinary terminal"});
     return {};
 }
 
-Result<ClientId> PromptClientSelection::resolve(const Server &server,
-                                                const commands::CommandContext &context) {
+Result<ClientId> AttachedClientSelection::resolve(const Server &server,
+                                                  const commands::CommandContext &context) {
+    return resolve(server, context, false);
+}
+
+Result<ClientId>
+AttachedClientSelection::resolve_terminal(const Server &server,
+                                          const commands::CommandContext &context) {
+    return resolve(server, context, true);
+}
+
+Result<ClientId> AttachedClientSelection::resolve(const Server &server,
+                                                  const commands::CommandContext &context,
+                                                  bool terminal_only) {
     if (context.client) {
         const auto invoking = server.state_->clients.find(*context.client);
         if (invoking == server.state_->clients.end())
             return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
-        if (eligible(server, *invoking->second))
+        if (eligible(server, *invoking->second, terminal_only))
             return invoking->first;
     }
     const auto session = SessionSelection::most_recent(server);
@@ -51,7 +64,7 @@ Result<ClientId> PromptClientSelection::resolve(const Server &server,
     const Client *preferred = nullptr;
     for (const auto &[id, client] : server.state_->clients) {
         (void)id;
-        if (!eligible(server, *client))
+        if (!eligible(server, *client, terminal_only))
             continue;
         if (!recent || client->activity > recent->activity)
             recent = client.get();
@@ -63,6 +76,8 @@ Result<ClientId> PromptClientSelection::resolve(const Server &server,
         return preferred->id;
     if (recent)
         return recent->id;
-    return std::unexpected(TmuxError{TmuxErrorCode::not_found, "no attached ordinary client"});
+    return std::unexpected(TmuxError{TmuxErrorCode::not_found, terminal_only
+                                                                   ? "no attached ordinary client"
+                                                                   : "no attached client"});
 }
 } // namespace tmux_cxx

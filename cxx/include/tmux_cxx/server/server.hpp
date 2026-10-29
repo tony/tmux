@@ -277,7 +277,7 @@ class Server {
     friend class ClientCommandQueue;
     friend class ClientCommandOutput;
     friend class ClientActivity;
-    friend class PromptClientSelection;
+    friend class AttachedClientSelection;
     friend struct OpenClientPrompt;
     friend struct CommandPromptKeyBinding;
     friend class ClientKeyInput;

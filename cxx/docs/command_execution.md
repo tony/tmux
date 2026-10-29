@@ -4,7 +4,7 @@ Reusable definitions, fresh prepared requests, admission-owned contexts, stable
 queue items, deferred insertion, and bounded literal source-file execution are
 implemented, including server-owned startup configuration and entity hooks.
 `after-rename-session` and `after-select-window` are implemented; other command
-declarations, explicit firing, and full grammar remain pending.
+declarations and full grammar remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -274,10 +274,9 @@ Hook bodies can suspend on `source-file` acquisition. The server queue retains
 their selected definitions while other clients continue. Clientless `wait-for`
 waits and locks fail before channel effects, matching stock tmux; signaling
 and unlocking remain available. `after-rename-session` and `after-select-window`
-are supported command after-hooks; other command hooks and explicit firing
-remain unsupported.
+are supported command after-hooks; other command hooks remain unsupported.
 
-`SetHookCommand` and `ShowHooksCommand` register stock assignment and inspection
+`SetHookCommand` and `ShowHooksCommand` register stock assignment, firing, and inspection
 beside the six native hook operations. Scope flags and target text remain
 unresolved until execution. A named declaration determines scope; `-p` selects
 a pane only for pane hooks, and `-g` selects global defaults unless pane-local
@@ -424,7 +423,14 @@ earlier member's target changes even after failure; the caller's context
 remains separate. Per-member copies would change this behavior.
 
 Suppress automatic command hooks in hook contexts. Explicit `set-hook -R`
-retains its separate insertion route. Event suppression separately
+uses a separate insertion route, including inside a hook. Its name expands
+against the original target, retaining valid session/window ancestors and
+attached-client defaults when the full target cannot be resolved.
+Body lookup then uses the selected target or most recent session fallback.
+The chosen members share an independent execution context and retain their
+definitions through waits and replacement. Only `hook` is supplied as a
+trigger fact. Assignment flags and the optional body are ignored; unknown or
+indexed names insert no members. Event suppression separately
 depends on whether the server queue is currently executing a no-hooks item;
 client-queue hook mutations may still produce later event notifications.
 Preserve those routes rather than introducing one global recursion switch.

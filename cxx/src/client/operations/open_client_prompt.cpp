@@ -16,13 +16,13 @@
 
 #include "client/operations/open_client_prompt.hpp"
 
+#include "client/attached_client_selection.hpp"
 #include "client/client.hpp"
-#include "client/prompt_client_selection.hpp"
 #include "server/state.hpp"
 
 namespace tmux_cxx {
 Result<OpenClientPrompt::Response> OpenClientPrompt::execute(Server &server, Request request) {
-    auto eligible = PromptClientSelection::require_eligible(server, request.client);
+    auto eligible = AttachedClientSelection::require_terminal(server, request.client);
     if (!eligible) {
         eligible.error().operation = description.id.value;
         return std::unexpected(std::move(eligible.error()));

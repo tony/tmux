@@ -75,6 +75,9 @@ constexpr FormatFieldCatalog<PaneHookSubject> pane_catalog{
     pane_fields}; ///< Validated pane declarations.
 constexpr FormatFieldCatalog<CommandHookSubject> command_catalog{
     command_fields}; ///< Validated command declarations.
+constexpr FormatFieldCatalog<ExplicitHookSubject> explicit_catalog{
+    std::array<FormatField<ExplicitHookSubject>, 0>{}};
+///< Explicit firing contributes only the common hook name.
 
 /** @brief Select the catalog owned by this closed hook-subject alternative. */
 template <class Subject> const FormatFieldCatalog<Subject> &subject_catalog() {
@@ -84,8 +87,10 @@ template <class Subject> const FormatFieldCatalog<Subject> &subject_catalog() {
         return window_catalog;
     else if constexpr (std::same_as<Subject, PaneHookSubject>)
         return pane_catalog;
-    else
+    else if constexpr (std::same_as<Subject, CommandHookSubject>)
         return command_catalog;
+    else
+        return explicit_catalog;
 }
 
 /** @brief Accept only canonical nonnegative decimal suffixes within the available value count. */

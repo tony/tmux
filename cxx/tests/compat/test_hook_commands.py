@@ -15,6 +15,344 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Owned reference servers compare explicit insertion and target fallback across releases.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_explicit_hooks_keep_caller_and_trigger_context_separate(server: str, fixture: str) -> None:
+    """Match explicit firing, flag precedence, literal names, and nested hook context."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    fields = (
+        "#{hook}|#{hook_session_name}|#{hook_window_name}|#{hook_pane}|"
+        "#{hook_arguments}|#{session_name}|#{window_index}"
+    )
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            run_stock_command(
+                endpoint, "new-session", "-d", "-s", "recent", "/bin/cat", environment=environment
+            )
+            for scope, label in ((["-g"], "global"), (["-t", "hooks"], "local")):
+                run_stock_command(
+                    endpoint,
+                    "set-hook",
+                    *scope,
+                    "session-renamed",
+                    f"display-message -p '{label}:{fields}'",
+                    environment=environment,
+                )
+        for flags, name, extra, expected in (
+            (["-t", "hooks"], "session-renamed", [], "local:session-renamed|||||hooks|0\n"),
+            (
+                ["-gawput", "hooks"],
+                "session-renamed",
+                ["unparsed '"],
+                "local:session-renamed|||||hooks|0\n",
+            ),
+            (["-t", "missing"], "session-renamed", [], "global:session-renamed|||||recent|0\n"),
+            (["-t", "hooks:99"], "session-renamed", [], "global:session-renamed|||||recent|0\n"),
+            (["-t", "hooks"], "session-renamed[0]", [], ""),
+            (["-t", "hooks"], "missing-hook", [], ""),
+            (["-t", "hooks"], "", [], ""),
+            (["-t", "missing"], "session-#{?session_name,renamed,closed}", [], ""),
+            (
+                ["-t", "hooks:99"],
+                "session-#{?session_name,renamed,closed}",
+                [],
+                "global:session-renamed|||||recent|0\n",
+            ),
+            (
+                ["-t", "hooks:0.99"],
+                "session-#{?session_name,renamed,closed}",
+                [],
+                "global:session-renamed|||||recent|0\n",
+            ),
+            (
+                ["-t", "hooks"],
+                "session-#{?session_name,renamed,closed}",
+                [],
+                "local:session-renamed|||||hooks|0\n",
+            ),
+        ):
+            for endpoint in (candidate, reference):
+                output = run_stock_command(
+                    endpoint,
+                    "set-hook",
+                    "-R",
+                    *flags,
+                    name,
+                    *extra,
+                    ";",
+                    "display-message",
+                    "-p",
+                    f"tail:{fields}",
+                    environment=environment,
+                )
+                assert output == (expected + "tail:|||||recent|0\n").encode(), (flags, name, output)
+        for endpoint in (candidate, reference):
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-t",
+                "hooks",
+                "after-rename-session",
+                "set-hook -R session-renamed; display-message -p 'outer:#{hook}:#{hook_arguments}'",
+                environment=environment,
+            )
+            output = run_stock_command(
+                endpoint,
+                "rename-session",
+                "-t",
+                "hooks",
+                "hooks",
+                environment=environment,
+            )
+            assert output == (
+                b"local:session-renamed|||||hooks|0\nouter:after-rename-session:-t hooks hooks\n"
+            )
+
+
+# Attached reference clients supply format defaults independently of execution-target fallback.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_explicit_hook_name_uses_attached_client_defaults(server: str, fixture: str) -> None:
+    """Keep target-client format defaults separate from the session used for fallback execution."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-g",
+                "session-renamed",
+                "display-message -p '#{hook}:#{session_name}'",
+                environment=environment,
+            )
+            with attached_control(endpoint, environment, "hooks") as control:
+                run_stock_command(
+                    endpoint,
+                    "new-session",
+                    "-d",
+                    "-s",
+                    "recent",
+                    "/bin/cat",
+                    environment=environment,
+                )
+                output = run_stock_command(
+                    endpoint,
+                    "set-hook",
+                    "-Rt",
+                    "missing",
+                    "session-#{?session_name,renamed,closed}",
+                    environment=environment,
+                )
+                assert output == b"session-renamed:recent\n"
+                assert control.stdin is not None and control.stdout is not None
+                control.stdin.write(
+                    b"set-hook -Rt missing 'session-#{?session_name,renamed,closed}'\n"
+                )
+                control.stdin.flush()
+                output = read_control_until(control.stdout.fileno(), b"%end ")
+                assert b"session-renamed:recent\n" in output and b"%error " not in output
+
+
+# Shared reference windows distinguish explicit identities from session-qualified pane targets.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_explicit_hook_targets_preserve_linked_membership(server: str, fixture: str) -> None:
+    """Resolve shared identities through the recent session while retaining an explicit pane."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        source = connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            first_pane = (
+                run_stock_command(
+                    endpoint,
+                    "display-message",
+                    "-p",
+                    "-t",
+                    "hooks",
+                    "#{pane_id}",
+                    environment=environment,
+                )
+                .decode()
+                .strip()
+            )
+            run_stock_command(
+                endpoint,
+                "split-window",
+                "-h",
+                "-t",
+                first_pane,
+                "/bin/cat",
+                environment=environment,
+            )
+            run_stock_command(endpoint, "select-pane", "-t", first_pane, environment=environment)
+            run_stock_command(
+                endpoint,
+                "new-session",
+                "-d",
+                "-s",
+                "recent",
+                "/bin/cat",
+                environment=environment,
+            )
+            if endpoint is candidate:
+                recent = next(
+                    session for session in connection.sessions() if session.name == "recent"
+                )
+                connection.link_window(source.window, recent.id, 7)
+            else:
+                run_stock_command(
+                    endpoint,
+                    "link-window",
+                    "-s",
+                    "hooks:0",
+                    "-t",
+                    "recent:7",
+                    environment=environment,
+                )
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-g",
+                "session-renamed",
+                "display-message -p '#{session_name}:#{window_index}:#{pane_index}'",
+                environment=environment,
+            )
+            identities = (
+                run_stock_command(
+                    endpoint,
+                    "display-message",
+                    "-p",
+                    "-t",
+                    "hooks:0.1",
+                    "#{window_id} #{pane_id}",
+                    environment=environment,
+                )
+                .decode()
+                .split()
+            )
+            for identity, pane_index in zip(identities, (0, 1), strict=True):
+                output = run_stock_command(
+                    endpoint,
+                    "set-hook",
+                    "-Rt",
+                    identity,
+                    "session-renamed",
+                    environment=environment,
+                )
+                assert output == f"recent:7:{pane_index}\n".encode()
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-pt",
+                "hooks:0.1",
+                "pane-mode-changed",
+                "display-message -p '#{session_name}:#{window_index}:#{pane_index}:#{hook_pane}'",
+                environment=environment,
+            )
+            output = run_stock_command(
+                endpoint,
+                "set-hook",
+                "-Rt",
+                "hooks:0.1",
+                "pane-mode-changed",
+                environment=environment,
+            )
+            assert output == b"hooks:0:1:\n"
+
+
+# Real reference queues retain sparse members while a separate client replaces their definition.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_explicit_hook_wait_retains_selected_members(server: str, fixture: str) -> None:
+    """Keep explicit hook members and formats through suspension without blocking other clients."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-t",
+                "hooks",
+                "session-renamed",
+                "display-message -p 'before:#{hook}'; wait-for -S entered; wait-for release; "
+                "display-message -p 'after:#{hook}'",
+                environment=environment,
+            )
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-t",
+                "hooks",
+                "session-renamed[7]",
+                "display-message -p member-seven",
+                environment=environment,
+            )
+            with subprocess.Popen(
+                [
+                    *endpoint,
+                    "set-hook",
+                    "-Rt",
+                    "hooks",
+                    "session-renamed",
+                    ";",
+                    "display-message",
+                    "-p",
+                    "tail:#{hook}",
+                ],
+                env=environment,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            ) as caller:
+                try:
+                    run_stock_command(endpoint, "wait-for", "entered", environment=environment)
+                    run_stock_command(
+                        endpoint,
+                        "set-hook",
+                        "-t",
+                        "hooks",
+                        "session-renamed",
+                        "display-message -p replacement",
+                        environment=environment,
+                    )
+                    run_stock_command(
+                        endpoint, "wait-for", "-S", "release", environment=environment
+                    )
+                    output, error = caller.communicate(timeout=0.9)
+                    assert caller.returncode == 0 and not error, error
+                    assert (
+                        output
+                        == b"before:session-renamed\nafter:session-renamed\nmember-seven\ntail:\n"
+                    )
+                finally:
+                    if caller.poll() is None:
+                        caller.kill()
+                        caller.communicate(timeout=0.9)
+
+
 # Owned stock servers compare parsed format facts across real queue suspension.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

@@ -227,10 +227,11 @@ are explicit C++ contracts. Literal status rendering is independent; its width
 adapter calls the pinned libvterm static archive's `vterm_unicode_width` without
 copying a Unicode table or importing upstream tmux implementation files.
 
-Default prompt client selection follows `cmd_find_current_client`,
+Attached command-client selection follows `cmd_find_current_client`,
 `cmd_find_best_client`, and `cmd_find_client_better` in the same revision's
-`cmd-find.c`. `prompt_client_selection.cpp` retains its 2015 copyright and
-permission notice. The C++ subset requires an active ordinary terminal and
+`cmd-find.c`. `attached_client_selection.cpp` retains its 2015 copyright and
+permission notice. Prompts additionally require an active ordinary terminal;
+hook-name expansion also accepts attached control clients. The C++ subset
 omits upstream environment/TTY inference; client activity uses a server-owned
 sequence independent of entity revisions.
 
@@ -301,6 +302,13 @@ command-local declarations. Argument escaping reuses `command_display.cpp`.
 Real reference probes cover repeated flag values, grouped presence flags,
 positionals, suspension, and pane-mode fields on both releases. The server
 explicitly exposes the modern pane-window fields to all callers.
+
+Explicit firing follows `notify_hook` in `notify.c` and the early firing branch
+in `cmd-set-option.c` at those revisions. `hook/operations/fire_hook.cpp`
+retains their 2012 and 2007 ISC notices. Real-binary comparisons cover literal
+and expanded names, ignored assignment flags, missing-target expansion,
+fallback lookup, linked targets, nested firing, and retained sparse members
+across suspension and replacement.
 
 Stock rename expansion follows `cmd-rename-session.c` at the pinned revisions;
 `session/operations/rename_session_command.cpp` retains its 2007 ISC notice.

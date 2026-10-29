@@ -47,6 +47,8 @@ std::size_t HookInvocation::text_bytes() const noexcept {
                        return value.window.name.size() + 1;
                    } else if constexpr (std::same_as<Subject, CommandHookSubject>) {
                        return value.name.size() + 1 + value.arguments->text_bytes();
+                   } else if constexpr (std::same_as<Subject, ExplicitHookSubject>) {
+                       return std::size_t{0};
                    } else {
                        return value.name.size() + 1;
                    }

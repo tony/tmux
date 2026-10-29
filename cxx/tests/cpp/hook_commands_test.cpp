@@ -53,6 +53,11 @@ TEST(HookCommands, RequiresEveryTargetReadOperation) {
         add.template operator()<ListSessions>();
         add.template operator()<ListWindowLinks>();
         add.template operator()<ListPanes>();
+        add.template operator()<ReadSessionWindowSelection>();
+        add.template operator()<ReadWindow>();
+        add.template operator()<ReadWindowLayout>();
+        add.template operator()<ReadWindowZoom>();
+        add.template operator()<ReadPaneStatus>();
         const auto catalog = std::move(operations).freeze();
         ASSERT_TRUE(catalog);
         /** @brief Validate each stock adapter independently against the same partial catalog. */
@@ -213,7 +218,6 @@ TEST(HookCommands, RejectsBeforeMutationAndResolvesAtExecution) {
          {std::vector<std::string>{"set-hook", "session-renamed", "no-such-command"},
           {"set-hook", "session-renamed[2147483648]", ""},
           {"set-hook", "session-renamed[-1]", ""},
-          {"set-hook", "-R", "session-renamed"},
           {"set-hook", "unknown-hook", "setb -b retained changed"},
           {"set-hook", "-t", "missing", "session-renamed", "setb -b retained changed"}}) {
         commands::CommandInvocation invocation{server, context};
