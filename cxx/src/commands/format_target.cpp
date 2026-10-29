@@ -86,8 +86,11 @@ Result<FormatTargets> capture_format_targets(CommandInvocation &invocation) {
         return std::unexpected(clients.error());
     }
     std::ranges::sort(*sessions, {}, &SessionSnapshot::name);
-    FormatTargets captured{invocation.server, {}, std::nullopt};
-    captured.hook = invocation.context.hook;
+    FormatTargets captured{.server = invocation.server,
+                           .sessions = {},
+                           .attached = std::nullopt,
+                           .current = std::nullopt,
+                           .hook = invocation.context.hook};
     if (invocation.context.client) {
         const auto client =
             std::ranges::find(*clients, *invocation.context.client, &ClientSnapshot::id);

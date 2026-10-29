@@ -51,7 +51,7 @@ TEST_P(ClientKeyCommands, WindowSelectionRetainsInputThroughAfterHooks) {
     ASSERT_TRUE(second);
     const auto terminal = test::attach_terminal(server, session->id);
     ASSERT_TRUE(terminal);
-    const auto &catalogs = ServerApiCatalogs::borrow(server);
+    ServerApiCatalogs::borrow(server);
     ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "after-select-window",
                                 "display-message -p '#{hook_arguments}'; wait-for key-release; "
                                 "set-buffer -b hook-finished yes"));
