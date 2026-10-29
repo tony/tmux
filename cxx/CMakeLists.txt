@@ -681,7 +681,9 @@ if(BUILD_TESTING)
     tests/cpp/stock_server_operation_catalog_test.cpp
     tests/cpp/cli_action_registry_test.cpp
     tests/cpp/native_protocol_test.cpp
-    tests/cpp/tmux_protocol_test.cpp tests/cpp/terminal_state_test.cpp tests/cpp/pane_program_input_test.cpp
+    tests/cpp/tmux_protocol_test.cpp
+    tests/cpp/terminal_state_test.cpp tests/cpp/terminal_history_test.cpp
+    tests/cpp/pane_program_input_test.cpp
     tests/cpp/pane_program_test.cpp tests/cpp/pane_pty_io_test.cpp tests/cpp/client_test.cpp
     tests/cpp/client_prompt_test.cpp
     tests/cpp/prompt_client_selection_test.cpp
