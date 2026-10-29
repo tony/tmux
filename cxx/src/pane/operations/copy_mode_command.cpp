@@ -4,6 +4,8 @@
 
 namespace tmux_cxx {
 Result<CopyModeCommand::Request> CopyModeCommand::read(std::span<const std::string> arguments) {
+    if (arguments.empty())
+        return Request{};
     if (arguments.size() == 2 && arguments[0] == "-t") {
         if (const auto pane = parse_pane_target(arguments[1])) {
             return Request{*pane};
@@ -16,7 +18,10 @@ Result<CopyModeCommand::Request> CopyModeCommand::read(std::span<const std::stri
 
 Result<commands::CommandOutcome> CopyModeCommand::execute(commands::CommandInvocation &invocation,
                                                           Request request) {
-    if (auto entered = EnterCopyMode::execute(invocation.server, request); !entered) {
+    const auto target = resolve_pane_target(invocation, request.pane);
+    if (!target)
+        return std::unexpected(target.error());
+    if (auto entered = EnterCopyMode::execute(invocation.server, {target->pane.id}); !entered) {
         return std::unexpected(entered.error());
     }
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};

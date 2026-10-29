@@ -160,17 +160,18 @@ client-buffered output against server terminal rendering.
 
 Command default relationships and selection transitions reference `cmd-find.c`,
 `cmd-select-pane.c`, `cmd-select-window.c`, `cmd-split-window.c`,
-`cmd-new-window.c`, `cmd-new-session.c`, `cmd-attach-session.c`, and `session.c`
-at those pinned revisions. The C++ context retains copied identities and checks
-live membership. It preserves selection no-ops and detached creation, and
-rejects stock next/previous navigation of a sole membership. Activity-based
-selection among linked sessions remains a declared compatibility gap; neither
-queue defaults nor mutation revisions substitute for activity. Omitted format,
-split, and pane-selection targets use `cmd-find.c`'s most-recent-session fallback
-through the existing session activity model when no live current target or
-attachment applies. Owned tmux 3.4 and 3.7 comparisons verify that omitted pane
-targets retain the queued membership and pane across waits and another client's
-selection changes.
+`cmd-new-window.c`, `cmd-new-session.c`, `cmd-attach-session.c`, `cmd-copy-mode.c`,
+`cmd-send-keys.c`, and `session.c` at those pinned revisions. The C++ context
+retains copied identities and checks live membership. It preserves selection
+no-ops and detached creation, and rejects stock next/previous navigation of a
+sole membership. Activity-based selection among linked sessions remains a
+declared compatibility gap; neither queue defaults nor mutation revisions
+substitute for activity. Omitted format,
+split, pane-selection, and copy-command targets use `cmd-find.c`'s
+most-recent-session fallback through the existing session activity model when
+no live current target or attachment applies. Owned tmux 3.4 and 3.7 comparisons
+verify that omitted pane targets retain the queued membership and pane across
+waits and another client's selection changes.
 
 Stable command-item insertion and stored failure-group removal follow
 `cmdq_insert_after`, `cmdq_get_command`, `cmdq_remove_group`, and `cmdq_next`

@@ -6,6 +6,7 @@
 
 #include <charconv>
 #include <optional>
+#include <utility>
 
 namespace tmux_cxx {
 const commands::CommandDescription SendKeysCommand::description{.name = "send-keys",
@@ -61,24 +62,29 @@ Result<SendKeysCommand::Request> SendKeysCommand::read(std::span<const std::stri
             action = argument;
         }
     }
-    if (!mode_action || !pane || !action) {
+    if (!mode_action || !action) {
         return std::unexpected(send_keys_syntax_error());
     }
     // Stock repeat prefixes affect motions; boundary and selection factories accept only the pane.
-    return read_copy_mode_command(*action, *pane, count.value_or(1));
+    auto prepared = read_copy_mode_action(*action, count.value_or(1));
+    if (!prepared)
+        return std::unexpected(prepared.error());
+    return Request{pane, std::move(*prepared)};
 }
 
 Result<commands::CommandOutcome> SendKeysCommand::execute(commands::CommandInvocation &invocation,
                                                           Request request) {
-    const auto observed =
-        ReadCopyMode::execute(invocation.server, {copy_mode_command_pane(request)});
+    const auto target = resolve_pane_target(invocation, request.pane);
+    if (!target)
+        return std::unexpected(target.error());
+    const auto observed = ReadCopyMode::execute(invocation.server, {target->pane.id});
     if (!observed) {
         return std::unexpected(observed.error());
     }
     if (!observed->mode) {
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument, "not in a mode"});
     }
-    if (auto executed = execute_copy_mode_command(invocation.server, request); !executed) {
+    if (auto executed = request.action.execute(invocation.server, target->pane.id); !executed) {
         return std::unexpected(executed.error());
     }
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};

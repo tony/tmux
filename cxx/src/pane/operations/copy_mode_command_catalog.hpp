@@ -141,18 +141,31 @@ struct CopyModeCommandDescription {
     ///< Argument shape preserves the distinction between repeated motions and uncounted actions.
 };
 
+/** @brief Retain one validated copy action independently of its execution-time pane target. */
+class CopyModeAction {
+  public:
+    /** @brief Materialize the selected native request for this pane and invoke its shared
+     * operation. */
+    Result<void> execute(Server &server, PaneId pane) const;
+
+  private:
+    friend Result<CopyModeAction> read_copy_mode_action(std::string_view, std::uint32_t);
+    /** @brief Retain a catalog-validated factory and positive count without borrowing parser
+     * storage. */
+    CopyModeAction(std::variant<CopyModeCommandReader, RepeatedCopyModeCommandReader> read,
+                   std::uint32_t count)
+        : read_(read), count_(count) {}
+    std::variant<CopyModeCommandReader, RepeatedCopyModeCommandReader> read_;
+    ///< Typed request factory copied from the immutable action catalog.
+    std::uint32_t count_; ///< Positive repeat count; uncounted factories ignore it.
+};
+
 /** @brief Borrow the immutable catalog of supported stock copy-mode actions. */
 std::span<const CopyModeCommandDescription> copy_mode_commands();
-/** @brief Borrow unique native dependencies derived from every cataloged action and active-mode
- * query. */
+/** @brief Borrow native dependencies for cataloged actions, pane target resolution, and active-mode
+ * validation. */
 std::span<const protocol::native::OperationId> copy_mode_command_operations();
-/** @brief Resolve exact action spelling and apply repeat counts only to source-defined repeated
- * motions. */
-Result<CopyModeCommandRequest> read_copy_mode_command(std::string_view name, PaneId pane,
-                                                      std::uint32_t count);
-/** @brief Execute the selected typed copy request without dispatching on action strings or numbers.
+/** @brief Resolve an exact action and positive repeat count before any pane lookup or mode effects.
  */
-Result<void> execute_copy_mode_command(Server &server, const CopyModeCommandRequest &request);
-/** @brief Read the owned pane target from the selected concrete copy request. */
-PaneId copy_mode_command_pane(const CopyModeCommandRequest &request);
+Result<CopyModeAction> read_copy_mode_action(std::string_view name, std::uint32_t count);
 } // namespace tmux_cxx

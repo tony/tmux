@@ -14,7 +14,7 @@ from tests.conftest import run_stock_command, stock_fixture_environment
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
 def test_omitted_pane_targets_retain_queued_membership(server: str, fixture: str) -> None:
-    """Select and split the queued pane after another client changes the shared window."""
+    """Copy, select, and split the queued pane after another client changes the shared window."""
     binary = os.environ[fixture]
     environment = stock_fixture_environment(binary)
     reference_socket = Path(server).with_name("pane-target-reference")
@@ -34,11 +34,18 @@ def test_omitted_pane_targets_retain_queued_membership(server: str, fixture: str
             reference, "display-message", "-p", "-t", "pane-source:0", "#{pane_id}"
         )
         run(reference, "split-window", "-h", "-t", reference_pane.decode().strip(), "/bin/cat")
+        reference_active = (
+            run(reference, "display-message", "-p", "-t", "pane-source:0", "#{pane_id}")
+            .decode()
+            .strip()
+        )
         with tmux_cxx.ServerConnection(server) as observer:
             source = observer.create_session("pane-source", "/bin/cat")
             other = observer.create_session("pane-other", "/bin/cat")
             observer.link_window(source.window, other.id, 7)
-            observer.split_pane(source.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT, "/bin/cat")
+            active = observer.split_pane(
+                source.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT, "/bin/cat"
+            )
             for endpoint, original_pane in (
                 (candidate, f"%{source.pane}"),
                 (reference, reference_pane.decode().strip()),
@@ -56,6 +63,14 @@ def test_omitted_pane_targets_retain_queued_membership(server: str, fixture: str
                         ";",
                         "wait-for",
                         "pane-target-release",
+                        ";",
+                        "copy-mode",
+                        ";",
+                        "send",
+                        "-X",
+                        "-N",
+                        "7",
+                        "begin-selection",
                         ";",
                         "select-pane",
                         ";",
@@ -84,6 +99,31 @@ def test_omitted_pane_targets_retain_queued_membership(server: str, fixture: str
                             caller.communicate(timeout=0.9)
             assert len(observer.panes(source.window)) == 3
             assert len(observer.panes(other.window)) == 1
+            # Splitting clears selection on resize; copy mode still belongs to the queued pane.
+            assert observer.copy_mode(active.id).mode is not None
+            assert observer.copy_mode(source.pane).mode is None
+            assert (
+                run(
+                    reference,
+                    "display-message",
+                    "-p",
+                    "-t",
+                    reference_active,
+                    "#{pane_in_mode}",
+                )
+                == b"1\n"
+            )
+            assert (
+                run(
+                    reference,
+                    "display-message",
+                    "-p",
+                    "-t",
+                    reference_pane.decode().strip(),
+                    "#{pane_in_mode}",
+                )
+                == b"0\n"
+            )
     finally:
         if reference_socket.exists():
             run(reference, "kill-server")

@@ -1,13 +1,129 @@
+#include "client/stock_client_lifecycle.hpp"
+#include "commands/command_list.hpp"
+#include "commands/command_queue.hpp"
+#include "commands/command_registry.hpp"
 #include "key_table/key_binding.hpp"
+#include "pane/operations/copy_mode_command.hpp"
+#include "pane/operations/send_keys_command.hpp"
+#include "pane/register_operations.hpp"
 #include "server/api_catalogs.hpp"
+#include "support/pane_output.hpp"
 
 #include <tmux_cxx/server/server.hpp>
 
+#include <array>
 #include <gtest/gtest.h>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace tmux_cxx {
+/** @brief One prepared copy list resolves separate inactive and active pane targets without
+ * consuming its action counts or replacing caller defaults. */
+TEST(CopyModeCommands, ReusedDefinitionsResolvePaneTargetsAtExecution) {
+    Server server;
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "copy-mode; send-keys -X history-top; send-keys -X -N 9 start-of-line; "
+                 "send-keys -X begin-selection; send -X -N 2 cursor-right; "
+                 "send-keys -X copy-selection-no-clear; "
+                 "display-message -p '#{session_name}:#{window_index}:#{pane_index}'");
+    ASSERT_TRUE(list) << list.error().message;
+    ASSERT_TRUE(server.set_window_option(GlobalWindowOptions{}, "mode-keys", "emacs"));
+    const auto source = server.create_session("copy-source", "printf 'alpha\\n'; exec /bin/cat");
+    const auto other = server.create_session("copy-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto shared = server.link_window(source->window, other->id, 7);
+    const auto active = server.split_pane(source->pane, PaneSplitOrientation::left_right,
+                                          "printf 'beta\\n'; exec /bin/cat");
+    ASSERT_TRUE(shared && active);
+    ASSERT_TRUE(test::await_pane_output(server, source->pane, "alpha"));
+    ASSERT_TRUE(test::await_pane_output(server, active->id, "beta"));
+    /** @brief Pair a live command target with its independently expected copy and context. */
+    struct CopyCase {
+        commands::CommandTarget target; ///< Membership and pane fixed for this admission.
+        std::string_view copied;        ///< Expected two-character selection.
+        std::string_view location;      ///< Expected unchanged suffix context.
+    };
+    const std::array cases{
+        CopyCase{{other->id, shared->id, source->window, source->pane}, "al", "copy-other:7:0\n"},
+        CopyCase{
+            {source->id, source->link, source->window, active->id}, "be", "copy-source:0:1\n"}};
+    std::size_t copies = 0;
+    for (const auto &sample : cases) {
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*list, {std::nullopt, sample.target},
+                                  commands::CommandSource::submitted));
+        std::string output;
+        for (unsigned step = 0; !queue.empty() && step < 16; ++step) {
+            const auto event = queue.advance_one(server, &catalog);
+            ASSERT_TRUE(event && event->outcome);
+            output += event->outcome->output;
+        }
+        EXPECT_TRUE(queue.empty());
+        EXPECT_EQ(output, sample.location);
+        const auto mode = server.copy_mode(sample.target.pane);
+        ASSERT_TRUE(mode && mode->mode && mode->mode->selection);
+        EXPECT_EQ(mode->mode->selection->anchor.column, 0U);
+        EXPECT_EQ(mode->mode->selection->end.column, 2U);
+        const auto buffers = server.paste_buffers();
+        ASSERT_TRUE(buffers);
+        EXPECT_EQ(buffers->size(), ++copies);
+        bool copied_expected = false;
+        for (const auto &buffer : *buffers) {
+            const auto bytes = server.read_paste_buffer(buffer.name);
+            ASSERT_TRUE(bytes);
+            copied_expected |= *bytes == sample.copied;
+        }
+        EXPECT_TRUE(copied_expected);
+    }
+    EXPECT_EQ(server.window(source->window)->pane, active->id);
+    EXPECT_EQ(server.session_window_selection(other->id)->current_link, other->link);
+}
+
+/** @brief A disconnected invoking client cannot enter or mutate copy mode through an explicit
+ * pane target. */
+TEST(CopyModeCommands, StaleClientCannotMutateExplicitTargets) {
+    Server server;
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto session = server.create_session("copy-owner", "/bin/cat");
+    const auto client = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(session && client);
+    commands::CommandContext context{
+        *client,
+        commands::CommandTarget{session->id, session->link, session->window, session->pane}};
+    commands::CommandInvocation invocation{server, context};
+    StockClientLifecycle::disconnect(server, *client);
+    const auto target = "%" + std::to_string(session->pane.value);
+    const auto entered =
+        catalog.invoke(invocation, std::vector<std::string>{"copy-mode", "-t", target});
+    EXPECT_FALSE(entered);
+    if (!entered)
+        EXPECT_EQ(entered.error().code, TmuxErrorCode::not_found);
+    EXPECT_FALSE(server.copy_mode(session->pane)->mode);
+    ASSERT_TRUE(server.enter_copy_mode(session->pane));
+    const auto selected = catalog.invoke(
+        invocation, std::vector<std::string>{"send-keys", "-X", "-t", target, "begin-selection"});
+    EXPECT_FALSE(selected);
+    if (!selected)
+        EXPECT_EQ(selected.error().code, TmuxErrorCode::not_found);
+    EXPECT_FALSE(server.copy_mode(session->pane)->mode->selection);
+}
+
+/** @brief Copy command registration requires topology queries as well as native mode operations. */
+TEST(CopyModeCommands, TargetQueriesAreStartupPrerequisites) {
+    protocol::native::OperationRegistry operations;
+    ASSERT_TRUE(register_pane_operations(operations));
+    const auto native = std::move(operations).freeze();
+    ASSERT_TRUE(native);
+    commands::CommandRegistry entry;
+    ASSERT_TRUE(entry.add<CopyModeCommand>());
+    EXPECT_FALSE(std::move(entry).freeze(*native));
+    commands::CommandRegistry actions;
+    ASSERT_TRUE(actions.add<SendKeysCommand>());
+    EXPECT_FALSE(std::move(actions).freeze(*native));
+}
+
 /** @brief Stock copy syntax rejects unsupported forms before selection or display freshness
  * changes. */
 TEST(CopyModeCommands, CatalogActionsRejectMalformedSyntaxBeforeEffects) {
@@ -19,6 +135,9 @@ TEST(CopyModeCommands, CatalogActionsRejectMalformedSyntaxBeforeEffects) {
     commands::CommandContext command_context{};
     commands::CommandInvocation invocation{server, command_context};
     const auto target = "%" + std::to_string(session->pane.value);
+    EXPECT_FALSE(commands::CommandList::from_control_text(
+        catalogs->stock_commands, "copy-mode; send-keys -X unsupported-action"));
+    EXPECT_FALSE(server.copy_mode(session->pane)->mode);
     ASSERT_TRUE(catalogs->stock_commands.invoke(
         invocation, std::vector<std::string>{"copy-mode", "-t", target}));
     ASSERT_TRUE(catalogs->stock_commands.invoke(
@@ -28,9 +147,9 @@ TEST(CopyModeCommands, CatalogActionsRejectMalformedSyntaxBeforeEffects) {
     ASSERT_TRUE(selected->mode);
     ASSERT_TRUE(selected->mode->selection);
     for (const auto &arguments : std::vector<std::vector<std::string>>{
-             {"copy-mode"},
+             {"copy-mode", "-t"},
              {"copy-mode", "-u", "-t", target},
-             {"send-keys", "-X", "cursor-left"},
+             {"send-keys", "-X", "-t"},
              {"send-keys", "-X", "-N", "0", "-t", target, "cursor-right"},
              {"send-keys", "-X", "-N", "4294967296", "-t", target, "cursor-right"},
              {"send-keys", "-XX", "-t", target, "cursor-right"},

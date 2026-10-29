@@ -722,10 +722,13 @@ revision, completeness, and discarded-prefix evidence. Display freshness belongs
 to the pane and remains independent of either parser's revision.
 Printed commands submitted through `C-b :` use this command-output backing.
 
-Stock `copy-mode -t %pane` and `send-keys -X [-N count] -t %pane action`
-require explicit pane targets. Counts are positive; boundary and selection
-actions ignore them as stock tmux does. Unsupported syntax fails before
-changing the mode. Native movement and scrolling accept zero as a no-op.
+Stock `copy-mode [-t %pane]` and `send-keys -X [-N count] [-t %pane] action`
+resolve omitted targets from the live queued context, then client attachment,
+then session activity. Copy commands preserve that context and shared pane
+selection. Actions and counts are validated once; retained definitions select
+their pane when executed. Counts are positive; boundary and selection actions
+ignore them as stock tmux does. Unsupported syntax fails before changing the
+mode. Native movement and scrolling accept zero as a no-op.
 Copy defaults to clearing selection; explicit dispositions retain selection
 or cancel mode. Failed extraction or buffer admission preserves the mode.
 

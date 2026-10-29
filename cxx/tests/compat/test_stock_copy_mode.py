@@ -27,12 +27,12 @@ def test_stock_copy_commands_preserve_frozen_state(server: str, fixture: str) ->
         target = f"%{session.pane}"
         observer.send_pane_input(session.pane, b"abc\n")
         observer.wait_pane_output(session.pane, b"abc\r\n")
-        run("copy-mode", "-t", target)
+        run("copy-mode")
         frozen = observer.copy_mode(session.pane)
         assert frozen.mode is not None and frozen.mode.lines[0].startswith("abc")
         run("send-keys", "-X", "-t", target, "history-top")
         run("send-keys", "-X", "-N", "7", "-t", target, "start-of-line")
-        run("send", "-X", "-t", target, "begin-selection")
+        run("send", "-X", "begin-selection")
         run("send-keys", "-X", "-N", "2", "-t", target, "cursor-right")
         selected = observer.copy_mode(session.pane)
         assert selected.mode is not None and selected.mode.selection is not None
@@ -44,11 +44,11 @@ def test_stock_copy_commands_preserve_frozen_state(server: str, fixture: str) ->
         assert observer.read_paste_buffer(observer.paste_buffers()[0].name) == b"ab"
         assert observer.copy_mode(session.pane).mode is not None
         for arguments in (
-            ("copy-mode",),
+            ("copy-mode", "-t"),
             ("copy-mode", "-u", "-t", target),
             ("copy-mode", "-t", target, "extra"),
             ("send-keys", "-t", target, "cursor-left"),
-            ("send-keys", "-X", "cursor-left"),
+            ("send-keys", "-X", "-t"),
             ("send-keys", "-X", "-N", "0", "-t", target, "cursor-left"),
             ("send-keys", "-X", "-N", "invalid", "-t", target, "cursor-left"),
             ("send-keys", "-X", "-t", target, "copy-pipe-and-cancel"),

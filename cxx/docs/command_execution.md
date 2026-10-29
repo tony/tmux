@@ -19,6 +19,7 @@ ordering, file traffic, and result delivery remain separate responsibilities.
 |---|---|
 | `CommandList` | Reusable command definitions and their parse-defined failure groups; retained by configuration, hook, or key owners |
 | `PreparedCommand` | One move-owned typed request and its validated execution entry point; consumed once |
+| `CopyModeAction` | Validated copy action and repeat count, independent of the pane resolved for each execution |
 | `CommandContext` | One admission's optional invoking client and complete default target; future consumers add source, key, format, and hook state |
 | `CommandQueue::Admission` | One execution's context, input source, and completion ownership |
 | `CommandQueue::Item` | One stable owned prepared command with its continuation, or one ordered diagnostic |
@@ -67,10 +68,13 @@ fallback without changing the admission's current target. Explicit missing
 targets retain their errors.
 Defaults do not rewrite observed window or pane selection flags.
 
-`split-window` and `select-pane` also accept omitted pane targets. They validate
-the invoking client first, retain a live queued target's exact membership and
-pane, and otherwise use attachment then session activity. The command arguments
-remain unchanged; target resolution does not synthesize `-t` flags.
+`split-window`, `select-pane`, `copy-mode`, and `send-keys -X` accept omitted
+pane targets. They validate the invoking client first, retain a live queued
+target's exact membership and pane, and otherwise use attachment then session
+activity. The command arguments remain unchanged; target resolution does not
+synthesize `-t` flags. Copy commands preserve the caller's default and shared
+selection; `send-keys -X` checks mode state and applies its prepared action to
+the same resolved pane.
 
 Stock adapters update command defaults at their successful selection boundaries.
 Changed pane/window selection, splitting, navigation, selected window creation,

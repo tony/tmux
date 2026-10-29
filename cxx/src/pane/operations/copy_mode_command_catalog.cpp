@@ -1,6 +1,10 @@
 #include "pane/operations/copy_mode_command_catalog.hpp"
 
+#include <tmux_cxx/client/operations/list_clients.hpp>
+#include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/pane/operations/read_copy_mode.hpp>
+#include <tmux_cxx/session/operations/list_sessions.hpp>
+#include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <algorithm>
 #include <type_traits>
@@ -73,7 +77,7 @@ static_assert(valid_copy_command_names(), "copy-mode command names must be nonem
 constexpr auto required_operations =
     /** @brief Derive unique native operation dependencies from the action catalog. */
     [] {
-        std::array<protocol::native::OperationId, command_catalog.size() + 1> operations{};
+        std::array<protocol::native::OperationId, command_catalog.size() + 5> operations{};
         std::size_t count = 0;
         /** @brief Append an operation once while preserving stable catalog declaration order. */
         const auto add = [&](protocol::native::OperationId operation) {
@@ -86,8 +90,12 @@ constexpr auto required_operations =
             add(command.operation);
         }
         add(ReadCopyMode::description.id);
+        add(ListClients::description.id);
+        add(ListSessions::description.id);
+        add(ListWindowLinks::description.id);
+        add(ListPanes::description.id);
         return std::pair{operations, count};
-    }(); ///< Native dependencies and the shared active-mode query required by send-keys.
+    }(); ///< Native dependencies and target/mode queries required by send-keys.
 } // namespace
 
 std::span<const CopyModeCommandDescription> copy_mode_commands() { return command_catalog; }
@@ -96,37 +104,34 @@ std::span<const protocol::native::OperationId> copy_mode_command_operations() {
     return {required_operations.first.data(), required_operations.second};
 }
 
-Result<CopyModeCommandRequest> read_copy_mode_command(std::string_view name, PaneId pane,
-                                                      std::uint32_t count) {
+Result<CopyModeAction> read_copy_mode_action(std::string_view name, std::uint32_t count) {
+    if (count == 0)
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "copy action count must be positive"});
     const auto command =
         std::ranges::find(command_catalog, name, &CopyModeCommandDescription::name);
     if (command == command_catalog.end()) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "unsupported copy-mode action"});
     }
-    return std::visit(
+    return CopyModeAction{command->read, count};
+}
+
+Result<void> CopyModeAction::execute(Server &server, PaneId pane) const {
+    const auto request = std::visit(
         /** @brief Pass repeat prefixes only to counted motions; stock uncounted actions ignore
            them. */
-        [pane, count](auto read) -> CopyModeCommandRequest {
+        [pane, count = count_](auto read) -> CopyModeCommandRequest {
             if constexpr (std::is_same_v<decltype(read), RepeatedCopyModeCommandReader>) {
                 return read(pane, count);
             } else {
                 return read(pane);
             }
         },
-        command->read);
-}
-
-Result<void> execute_copy_mode_command(Server &server, const CopyModeCommandRequest &request) {
+        read_);
     return std::visit(
         /** @brief Execute the selected request's native operation without interpreting action
            names. */
         [&server](const auto &command) { return command.execute(server); }, request);
-}
-
-PaneId copy_mode_command_pane(const CopyModeCommandRequest &request) {
-    return std::visit(
-        /** @brief Borrow the concrete request's already parsed pane identity. */
-        [](const auto &command) { return command.arguments.pane; }, request);
 }
 } // namespace tmux_cxx
