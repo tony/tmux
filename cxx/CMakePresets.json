@@ -81,7 +81,7 @@
     {
       "name": "sanitize",
       "configurePreset": "sanitize",
-      "jobs": 4
+      "jobs": 5
     },
     {
       "name": "gcc",

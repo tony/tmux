@@ -473,6 +473,11 @@ $ _build/tools/just/just analyze
 
 Build the sanitizer preset, then run instrumented native, Python, and Node suites. Controlled memory, overflow, and leak probes must fail even with the documented external-library leak suppressions.
 
+Sanitized targets use `-O1`, including nanobind's runtime and libvterm.
+The preset retains debug symbols and assertions, frame pointers, and fatal
+ASan/UBSan checks. LLVM recommends optimization for
+[ASan runtime performance](https://clang.llvm.org/docs/AddressSanitizer.html#usage).
+
 ```console
 $ _build/tools/just/just configure sanitize
 ```

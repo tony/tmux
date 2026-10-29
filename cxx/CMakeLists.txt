@@ -132,7 +132,7 @@ function(tmux_cxx_target target)
     set_property(TARGET ${target} PROPERTY LINKER_TYPE LLD)
   endif()
   if(TMUX_CXX_SANITIZE)
-    target_compile_options(${target} PRIVATE -fsanitize=address,undefined,fuzzer-no-link
+    target_compile_options(${target} PRIVATE -O1 -fsanitize=address,undefined,fuzzer-no-link
       -fno-sanitize-recover=all -fno-omit-frame-pointer)
     target_link_options(${target} PRIVATE -fsanitize=address,undefined -shared-libasan)
     set_property(TARGET ${target} APPEND PROPERTY BUILD_RPATH "${sanitizer_runtime_dir}")
@@ -572,7 +572,7 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
     target_compile_options(nanobind-static PRIVATE -stdlib=libc++)
   endif()
   if(TMUX_CXX_SANITIZE)
-    target_compile_options(nanobind-static PRIVATE -fsanitize=address,undefined,fuzzer-no-link
+    target_compile_options(nanobind-static PRIVATE -O1 -fsanitize=address,undefined,fuzzer-no-link
       -fno-sanitize-recover=all -fno-omit-frame-pointer)
   endif()
   set(python_dir "${CMAKE_BINARY_DIR}/python/tmux_cxx")

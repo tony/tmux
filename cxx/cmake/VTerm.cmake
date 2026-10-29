@@ -250,7 +250,7 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/vterm/screen.c" CONTENT "@vterm_scree
 set(vterm_compile_flags -x c -std=c99 -fPIC -Wall -Wextra -Wpedantic
   "$<$<CONFIG:Debug>:-g>" "$<$<NOT:$<CONFIG:Debug>>:-O2>")
 if(TMUX_CXX_SANITIZE)
-  list(APPEND vterm_compile_flags -fsanitize=address,undefined,fuzzer-no-link
+  list(APPEND vterm_compile_flags -O1 -fsanitize=address,undefined,fuzzer-no-link
     -fno-sanitize-recover=all -fno-omit-frame-pointer)
 endif()
 set(vterm_headers
