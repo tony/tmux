@@ -5,16 +5,14 @@
 namespace tmux_cxx {
 Result<PreviousWindowCommand::Request>
 PreviousWindowCommand::read(const commands::CommandArguments &arguments) {
-    if (!arguments.value('t')) {
-        return std::unexpected(TmuxError{
-            TmuxErrorCode::invalid_argument,
-            "supported syntax: " + std::string(PreviousWindowCommand::description.syntax)});
-    }
-    return Request{std::string(*arguments.value('t'))};
+    const auto target = arguments.value('t');
+    return Request{target ? std::optional{std::string(*target)} : std::nullopt};
 }
 Result<commands::CommandOutcome>
 PreviousWindowCommand::execute(commands::CommandInvocation &invocation, Request request) {
-    const auto session = commands::resolve_session_target(invocation.server, request.session);
+    const auto session =
+        request.session ? commands::resolve_session_target(invocation.server, *request.session)
+                        : commands::resolve_session_target(invocation.server, invocation.context);
     if (!session) {
         return std::unexpected(session.error());
     }

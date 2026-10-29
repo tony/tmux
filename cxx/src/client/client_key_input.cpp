@@ -9,18 +9,18 @@
 #include <algorithm>
 
 namespace tmux_cxx {
-bool ClientKeyInput::hold_prompt_commands(commands::CommandCompletion completion) noexcept {
+bool ClientKeyInput::retain_input_until(commands::CommandCompletion completion) noexcept {
     if (completion.state() != commands::CommandCompletionState::pending ||
-        (prompt_commands_pending() && *prompt_commands_ != completion))
+        (commands_pending() && *command_completion_ != completion))
         return false;
-    prompt_commands_ = std::move(completion);
-    prompt_progress_deferred_ = true;
+    command_completion_ = std::move(completion);
+    command_progress_deferred_ = true;
     return true;
 }
 
-bool ClientKeyInput::prompt_commands_pending() const noexcept {
-    return prompt_commands_ &&
-           prompt_commands_->state() == commands::CommandCompletionState::pending;
+bool ClientKeyInput::commands_pending() const noexcept {
+    return command_completion_ &&
+           command_completion_->state() == commands::CommandCompletionState::pending;
 }
 
 std::size_t ClientKeyInput::read_capacity() const {
@@ -42,16 +42,16 @@ void ClientKeyInput::begin_routing_turn() {
 }
 
 bool ClientKeyInput::routing_deferred(bool prompt_active) const {
-    if (prompt_commands_pending() && !prompt_active)
+    if (commands_pending() && !prompt_active)
         return false;
-    return !pending_bytes_.empty() && (remaining_routing_steps_ == 0 || prompt_progress_deferred_);
+    return !pending_bytes_.empty() && (remaining_routing_steps_ == 0 || command_progress_deferred_);
 }
 
 bool ClientKeyInput::failed_action_consumed() const { return failed_action_consumed_; }
 
 std::optional<TerminalKeyDecoder::Clock::time_point>
 ClientKeyInput::next_key_deadline(bool prompt_active) const {
-    if (prompt_commands_pending() && !prompt_active)
+    if (commands_pending() && !prompt_active)
         return std::nullopt;
     return decoder_.next_deadline();
 }
@@ -64,13 +64,13 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
     failed_action_consumed_ = false;
     const auto entry = server.state_->clients.find(client);
     auto *status = entry == server.state_->clients.end() ? nullptr : &entry->second->status;
-    if (prompt_commands_pending() && (!status || !status->has_prompt())) {
-        prompt_progress_deferred_ = true;
+    if (commands_pending() && (!status || !status->has_prompt())) {
+        command_progress_deferred_ = true;
         return key_table::KeyBindingEffect::client_selection_unchanged;
     }
-    prompt_progress_deferred_ = false;
-    if (!prompt_commands_pending())
-        prompt_commands_.reset();
+    command_progress_deferred_ = false;
+    if (!commands_pending())
+        command_completion_.reset();
     /** @brief Consume accepted keys once while updating their original session's activity. */
     const auto consume = [&](std::size_t count) {
         SessionActivity::record(server, selection.session);
@@ -100,7 +100,7 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
                 return std::unexpected(edited.error());
             }
             if (*edited == PromptKeyResult::accepted || *edited == PromptKeyResult::cancelled) {
-                prompt_progress_deferred_ = true;
+                command_progress_deferred_ = true;
                 return key_table::KeyBindingEffect::client_prompt_changed;
             }
             continue;
@@ -146,7 +146,8 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
                 **binding == key_table::KeyBindingEffect::pane_program_input_changed ||
                 **binding == key_table::KeyBindingEffect::pane_mode_changed ||
                 **binding == key_table::KeyBindingEffect::window_layout_changed ||
-                **binding == key_table::KeyBindingEffect::client_prompt_changed) {
+                **binding == key_table::KeyBindingEffect::client_prompt_changed ||
+                **binding == key_table::KeyBindingEffect::client_commands_admitted) {
                 return **binding;
             }
             continue;

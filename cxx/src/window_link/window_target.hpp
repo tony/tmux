@@ -11,10 +11,15 @@ struct SessionWindowTarget {
     std::optional<std::uint32_t>
         index; ///< Explicit index, absent when creation chooses a free one.
 };
+/** @brief Accept one decimal window index in tmux's nonnegative signed-integer range. */
+Result<std::uint32_t> parse_window_index(std::string_view text);
 /** @brief Parse session[:index], rejecting malformed or out-of-range indices without resolving
  * entities. */
 Result<SessionWindowTarget> parse_session_window_target(std::string_view target);
 /** @brief Resolve an exact indexed membership against the current server graph. */
 Result<WindowLinkSnapshot> resolve_window_link_target(const Server &server,
                                                       const SessionWindowTarget &target);
+/** @brief Resolve one indexed membership in an already selected live session. */
+Result<WindowLinkSnapshot> resolve_window_link_target(const Server &server, SessionId session,
+                                                      std::uint32_t index);
 } // namespace tmux_cxx

@@ -40,9 +40,9 @@ Result<OpenClientPrompt::Response> OpenClientPrompt::execute(Server &server, Req
         request.context.current =
             commands::CommandTarget{session.id, membership.id, window.id, window.active};
     }
-    if (!client.key_input.hold_prompt_commands(std::move(request.completion)))
+    if (!client.key_input.retain_input_until(std::move(request.completion)))
         return std::unexpected(TmuxError{TmuxErrorCode::backpressure,
-                                         "client is executing another prompt command group",
+                                         "client is executing another command group",
                                          std::string(description.id.value)});
     return client.status.begin_prompt(std::move(request.context));
 }

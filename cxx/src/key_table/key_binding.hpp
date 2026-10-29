@@ -50,7 +50,8 @@ enum class KeyBindingEffect {
     pane_mode_changed,          ///< Resolve the pane mode before interpreting retained keys.
     window_layout_changed,      ///< Resolve resized pane modes and input after window arrangement.
     client_prompt_changed, ///< Yield retained input until the prompt or its command root advances.
-    client_detached        ///< End input routing because the client attachment ended.
+    client_commands_admitted, ///< Hold suffix input until the admitted root and its hooks finish.
+    client_detached           ///< End input routing because the client attachment ended.
 };
 } // namespace key_table
 } // namespace tmux_cxx

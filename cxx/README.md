@@ -524,10 +524,12 @@ errors, and session persistence. The transcript is retained in
 
 The default prefix is `C-b`. Prefix-`n` and prefix-`p` cycle this session's
 window memberships in index order, wrapping at either end. Prefix-`0`
-through prefix-`9` select an exact window index. Missing indices preserve
-the current selection and attachment; status feedback, prefix-`c`, and
-configurable key tables remain unfinished. Window switches route subsequent
-input to the new pane, including bytes received with the command key.
+through prefix-`9` select an exact window index. These bindings queue their
+registered commands and retain subsequent input through waiting after-hooks.
+Other clients and panes keep progressing. Missing indices preserve selection
+and report a bounded status error. Prefix-`c` creates a window; configurable
+key tables remain unfinished. After queued selection finishes, subsequent
+input reaches the selected pane, including bytes received with the command key.
 
 Prefix-`]` pastes the newest automatic buffer into the selected pane. Python
 exposes `add_paste_buffer(bytes)`, `paste_buffers()`, and
@@ -540,13 +542,16 @@ Paste changes LF separators to CR and otherwise preserves stored bytes.
 tmux 3.7's default escaping of unsafe bytes is not implemented; current stock
 paste checks cover plain text and shell commands.
 
-`next-window -t session` and `previous-window -t session` use the same
+`next-window [-t session]` and `previous-window [-t session]` use the same
 registered operations as the keys. Python exposes `next_window(session)`
 and `previous_window(session)`; Node exposes `nextWindow(session)` and
 `previousWindow(session)`. Each returns the session's resulting selection.
-The stock commands report an error when the session has only one membership;
-native calls and default keys retain their existing no-op behavior.
-Alert filters and implicit command targets remain unsupported.
+Stock commands and default keys report an error when the session has only one
+membership; native calls preserve selection without an error. Omitted command
+targets use a valid queued context, the invoking client's attached session,
+then session activity. `select-window -t :index` and `select-window -t :=index`
+use those same session defaults. Alert filters and wider target grammar remain
+unsupported.
 
 `resize_pane(pane, PaneResizeDirection.RIGHT, cells=1)` in Python and
 `resizePane(pane, "right", cells?)` in Node move a pane border and return its
@@ -896,7 +901,7 @@ its delivery before releasing the observer; sibling observers survive.
 
 `src/server/`, `src/session/`, `src/window/`, `src/window_link/`, `src/pane/`, and `src/client/` follow tmux ownership. `WindowLink` owns a session's window index; the shared `Window` owns its layout, complete pane order, and optional zoom target with its saved partition. Client composition uses visible geometry; pane queries retain hidden membership. Public snapshots contain copied values and expose no entity pointers.
 
-Each operation declares its request, result, native identity, effects, and required capabilities. Stock command descriptions declare every operation their execution may invoke. Startup checks entity registrations against the generated public operation catalog, then consumes the registry into immutable runtime lookup before opening sockets. Missing identities, changed descriptions, or undeclared capabilities/effects stop startup. Registered stock commands parse their own options and resolve targets at execution. Typed key bindings declare their table, normalized key, tmux command, and required operation; startup freezes them into an immutable `KeyTableCatalog`. Entity-local CLI adapters own their argument decoding, invocation, and usage synopsis; `main.cpp` selects the process role and invokes the immutable action catalog. The event loop handles readiness and operation-owned continuations.
+Each operation declares its request, result, native identity, effects, and required capabilities. Stock command descriptions declare every operation their execution may invoke. Startup checks entity registrations against the generated public operation catalog, then consumes the registry into immutable runtime lookup before opening sockets. Missing identities, changed descriptions, or undeclared capabilities/effects stop startup. Registered stock commands parse their own options and resolve targets at execution. Typed key bindings declare their table, normalized key, tmux command, and required operations or commands; startup freezes them into an immutable `KeyTableCatalog`. Entity-local CLI adapters own their argument decoding, invocation, and usage synopsis; `main.cpp` selects the process role and invokes the immutable action catalog. The event loop handles readiness and operation-owned continuations.
 
 Stock command descriptions also own canonical syntax and support notes. The
 frozen command catalog retains one description per canonical command; aliases
@@ -996,10 +1001,12 @@ oversized derived names reject before creation. Programs keep the existing
 `/bin/sh -c` policy and daemon working directory; pane-cwd, session environment,
 and default-shell policies remain open.
 
-Stock `select-window -t session:index` and
-`rename-window -t session:index literal-name` resolve memberships at execution.
-Ongoing automatic renaming, formats, broader flags, hooks, window-selection and
-rename notifications, and interactive rename prompts remain open.
+Stock `select-window -t session:index`, its current-session forms above, and
+`rename-window -t session:index name` resolve memberships at execution.
+Renaming expands supported formats against its target; both commands declare
+their supported after-hooks. Automatic renaming, broader flags,
+window-selection and rename notifications, and interactive rename prompts
+remain open.
 
 Session names must be valid UTF-8 and satisfy the documented name bounds. Shared server validation rejects malformed names before creation or rename effects. Program commands and raw pane traffic retain their byte representation.
 

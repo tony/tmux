@@ -245,6 +245,15 @@ feedback at continuation resumption without allocating another queue item. Exact
 client-action descriptions, and move-owned edit leases are C++ ownership
 contracts used by the independent implementation.
 
+Window navigation's default command arguments and queue admission follow
+`key-bindings.c` at the same tmux 3.4/3.7 revisions. The shared
+`client_command_queue.cpp` retains the 2007 notice alongside the prompt adapter.
+`server-client.c` supplies the input-ordering reference: queued keys follow
+commands admitted by preceding keys, with prompt editing handled separately.
+Owned reference probes disable `assume-paste-time` to test key ordering without
+stock rapid-paste classification. C++ retains suffix bytes through an observed
+command root; broader key tables and paste heuristics remain outside this subset.
+
 Hook-array storage references `options.c` and `cmd-set-option.c` at the pinned
 tmux 3.4 and 3.7 revisions above. Numeric iteration, first-free append,
 whole-array shadowing, and indexed empty members were measured on both real

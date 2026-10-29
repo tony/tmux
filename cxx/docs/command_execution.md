@@ -372,6 +372,16 @@ membership as current. A failed selection does not fire the hook. Hook-local
 selection cannot change its parent's command context or fire another automatic
 after-hook.
 
+Default prefix-`n`, prefix-`p`, and digit bindings admit these registered commands
+through `ClientCommandQueue`. Navigation supplies no target flag; digits supply
+`-t :=N`. This preserves their real `hook_arguments`. Targets resolve during
+command execution. `ClientKeyInput` observes the admitted root and retains
+suffix input until its commands and inserted hooks finish. Waiting roots allow
+other clients and PTYs to progress; a prompt belonging to that root can still
+receive editing input. Admission backpressure preserves the key for retry;
+an admitted key is consumed once even if its command later fails. Runtime
+configurable key tables and migration of other direct bindings remain open.
+
 `rename-window` declares `after-rename-window` with session-owned assignments.
 The exact targeted membership supplies both lookup and initial hook context,
 including when the shared window belongs to other sessions or is not selected.

@@ -1,3 +1,4 @@
+#include "client/client_command_queue.hpp"
 #include "client/client_key_input.hpp"
 #include "client/client_status.hpp"
 #include "client/client_terminal.hpp"
@@ -6,6 +7,7 @@
 #include "client/client_view_refresh.hpp"
 #include "client/operations/detach_client_key_binding.hpp"
 #include "client/stock_client_lifecycle.hpp"
+#include "commands/command_registry.hpp"
 #include "key_table/key_binding_registry.hpp"
 #include "pane/operations/copy_mode_key_bindings.hpp"
 #include "pane/operations/select_next_pane_key_binding.hpp"
@@ -14,6 +16,9 @@
 #include "server/api_catalogs.hpp"
 #include "support/pane_output.hpp"
 #include "window/register_key_bindings.hpp"
+#include "window_link/operations/next_window_command.hpp"
+#include "window_link/operations/previous_window_command.hpp"
+#include "window_link/operations/select_window_command.hpp"
 #include "window_link/operations/select_window_key_binding.hpp"
 #include "window_link/register_key_bindings.hpp"
 #include <tmux_cxx/window_link/operations/next_window.hpp>
@@ -1017,7 +1022,8 @@ TEST(ClientKeyInput, NewWindowRetainsSuffixUntilSelectionIsResolved) {
     EXPECT_FALSE(server.pane_pty_write_pending(original->pane));
 }
 
-/** @brief A large batch of harmless window keys leaves ordered input for another routing turn. */
+/** @brief A large batch of unchanged pane selections leaves ordered input for another routing turn.
+ */
 TEST(ClientKeyInput, LargeKeyBatchYieldsBeforeInputIsExhausted) {
     Server server;
     const auto session = server.create_session("key-burst", "/bin/cat");
@@ -1029,7 +1035,7 @@ TEST(ClientKeyInput, LargeKeyBatchYieldsBeforeInputIsExhausted) {
     std::string burst;
     for (unsigned int index = 0; index < 200; ++index) {
         burst.append("\x02"
-                     "9");
+                     "o");
     }
     ASSERT_TRUE(input.append(burst));
     const auto buffered_capacity = input.read_capacity();
@@ -1054,22 +1060,25 @@ TEST(ClientKeyInput, LargeKeyBatchYieldsBeforeInputIsExhausted) {
     EXPECT_FALSE(server.pane_pty_write_pending(session->pane));
 }
 
-/** @brief Each navigation binding requires its own registered operation before catalog publication.
+/** @brief Each navigation binding requires its canonical command before catalog publication.
  */
-TEST(KeyBindingRegistry, WindowKeysRequireRegisteredOperations) {
+TEST(KeyBindingRegistry, WindowKeysRequireRegisteredCommands) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
     for (const bool omit_next : {true, false}) {
-        protocol::native::OperationRegistry operations;
-        ASSERT_TRUE(operations.add<SelectWindow>());
+        commands::CommandRegistry commands;
+        ASSERT_TRUE(commands.add<SelectWindowCommand>());
         if (omit_next) {
-            ASSERT_TRUE(operations.add<PreviousWindow>());
+            ASSERT_TRUE(commands.add<PreviousWindowCommand>());
         } else {
-            ASSERT_TRUE(operations.add<NextWindow>());
+            ASSERT_TRUE(commands.add<NextWindowCommand>());
         }
-        const auto operation_catalog = std::move(operations).freeze();
-        ASSERT_TRUE(operation_catalog);
+        const auto command_catalog = std::move(commands).freeze(catalogs->native_operations);
+        ASSERT_TRUE(command_catalog);
         KeyBindingRegistry registry;
         ASSERT_TRUE(register_window_link_key_bindings(registry));
-        const auto rejected = std::move(registry).freeze(*operation_catalog);
+        const auto rejected =
+            std::move(registry).freeze(catalogs->native_operations, &*command_catalog);
         ASSERT_FALSE(rejected);
         EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
         EXPECT_EQ(rejected.error().operation, omit_next ? "next-window" : "previous-window");
@@ -1080,6 +1089,8 @@ TEST(KeyBindingRegistry, WindowKeysRequireRegisteredOperations) {
  * selections. */
 TEST(ClientKeyInput, WindowKeysResolveSessionMemberships) {
     Server server;
+    const auto client = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(client);
     const auto first = server.create_session("first", "/bin/cat");
     ASSERT_TRUE(first);
     const auto shared = server.create_window(first->id, 7, "shared", "/bin/cat");
@@ -1101,19 +1112,34 @@ TEST(ClientKeyInput, WindowKeysResolveSessionMemberships) {
         if (session == sessions.end()) {
             return std::unexpected(TmuxError{TmuxErrorCode::not_found, "test session is absent"});
         }
-        ClientKeyInput input;
-        const std::array<char, 2> bytes{2, key};
-        if (auto queued = input.append({bytes.data(), bytes.size()}); !queued) {
-            return std::unexpected(queued.error());
-        }
-        return input.route_pending(server, ClientId{1},
-                                   {session->id, session->link, session->window, session->pane},
-                                   default_prefixes, 262144, catalogs->key_tables);
+        KeyBindingInvocation invocation{
+            server,
+            *client,
+            {session->id, session->link, session->window, session->pane},
+            default_prefixes.prefix};
+        invocation.command_catalog = &catalogs->stock_commands;
+        const auto admitted = catalogs->key_tables.invoke(
+            "prefix", KeyCode{static_cast<std::uint32_t>(key)}, invocation);
+        if (!admitted)
+            return std::unexpected(admitted.error());
+        if (!*admitted)
+            return std::unexpected(TmuxError{TmuxErrorCode::not_found, "fixture key is absent"});
+        const auto queue = ClientCommandQueue::borrow(server, *client);
+        if (!queue)
+            return std::unexpected(queue.error());
+        const auto result = queue->get().advance_one(server, &catalogs->stock_commands);
+        EXPECT_TRUE(queue->get().empty());
+        if (!result)
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::not_found, "fixture command is absent"});
+        if (!result->outcome)
+            return std::unexpected(result->outcome.error());
+        return **admitted;
     };
 
     const auto next = invoke_key(first->id, 'n');
     ASSERT_TRUE(next);
-    EXPECT_EQ(*next, KeyBindingEffect::client_selection_changed);
+    EXPECT_EQ(*next, KeyBindingEffect::client_commands_admitted);
     EXPECT_EQ(server.sessions()[0].link, shared->id);
     EXPECT_EQ(server.sessions()[1].link, second->link);
     ASSERT_TRUE(invoke_key(first->id, 'n'));
@@ -1130,8 +1156,8 @@ TEST(ClientKeyInput, WindowKeysResolveSessionMemberships) {
     EXPECT_EQ(server.sessions()[1].link, second->link);
     const auto unchanged_revision = server.sessions()[1].revision;
     const auto absent = invoke_key(second->id, '9');
-    ASSERT_TRUE(absent);
-    EXPECT_EQ(*absent, KeyBindingEffect::client_selection_unchanged);
+    ASSERT_FALSE(absent);
+    EXPECT_EQ(absent.error().code, TmuxErrorCode::not_found);
     EXPECT_EQ(server.sessions()[1].revision, unchanged_revision);
 
     KeyBindingInvocation invocation{server,
@@ -1147,8 +1173,8 @@ TEST(ClientKeyInput, WindowKeysResolveSessionMemberships) {
     ASSERT_TRUE(server.unlink_window(second_link->id));
     const auto remaining_revision = server.sessions()[1].revision;
     const auto single = invoke_key(second->id, 'n');
-    ASSERT_TRUE(single);
-    EXPECT_EQ(*single, KeyBindingEffect::client_selection_unchanged);
+    ASSERT_FALSE(single);
+    EXPECT_EQ(single.error().code, TmuxErrorCode::not_found);
     EXPECT_EQ(server.sessions()[1].revision, remaining_revision);
     EXPECT_EQ(server.window_links(first->id)->size(), 2U);
 }

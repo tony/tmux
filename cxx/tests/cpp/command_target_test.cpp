@@ -296,7 +296,8 @@ TEST(CommandTarget, WindowNavigationAndCreationUpdateQueuedDefaults) {
     const auto second = server.create_window(first->id, 4, "second", "/bin/cat");
     ASSERT_TRUE(second);
     for (const std::string command :
-         {"next-window -t window-current", "previous-window -t window-current",
+         {"next-window -t window-current", "previous-window -t window-current", "next-window",
+          "previous-window", "select-window -t :4", "select-window -t :=4",
           "new-window -t window-current:7 -n created /bin/cat"}) {
         ASSERT_TRUE(server.select_window(first->link));
         const auto list = commands::CommandList::from_control_text(

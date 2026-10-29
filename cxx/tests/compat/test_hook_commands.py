@@ -9,10 +9,49 @@ from pathlib import Path
 import pytest
 import tmux_cxx
 
+from tests.compat.test_cpp_terminal_client import client_marker, terminal_client
 from tests.compat.test_startup_configuration import configuration_writer
 from tests.compat.test_stock_clients import read_control_until
 from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    [None, "TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"],
+    ids=["cxx", "3.4", "3.7"],
+)
+def test_window_key_retains_input_through_waiting_after_hook(
+    server: str, fixture: str | None
+) -> None:
+    """Hold input through the selection hook while other clients progress."""
+    with tmux_cxx.ServerConnection(server) as observer:
+        session = observer.create_session("key-hooks", "printf 'key-ready\\n'; exec /bin/cat")
+        second = observer.create_window(session.id, 7, "second", "/bin/cat")
+        second_pane = observer.window(second.window).pane
+        observer.set_hook(
+            tmux_cxx.SessionHooks(session.id),
+            "after-select-window",
+            "wait-for -S key-entered; wait-for key-release; set-buffer -b hook-finished yes",
+        )
+        binary = os.environ[fixture] if fixture is not None else None
+        with terminal_client(server, None, "key-hooks", stock_binary=binary) as (
+            master,
+            _,
+            client,
+        ):
+            client_marker(master, client, b"key-ready")
+            os.write(master, b"\x02nkey-suffix\r\x02d")
+            observer.wait_for_signal("key-entered", 500)
+            assert observer.sessions()[0].link == second.id
+            assert client.poll() is None
+            observer.set_paste_buffer("independent", b"responsive")
+            assert {buffer.name for buffer in observer.paste_buffers()} == {"independent"}
+            assert b"key-suffix" not in observer.read_pane_output(second_pane)
+            observer.signal_wait_channel("key-release")
+            assert client.wait(timeout=0.75) == 0
+            assert observer.read_paste_buffer("hook-finished") == b"yes"
+            assert b"key-suffix" in observer.wait_pane_output(second_pane, b"key-suffix", 500)
 
 
 # Owned reference servers compare explicit insertion and target fallback across releases.

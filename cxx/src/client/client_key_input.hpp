@@ -18,10 +18,10 @@ class Server;
 /** @brief Retain one client's pending prefix and bounded undecided terminal input. */
 class ClientKeyInput {
   public:
-    /** @brief Claim a pending prompt root without replacing another root that still owns input. */
-    bool hold_prompt_commands(commands::CommandCompletion completion) noexcept;
-    /** @brief Report whether this client's prompt command group still retains input ownership. */
-    bool prompt_commands_pending() const noexcept;
+    /** @brief Claim a pending command root without replacing another root that still owns input. */
+    bool retain_input_until(commands::CommandCompletion completion) noexcept;
+    /** @brief Report whether this client's admitted command group still retains input ownership. */
+    bool commands_pending() const noexcept;
     /** @brief Return remaining space for bytes read from the client's terminal descriptor. */
     std::size_t read_capacity() const;
     /** @brief Append terminal bytes without discarding earlier input when the buffer is full. */
@@ -62,8 +62,8 @@ class ClientKeyInput {
     std::string pending_bytes_;  ///< Ordered bytes not yet consumed or admitted.
     std::size_t remaining_routing_steps_ = maximum_routing_steps; ///< Shared across target changes.
     std::optional<commands::CommandCompletion>
-        prompt_commands_; ///< Observed root, never queue ownership.
-    bool prompt_progress_deferred_ = false;
+        command_completion_; ///< Observed root, never queue ownership.
+    bool command_progress_deferred_ = false;
     ///< Retained keys awaiting an editor or root transition, distinct from an incomplete key.
     bool first_key_in_turn_ = true; ///< Dismiss old feedback without hiding errors from this burst.
 };

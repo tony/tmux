@@ -125,6 +125,57 @@ TEST(WindowDefaults, QueuedClientAndActivityTargetsRemainDistinctFromAttachmentP
     EXPECT_EQ(server.window_links(recent->id)->size(), 4U);
 }
 
+/** @brief Selection commands reject malformed targets and resolve invalid defaults through the live
+ * client or session activity. */
+TEST(WindowDefaults, SelectionCommandsRevalidateDefaults) {
+    for (const auto &arguments :
+         std::vector<std::vector<std::string>>{{"next-window"},
+                                               {"previous-window"},
+                                               {"select-window", "-t", ":7"},
+                                               {"select-window", "-t", ":=7"}}) {
+        Server server;
+        const auto older = server.create_session("older-selection", "/bin/cat");
+        const auto recent = server.create_session("recent-selection", "/bin/cat");
+        ASSERT_TRUE(older && recent);
+        const auto older_link = server.create_window(older->id, 7, "older", "/bin/cat");
+        const auto recent_link = server.create_window(recent->id, 7, "recent", "/bin/cat");
+        ASSERT_TRUE(older_link && recent_link);
+        const auto client = StockClientLifecycle::accept(server);
+        ASSERT_TRUE(client);
+        ASSERT_TRUE(StockClientLifecycle::identify_command(
+            server, *client,
+            protocol::tmux::TmuxCompatibilityPolicy{}.assess(
+                protocol::tmux::modern_profile,
+                protocol::tmux::ProtocolDirection::stock_client_to_cxx_server,
+                protocol::tmux::ConnectionMode::control)));
+        ASSERT_TRUE(server.attach_client(*client, recent->id));
+        const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+        commands::CommandContext context{
+            *client, commands::CommandTarget{older->id, older->link, older->window, recent->pane}};
+        commands::CommandInvocation invocation(server, context);
+        ASSERT_TRUE(catalog.invoke(invocation, arguments));
+        EXPECT_EQ(server.session_window_selection(recent->id)->current_link, recent_link->id);
+        EXPECT_EQ(server.session_window_selection(older->id)->current_link, older->link);
+        context.current.reset();
+        context.client = ClientId{999};
+        const auto missing_client = catalog.invoke(invocation, arguments);
+        ASSERT_FALSE(missing_client);
+        EXPECT_EQ(missing_client.error().code, TmuxErrorCode::not_found);
+        context.client.reset();
+        SessionActivity::record(server, older->id);
+        ASSERT_TRUE(catalog.invoke(invocation, arguments));
+        EXPECT_EQ(server.session_window_selection(older->id)->current_link, older_link->id);
+        const auto revision = server.sessions().front().revision;
+        for (const std::string target : {":", ":=", ":-1", ":=7suffix", ":2147483648"}) {
+            const std::array invalid{std::string{"select-window"}, std::string{"-t"}, target};
+            const auto rejected = catalog.invoke(invocation, invalid);
+            ASSERT_FALSE(rejected);
+            EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
+            EXPECT_EQ(server.sessions().front().revision, revision);
+        }
+    }
+}
+
 /** @brief A linked window's other session cannot choose a new program's initial dimensions. */
 TEST(WindowDefaults, InitialGeometryUsesDestinationClientBeforeSpawn) {
     Server server;
