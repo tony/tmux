@@ -4197,3 +4197,44 @@ build performs no work.
 Remaining default commands, prefix/paste backpressure, retained key definitions,
 mutable tables, typed table operations, wider hooks, and the complete application
 objective remain open. Raw studies remain uncommitted; nothing was pushed.
+
+## Resize and layout target checkpoint
+
+2026-10-29: `resize-pane`, `next-layout`, `previous-layout`, and `select-layout`
+resolve omitted targets at execution through shared command-default lookup.
+Requests retain resize adjustments or layout choices separately from targets.
+Live queued membership and pane take precedence over attachment and session
+activity. A retired pane invalidates the queued default even when its window
+survives. Fallback preserves caller context; native operations still receive
+concrete identities. The change is committed as `f20a9dfd2`. Two unrelated
+compiler-warning corrections are separate in `d97e773b2`.
+
+Seven focused cases failed before implementation. Reused definitions preserve
+exact linked memberships and inactive pane targets; dependency tests remove
+each required operation individually and prove a complete catalog succeeds.
+Real tmux 3.4 and 3.7 comparisons cover resizing, zoom, and layout changes after
+another client changes shared selection while the command waits. Independent source
+review found no actionable defects. Initial checks also caught two obsolete
+rejection expectations and an overlong Python brief; their failed receipts
+remain separate from the passing results.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 21.75 |
+| Development CTest | PASS: 505 entries | 28.38 |
+| Dependency-current analysis and installed consumers | PASS | 246.92 |
+| Documentation and coverage probes | PASS | 194.63 |
+| Native and binding sanitizers | PASS: 505 entries | 210.17 |
+| Protocol, terminal, and format fuzzing | PASS | 5.08 |
+| Installed Python and Node consumers | PASS | 83.28 |
+| Independent source build and installed C++ consumers | PASS | 237.24 |
+| GCC and C++26 checks | PASS: 505 entries each | 274.08 |
+
+Analysis covers 439 authored sources and three header caches. This incremental
+result does not establish dependable cold-budget headroom. An unchanged
+development build performs no work. Every gate retains its existing budget.
+
+Relative pane selection, paste/prefix continuation ownership, `detach-client`,
+canonical default definitions, mutable key tables, wider hooks, and the full
+application objective remain open. Raw studies remain uncommitted; nothing was
+pushed.

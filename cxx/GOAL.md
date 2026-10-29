@@ -267,6 +267,16 @@ bounded continuation ownership for prefix/paste backpressure. `send-prefix`
 must use the target session's configured prefix and honor active copy-mode
 key routing before program input.
 
+`resize-pane`, `next-layout`, `previous-layout`, and `select-layout` now
+accept omitted targets through shared live default lookup. Resize adjustments
+remain independent of their eventual pane; window lookup retains the exact
+membership. Fallback leaves caller context unchanged, including when its pane
+has disappeared. Native regressions, real tmux 3.4/3.7 comparisons, independent
+review, and all configured checks pass. The
+[resize and layout checkpoint](docs/progress.md#resize-and-layout-target-checkpoint)
+records this prerequisite; canonical default definitions and mutable key
+tables remain unfinished.
+
 Continue implementation and verification in this order:
 
 1. Default command definitions: preserve every existing key's arguments,
