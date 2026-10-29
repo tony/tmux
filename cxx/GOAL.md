@@ -257,6 +257,16 @@ records this prerequisite. Relative `:.+` selection, omitted targets in the
 remaining default commands, and `send-prefix` still precede the complete
 default-command conversion.
 
+`copy-mode` and `send-keys -X` now accept omitted targets through the same pane
+resolver. `CopyModeAction` retains a validated factory and count independently
+of the pane selected at execution; reuse preserves caller context and shared
+selection. Real tmux 3.4/3.7 comparisons, independent review, and all configured
+gates pass. The [copy-target checkpoint](docs/progress.md#copy-command-target-checkpoint)
+records this prerequisite. Default conversion also needs `detach-client` and
+bounded continuation ownership for prefix/paste backpressure. `send-prefix`
+must use the target session's configured prefix and honor active copy-mode
+key routing before program input.
+
 Continue implementation and verification in this order:
 
 1. Default command definitions: preserve every existing key's arguments,

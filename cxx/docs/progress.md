@@ -4159,3 +4159,41 @@ Relative pane selection, remaining default-command prerequisites, retained key
 definitions, mutable tables, typed table operations, wider hooks, and the full
 application objective remain open. Raw studies remain uncommitted; nothing was
 pushed.
+
+## Copy command target checkpoint
+
+2026-10-29: `copy-mode` and `send-keys -X` resolve omitted pane targets at
+execution through the shared pane resolver. `CopyModeAction` retains a validated
+factory and repeat count independently of that target. Repeated admissions
+create fresh native requests without reparsing action names or changing caller
+context and shared pane selection. The change is committed as `cff808a1c`.
+
+Three native regressions failed before implementation: definition reuse with
+omitted targets, stale-client rejection for explicit targets, and missing
+startup query dependencies. Real tmux 3.4 and 3.7 comparisons verify the retained
+pane across a wait and another client's selection change. Existing stock-copy
+tests also exercise omitted targets. Independent review found no blocking
+issues. Its minor coverage limitation remains: the startup regression removes
+several query dependencies together, rather than each one separately.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Mid: native, bindings, typing, generation, formatting | PASS | 20.76 |
+| Development CTest | PASS: 501 entries | 22.57 |
+| Dependency-current analysis and installed consumers | PASS | 44.98 |
+| Documentation and coverage probes | PASS | 190.83 |
+| Native and binding sanitizers | PASS | 101.90 |
+| Protocol, terminal, and format fuzzing | PASS | 5.75 |
+| Installed Python and Node consumers | PASS | 91.94 |
+| Independent source build and installed C++ consumers | PASS | 174.45 |
+| GCC and C++26 checks | PASS: 501 entries each | 49.16 |
+
+The first compiler matrix completed both suites after its timing monitor
+disappeared; its log remains separate from the final measured run. Analysis
+covers 439 authored sources and three header caches. This incremental result
+does not establish dependable cold-budget headroom. An unchanged development
+build performs no work.
+
+Remaining default commands, prefix/paste backpressure, retained key definitions,
+mutable tables, typed table operations, wider hooks, and the complete application
+objective remain open. Raw studies remain uncommitted; nothing was pushed.
