@@ -174,7 +174,7 @@ Result<ClientSnapshot> StockClientLifecycle::depart(Server &server, ClientId cli
     state.session.reset();
     state.status.clear_prompt();
     state.status.clear_message();
-    state.key_input = ClientKeyInput{};
+    state.key_input.clear();
     state.view.invalidate();
     state.revision = ++server.state_->revision;
     return server.state_->client_snapshot(state);

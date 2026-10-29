@@ -20,6 +20,14 @@
 #include "server/state.hpp"
 
 namespace tmux_cxx {
+Result<std::reference_wrapper<const commands::CommandQueue>>
+ClientCommandQueue::borrow(const Server &server, ClientId client) {
+    const auto entry = server.state_->clients.find(client);
+    if (entry == server.state_->clients.end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
+    return std::cref(*entry->second->command_queue_);
+}
+
 Result<std::reference_wrapper<commands::CommandQueue>> ClientCommandQueue::borrow(Server &server,
                                                                                   ClientId client) {
     const auto entry = server.state_->clients.find(client);
@@ -30,8 +38,25 @@ Result<std::reference_wrapper<commands::CommandQueue>> ClientCommandQueue::borro
 }
 
 Result<key_table::KeyBindingEffect>
-ClientCommandQueue::enqueue_key_commands(key_table::KeyBindingInvocation &invocation,
-                                         const commands::CommandList &list) {
+ClientCommandQueue::admit_key_commands(key_table::KeyBindingInvocation &invocation,
+                                       const commands::CommandList &list) {
+    if (invocation.ordered_command) {
+        // A waiting FIFO head cannot release capacity occupied by later admissions.
+        invocation.retry_key_on_backpressure = false;
+        const auto &selection = invocation.selection;
+        auto inserted = invocation.ordered_command->insert(
+            list,
+            {invocation.client, commands::CommandTarget{selection.session, selection.window_link,
+                                                        selection.window, selection.pane}});
+        if (!inserted)
+            return std::unexpected(inserted.error());
+        auto root = invocation.ordered_command->completion();
+        if (!root)
+            return std::unexpected(root.error());
+        auto &input = invocation.server.state_->clients.at(invocation.client)->key_input;
+        input.retain_input_until(std::move(*root));
+        return key_table::KeyBindingEffect::client_commands_admitted;
+    }
     auto queue = borrow(invocation.server, invocation.client);
     if (!queue)
         return std::unexpected(queue.error());
@@ -56,14 +81,14 @@ ClientCommandQueue::enqueue_key_commands(key_table::KeyBindingInvocation &invoca
 }
 
 Result<key_table::KeyBindingEffect>
-ClientCommandQueue::enqueue_key_commands(key_table::KeyBindingInvocation &invocation,
-                                         std::span<const std::string> arguments) {
+ClientCommandQueue::admit_key_commands(key_table::KeyBindingInvocation &invocation,
+                                       std::span<const std::string> arguments) {
     if (!invocation.command_catalog)
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "key commands require the command catalog"});
     auto list = commands::CommandList::from_arguments(*invocation.command_catalog, arguments);
     if (!list)
         return std::unexpected(list.error());
-    return enqueue_key_commands(invocation, *list);
+    return admit_key_commands(invocation, *list);
 }
 } // namespace tmux_cxx

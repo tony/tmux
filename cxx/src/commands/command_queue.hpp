@@ -104,6 +104,9 @@ class CommandQueue {
     }
     /** @brief Report whether this client has no queued command or ordered error. */
     bool empty() const noexcept { return items_.empty(); }
+    /** @brief Check capacity without reserving it; include context, payloads, and accepted
+     * children. */
+    bool has_capacity(std::size_t items, std::size_t bytes) const noexcept;
     /** @brief Return the suspended operation's optional readiness deadline. */
     std::optional<CommandClock::time_point> next_deadline() const noexcept {
         return waiting() ? items_.front().pending->deadline : std::nullopt;
@@ -159,8 +162,6 @@ class CommandQueue {
         std::list<Item>::iterator head; ///< Stable insertion anchor until accepted batches publish.
         Batch staged; ///< Accepted batches in request order, included in admission bounds.
     };
-    /** @brief Check item and byte capacity including the active turn's accepted child batches. */
-    bool has_capacity(std::size_t items, std::size_t bytes) const noexcept;
     /** @brief Bound all lists before preparing requests with one shared admission context. */
     Result<Batch> prepare(std::span<const CommandList> lists, CommandContext context,
                           CommandSource source);

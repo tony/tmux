@@ -673,11 +673,10 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
         const auto client_offset = 3 + connection_count + pane_pty_routes.size();
         for (std::size_t i = 0; i < client_routes.size(); ++i) {
             if (ClientTerminalRouting::route_ready_io(
-                    server, client_routes[i].client_id, api_catalogs.key_tables,
+                    server, client_routes[i].client_id,
                     poll_descriptors[client_offset + 2 * i].revents,
                     poll_descriptors[client_offset + 2 * i + 1].revents,
-                    TerminalKeyDecoder::Clock::now(),
-                    &api_catalogs.stock_commands) == ClientTerminalRouteOutcome::failed) {
+                    TerminalKeyDecoder::Clock::now()) == ClientTerminalRouteOutcome::failed) {
                 close_stock_client_transport(connections, client_routes[i].client_id);
             }
         }

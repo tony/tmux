@@ -14,6 +14,7 @@
 #include "pane/pane.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
+#include "support/client_commands.hpp"
 #include "support/pane_output.hpp"
 #include "window/register_key_bindings.hpp"
 #include "window_link/operations/next_window_command.hpp"
@@ -478,9 +479,9 @@ TEST(ClientKeyInput, PermanentActionFailureConsumesOnlyFailedKey) {
     EXPECT_EQ(input.read_capacity(), empty_capacity);
 }
 
-/** @brief A rejected matched action reports its error while preserving the attachment and frozen
- * mode. */
-TEST(ClientTerminalRouting, PermanentActionFailureKeepsAttachmentAndReportsError) {
+/** @brief A full FIFO rejects a key's command body without trapping later work or losing
+ * attachment. */
+TEST(ClientTerminalRouting, KeyCommandRejectionKeepsAttachmentAndReportsError) {
     int master = -1;
     int slave = -1;
     ASSERT_EQ(::openpty(&master, &slave, nullptr, nullptr, nullptr), 0);
@@ -507,25 +508,31 @@ TEST(ClientTerminalRouting, PermanentActionFailureKeepsAttachmentAndReportsError
     ASSERT_TRUE(before);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
-    KeyBindingRegistry registry;
-    ASSERT_TRUE(registry.add<FailingCopyBinding>());
-    ASSERT_TRUE((registry.add<CancelCopyModeKeyBinding<WindowModeKeys::emacs, escape_key>>()));
-    auto key_tables = std::move(registry).freeze(catalogs->native_operations);
-    ASSERT_TRUE(key_tables);
-    failed_binding_calls = 0;
-    ASSERT_EQ(::write(master_owner.get(), "\x17\x1b[B", 4), 4);
-
-    const auto failure =
-        ClientTerminalRouting::route_ready_io(server, *client, *key_tables, POLLIN, 0);
-
-    EXPECT_EQ(failure, ClientTerminalRouteOutcome::action_failed);
-    EXPECT_EQ(failed_binding_calls, 1);
+    ASSERT_EQ(::write(master_owner.get(), "\x02:\x1b[B", 5), 5);
+    ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
+    const auto own = ClientCommandQueue::borrow(server, *client);
+    ASSERT_TRUE(own);
+    auto &queue = own->get();
+    const auto tail = commands::CommandList::from_control_text(
+        catalogs->stock_commands, "has-session -t reported-copy-error");
+    ASSERT_TRUE(tail);
+    for (std::size_t index = 3; index < commands::command_queue_item_limit; ++index)
+        ASSERT_TRUE(queue.enqueue(*tail, {*client}, commands::CommandSource::submitted));
+    const auto failure = queue.advance_one(server, &catalogs->stock_commands);
+    ASSERT_TRUE(failure);
+    ASSERT_FALSE(failure->outcome);
+    EXPECT_EQ(failure->outcome.error().code, TmuxErrorCode::backpressure);
+    EXPECT_EQ(server.copy_mode(session->pane)->display_revision, before->display_revision);
+    ASSERT_TRUE(ClientCommandOutput::deliver(server, *client, failure->outcome));
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
+    EXPECT_TRUE(queue.empty());
     ASSERT_EQ(server.clients().size(), 1U);
     EXPECT_EQ(server.clients().front().session, session->id);
     const auto retained = server.copy_mode(session->pane);
     ASSERT_TRUE(retained);
     ASSERT_TRUE(retained->mode);
-    EXPECT_EQ(retained->display_revision, before->display_revision);
+    EXPECT_GE(retained->display_revision, before->display_revision);
     EXPECT_EQ(retained->mode->lines, before->mode->lines);
     ASSERT_TRUE(ClientViewRefresh::queue_invalidated(server).empty());
     auto routes = ClientTerminalRouting::capture(server);
@@ -533,29 +540,27 @@ TEST(ClientTerminalRouting, PermanentActionFailureKeepsAttachmentAndReportsError
     EXPECT_TRUE(routes.front().output_pending);
     EXPECT_FALSE(routes.front().key_deadline);
     EXPECT_FALSE(routes.front().key_routing_deferred);
-    EXPECT_EQ(ClientTerminalRouting::route_ready_io(server, *client, *key_tables, 0, POLLOUT),
+    EXPECT_EQ(test::route_client_io(server, *client, 0, POLLOUT),
               ClientTerminalRouteOutcome::routed);
-    EXPECT_EQ(failed_binding_calls, 1);
     std::array<char, 8192> message{};
     const auto received = ::read(master_owner.get(), message.data(), message.size());
     ASSERT_GT(received, 0);
     EXPECT_NE(std::string_view(message.data(), static_cast<std::size_t>(received))
-                  .find("selection exceeds the buffer limit"),
+                  .find("client command queue is full"),
               std::string_view::npos);
     EXPECT_EQ(server.clients().front().session, session->id);
 
     using namespace std::chrono_literals;
     const auto start = TerminalKeyDecoder::Clock::time_point{};
     ASSERT_EQ(::write(master_owner.get(), "\x1b", 1), 1);
-    EXPECT_EQ(ClientTerminalRouting::route_ready_io(server, *client, *key_tables, POLLIN, 0, start),
+    EXPECT_EQ(test::route_client_io(server, *client, POLLIN, 0, start),
               ClientTerminalRouteOutcome::routed);
     routes = ClientTerminalRouting::capture(server);
     ASSERT_EQ(routes.size(), 1U);
     EXPECT_EQ(routes.front().key_deadline, start + 10ms);
     EXPECT_FALSE(routes.front().key_routing_deferred);
-    EXPECT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, *key_tables, 0, 0, start + 10ms),
-        ClientTerminalRouteOutcome::routed);
+    EXPECT_EQ(test::route_client_io(server, *client, 0, 0, start + 10ms),
+              ClientTerminalRouteOutcome::routed);
     EXPECT_FALSE(server.copy_mode(session->pane)->mode);
     EXPECT_EQ(server.clients().front().session, session->id);
     EXPECT_FALSE(ClientTerminalRouting::capture(server).front().key_deadline);

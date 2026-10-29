@@ -15,7 +15,8 @@ namespace tmux_cxx {
 class Server;
 namespace commands {
 class CommandCatalog;
-}
+struct CommandInvocation;
+} // namespace commands
 namespace key_table {
 /** @brief Declare one key-table entry and its operation or command prerequisites. */
 struct KeyBindingDescription {
@@ -40,6 +41,8 @@ struct KeyBindingInvocation {
     bool retry_key_on_backpressure = true; ///< Clear after effects make retrying the key unsafe.
     const commands::CommandCatalog *command_catalog = nullptr;
     ///< Immutable definitions borrowed only during this binding invocation.
+    commands::CommandInvocation *ordered_command = nullptr;
+    ///< Invocation-only insertion point preceding later client FIFO work.
 };
 
 /** @brief Report how one successful binding affects subsequent client terminal input. */

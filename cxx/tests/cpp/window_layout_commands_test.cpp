@@ -5,6 +5,7 @@
 #include "key_table/key_binding_registry.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
+#include "support/client_commands.hpp"
 #include "window/operations/next_layout_command.hpp"
 #include "window/operations/previous_layout_command.hpp"
 #include "window/operations/select_layout_command.hpp"
@@ -272,9 +273,8 @@ TEST(WindowLayoutCommands, LayoutEffectReresolvesTerminalSuffix) {
     ASSERT_EQ(::write(master_owner.get(), bytes.data(), bytes.size()),
               static_cast<ssize_t>(bytes.size()));
 
-    EXPECT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, catalogs->key_tables, POLLIN, 0),
-        ClientTerminalRouteOutcome::routed);
+    EXPECT_EQ(test::route_client_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
 
     EXPECT_GT(server.window(session->window)->revision, before->revision);
     const auto copy = server.copy_mode(session->pane);

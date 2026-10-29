@@ -1,7 +1,7 @@
 #include "client/client_terminal_routing.hpp"
 
 #include "client/client.hpp"
-#include "pane/pane.hpp"
+#include "client/client_command_queue.hpp"
 #include "server/state.hpp"
 
 #include <poll.h>
@@ -15,21 +15,24 @@ std::vector<ClientTerminalRoute> ClientTerminalRouting::capture(const Server &se
     std::vector<ClientTerminalRoute> routes;
     for (const auto &[client_id, client] : server.state_->clients) {
         if (client->session && client->terminal && client->terminal->active()) {
+            const auto queue = ClientCommandQueue::borrow(server, client_id);
             routes.push_back({client_id, client->terminal->input_descriptor(),
                               client->terminal->output_descriptor(),
                               client->key_input.read_capacity() != 0,
                               client->terminal->output_pending(),
-                              client->key_input.routing_deferred(client->status.has_prompt()),
+                              client->key_input.routing_deferred(client->status.has_prompt()) ||
+                                  (!client->status.has_prompt() && queue &&
+                                   client->key_input.admission_ready(queue->get())),
                               client->key_input.next_key_deadline(client->status.has_prompt())});
         }
     }
     return routes;
 }
 
-ClientTerminalRouteOutcome ClientTerminalRouting::route_ready_io(
-    Server &server, ClientId client_id, const key_table::KeyTableCatalog &key_tables,
-    short input_events, short output_events, TerminalKeyDecoder::Clock::time_point now,
-    const commands::CommandCatalog *command_catalog) {
+ClientTerminalRouteOutcome
+ClientTerminalRouting::route_ready_io(Server &server, ClientId client_id, short input_events,
+                                      short output_events,
+                                      TerminalKeyDecoder::Clock::time_point now) {
     const auto client_entry = server.state_->clients.find(client_id);
     if (client_entry == server.state_->clients.end() || !client_entry->second->session ||
         !client_entry->second->terminal || !client_entry->second->terminal->active()) {
@@ -39,6 +42,7 @@ ClientTerminalRouteOutcome ClientTerminalRouting::route_ready_io(
         return ClientTerminalRouteOutcome::failed;
     }
     auto &client = *client_entry->second;
+    client.key_input.begin_routing_turn();
     if ((input_events & POLLIN) != 0) {
         auto terminal_input = client.terminal->read_input(client.key_input.read_capacity());
         if (!terminal_input || terminal_input->closed) {
@@ -48,63 +52,15 @@ ClientTerminalRouteOutcome ClientTerminalRouting::route_ready_io(
             return ClientTerminalRouteOutcome::failed;
         }
     }
-    client.key_input.begin_routing_turn();
     auto outcome = ClientTerminalRouteOutcome::routed;
-    while (true) {
-        if (!client.session) {
-            return ClientTerminalRouteOutcome::routed;
-        }
-        const auto session_entry = server.state_->sessions.find(*client.session);
-        if (session_entry == server.state_->sessions.end()) {
-            return ClientTerminalRouteOutcome::failed;
-        }
-        const auto link_entry = server.state_->window_links.find(session_entry->second.current);
-        if (link_entry == server.state_->window_links.end()) {
-            return ClientTerminalRouteOutcome::failed;
-        }
-        const auto window_entry = server.state_->windows.find(link_entry->second.window);
-        if (window_entry == server.state_->windows.end()) {
-            return ClientTerminalRouteOutcome::failed;
-        }
-        const auto pane_entry = server.state_->panes.find(window_entry->second.active);
-        if (pane_entry == server.state_->panes.end()) {
-            return ClientTerminalRouteOutcome::failed;
-        }
-        auto prefix_keys = server.session_prefix_keys(session_entry->first);
-        if (!prefix_keys) {
-            return ClientTerminalRouteOutcome::failed;
-        }
-        std::string_view pane_table = "root";
-        if (pane_entry->second->copy_mode) {
-            auto keys = server.window_mode_keys(window_entry->first);
-            if (!keys) {
-                return ClientTerminalRouteOutcome::failed;
-            }
-            pane_table = *keys == WindowModeKeys::vi ? "copy-mode-vi" : "copy-mode";
-        }
-        auto key_input = client.key_input.route_pending(
-            server, client_id,
-            {session_entry->first, link_entry->first, window_entry->first, pane_entry->first},
-            *prefix_keys, pane_entry->second->client_program_input_capacity(), key_tables,
-            pane_table, now, command_catalog);
-        if (!key_input) {
-            if (!client.key_input.failed_action_consumed()) {
-                return ClientTerminalRouteOutcome::failed;
-            }
-            if (!client.status.show_error(key_input.error()))
+    if (client.status.has_prompt()) {
+        if (auto edited = client.key_input.edit_prompt(server, client_id, now); !edited) {
+            if (!client.status.show_error(edited.error()))
                 return ClientTerminalRouteOutcome::failed;
             outcome = ClientTerminalRouteOutcome::action_failed;
-            continue;
         }
-        if (*key_input == key_table::KeyBindingEffect::client_detached) {
-            return ClientTerminalRouteOutcome::routed;
-        }
-        if (*key_input != key_table::KeyBindingEffect::client_selection_changed &&
-            *key_input != key_table::KeyBindingEffect::pane_program_input_changed &&
-            *key_input != key_table::KeyBindingEffect::pane_mode_changed &&
-            *key_input != key_table::KeyBindingEffect::window_layout_changed) {
-            break;
-        }
+    } else if (auto admitted = client.key_input.admit_keys(server, client_id, now); !admitted) {
+        return ClientTerminalRouteOutcome::failed;
     }
     if ((output_events & POLLOUT) != 0) {
         std::size_t remaining_output_budget = 65536;

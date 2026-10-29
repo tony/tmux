@@ -7,6 +7,7 @@
 #include "pane/pane.hpp"
 #include "platform/posix/owned_fd.hpp"
 #include "server/api_catalogs.hpp"
+#include "support/client_commands.hpp"
 
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/protocol/tmux/protocol_quirk.hpp>
@@ -407,9 +408,7 @@ TEST(ClientEntities, AttachmentOwnsOnlyClientRelationship) {
     EXPECT_EQ(StockClientLifecycle::departure(server, *client), ClientDeparture::detached);
     auto api_catalogs = build_server_api_catalogs();
     ASSERT_TRUE(api_catalogs);
-    EXPECT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, 0, 0),
-        ClientTerminalRouteOutcome::superseded);
+    EXPECT_EQ(test::route_client_io(server, *client, 0, 0), ClientTerminalRouteOutcome::superseded);
     termios detached_mode{};
     ASSERT_EQ(::tcgetattr(slave_owner.get(), &detached_mode), 0);
     EXPECT_TRUE(same_terminal_mode(detached_mode, original));
@@ -535,50 +534,43 @@ TEST(ClientKeyInput, RootAndPrefixTablesRouteAcrossReadBoundaries) {
 
     constexpr char root_input = 'z';
     ASSERT_EQ(::write(master_owner.get(), &root_input, 1), 1);
-    EXPECT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, POLLIN, 0),
-        ClientTerminalRouteOutcome::routed);
+    EXPECT_EQ(test::route_client_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
     EXPECT_TRUE(server.pane_pty_write_pending(session->pane));
     server.advance_pane_pty_io(session->pane);
     EXPECT_FALSE(server.pane_pty_write_pending(session->pane));
 
     constexpr char prefix = '\x02';
     ASSERT_EQ(::write(master_owner.get(), &prefix, 1), 1);
-    EXPECT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, POLLIN, 0),
-        ClientTerminalRouteOutcome::routed);
+    EXPECT_EQ(test::route_client_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
     EXPECT_FALSE(server.pane_pty_write_pending(session->pane));
     ASSERT_EQ(server.clients().front().session, session->id);
 
     constexpr char unknown = 'x';
     ASSERT_EQ(::write(master_owner.get(), &unknown, 1), 1);
-    EXPECT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, POLLIN, 0),
-        ClientTerminalRouteOutcome::routed);
+    EXPECT_EQ(test::route_client_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
     EXPECT_FALSE(server.pane_pty_write_pending(session->pane));
 
     ASSERT_EQ(::write(master_owner.get(), &prefix, 1), 1);
-    EXPECT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, POLLIN, 0),
-        ClientTerminalRouteOutcome::routed);
+    EXPECT_EQ(test::route_client_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
     EXPECT_FALSE(server.pane_pty_write_pending(session->pane));
     ASSERT_EQ(::write(master_owner.get(), &prefix, 1), 1);
-    EXPECT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, POLLIN, 0),
-        ClientTerminalRouteOutcome::routed);
+    EXPECT_EQ(test::route_client_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
     EXPECT_TRUE(server.pane_pty_write_pending(session->pane));
     server.advance_pane_pty_io(session->pane);
     EXPECT_FALSE(server.pane_pty_write_pending(session->pane));
 
     constexpr char detach = 'd';
     ASSERT_EQ(::write(master_owner.get(), &prefix, 1), 1);
-    EXPECT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, POLLIN, 0),
-        ClientTerminalRouteOutcome::routed);
+    EXPECT_EQ(test::route_client_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
     ASSERT_EQ(::write(master_owner.get(), &detach, 1), 1);
-    EXPECT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, POLLIN, 0),
-        ClientTerminalRouteOutcome::routed);
+    EXPECT_EQ(test::route_client_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
     ASSERT_EQ(server.sessions().size(), 1U);
     ASSERT_EQ(server.clients().size(), 1U);
     EXPECT_FALSE(server.clients().front().session);
@@ -618,9 +610,8 @@ TEST(ClientKeyInput, SelectNextPaneBindingResolvesItsTargetAtExecution) {
     constexpr std::array<char, 3> input{'\x02', 'o', 'z'};
     ASSERT_EQ(::write(master_owner.get(), input.data(), input.size()),
               static_cast<ssize_t>(input.size()));
-    ASSERT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, POLLIN, 0),
-        ClientTerminalRouteOutcome::routed);
+    ASSERT_EQ(test::route_client_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
 
     const auto selected_window = server.window(session->window);
     ASSERT_TRUE(selected_window);
@@ -639,9 +630,8 @@ TEST(ClientKeyInput, SelectNextPaneBindingResolvesItsTargetAtExecution) {
     ASSERT_EQ(::write(master_owner.get(), burst.data(), burst.size()),
               static_cast<ssize_t>(burst.size()));
     const auto before = server.window(session->window)->revision;
-    ASSERT_EQ(
-        ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, POLLIN, 0),
-        ClientTerminalRouteOutcome::routed);
+    ASSERT_EQ(test::route_client_io(server, *client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
     const auto after = server.window(session->window)->revision;
     EXPECT_GT(after, before);
     EXPECT_LT(after - before, switches);
@@ -650,9 +640,7 @@ TEST(ClientKeyInput, SelectNextPaneBindingResolvesItsTargetAtExecution) {
     ASSERT_EQ(routes.size(), 1U);
     EXPECT_TRUE(routes.front().key_routing_deferred);
     for (unsigned int turn = 0; turn < 16 && routes.front().key_routing_deferred; ++turn) {
-        ASSERT_EQ(
-            ClientTerminalRouting::route_ready_io(server, *client, api_catalogs->key_tables, 0, 0),
-            ClientTerminalRouteOutcome::routed);
+        ASSERT_EQ(test::route_client_io(server, *client, 0, 0), ClientTerminalRouteOutcome::routed);
         routes = ClientTerminalRouting::capture(server);
         ASSERT_EQ(routes.size(), 1U);
     }

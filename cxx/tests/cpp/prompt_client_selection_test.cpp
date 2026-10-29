@@ -11,6 +11,8 @@
 #include "server/api_catalogs.hpp"
 #include "server/server_command_queue.hpp"
 #include "session/session_activity.hpp"
+#include "support/client_commands.hpp"
+#include "support/client_terminal.hpp"
 
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
@@ -25,39 +27,6 @@
 
 namespace tmux_cxx {
 namespace {
-/** @brief Retain the peer of one real attached terminal until its fixture finishes. */
-struct PromptTerminal {
-    ClientId client;       ///< Server-owned ordinary client using the slave.
-    posix::OwnedFd master; ///< Owned peer keeping the terminal route alive.
-};
-
-/** @brief Identify and attach an owned PTY without borrowing the user's terminal. */
-Result<PromptTerminal> attach_prompt_terminal(Server &server, SessionId session) {
-    int master = -1;
-    int slave = -1;
-    winsize size{8, 40, 0, 0};
-    if (::openpty(&master, &slave, nullptr, nullptr, &size) < 0)
-        return std::unexpected(TmuxError{TmuxErrorCode::io, "cannot open fixture terminal"});
-    posix::OwnedFd master_owner(master);
-    posix::OwnedFd slave_owner(slave);
-    if (::fcntl(master, F_SETFD, FD_CLOEXEC) < 0 || ::fcntl(slave, F_SETFD, FD_CLOEXEC) < 0)
-        return std::unexpected(TmuxError{TmuxErrorCode::io, "cannot isolate fixture terminal"});
-    const auto client = StockClientLifecycle::accept(server);
-    if (!client)
-        return std::unexpected(client.error());
-    auto compatibility = protocol::tmux::TmuxCompatibilityPolicy{}.assess(
-        protocol::tmux::modern_profile,
-        protocol::tmux::ProtocolDirection::stock_client_to_cxx_server,
-        protocol::tmux::ConnectionMode::interactive);
-    if (auto identified = StockClientLifecycle::identify_terminal(
-            server, *client, posix::OwnedFd(::fcntl(slave, F_DUPFD_CLOEXEC, 0)),
-            posix::OwnedFd(::fcntl(slave, F_DUPFD_CLOEXEC, 0)), std::move(compatibility));
-        !identified)
-        return std::unexpected(identified.error());
-    if (auto attached = server.attach_client(*client, session); !attached)
-        return std::unexpected(attached.error());
-    return PromptTerminal{*client, std::move(master_owner)};
-}
 /** @brief Exercise each default window command with an independent terminal and queue. */
 class ClientKeyCommands : public ::testing::TestWithParam<char> {};
 
@@ -80,7 +49,7 @@ TEST_P(ClientKeyCommands, WindowSelectionRetainsInputThroughAfterHooks) {
     ASSERT_TRUE(session);
     const auto second = server.create_window(session->id, 7, "second", "/bin/cat");
     ASSERT_TRUE(second);
-    const auto terminal = attach_prompt_terminal(server, session->id);
+    const auto terminal = test::attach_terminal(server, session->id);
     ASSERT_TRUE(terminal);
     const auto &catalogs = ServerApiCatalogs::borrow(server);
     ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "after-select-window",
@@ -93,32 +62,32 @@ TEST_P(ClientKeyCommands, WindowSelectionRetainsInputThroughAfterHooks) {
               static_cast<ssize_t>(input.size()));
     /** @brief Route retained bytes without fabricating another terminal-read event. */
     const auto route = [&](short events = 0) {
-        return ClientTerminalRouting::route_ready_io(server, terminal->client, catalogs.key_tables,
-                                                     events, 0, TerminalKeyDecoder::Clock::now(),
-                                                     &catalogs.stock_commands);
+        return ClientTerminalRouting::route_ready_io(server, terminal->client, events, 0,
+                                                     TerminalKeyDecoder::Clock::now());
     };
     ASSERT_EQ(route(POLLIN), ClientTerminalRouteOutcome::routed);
     ASSERT_FALSE(queue->get().empty());
     EXPECT_EQ(server.sessions().front().link, session->link);
-    const auto selected = queue->get().advance_one(server, &catalogs.stock_commands);
+    const auto selected = test::next_command_event(queue->get(), server);
     ASSERT_TRUE(selected && selected->outcome);
     EXPECT_EQ(server.sessions().front().link, second->id);
-    const auto arguments = queue->get().advance_one(server, &catalogs.stock_commands);
+    const auto arguments = test::next_command_event(queue->get(), server);
     ASSERT_TRUE(arguments && arguments->outcome);
     EXPECT_EQ(arguments->outcome->output, key == '7' ? "-t :=7\n" : "\n");
-    const auto hook = queue->get().advance_one(server, &catalogs.stock_commands);
+    const auto hook = test::next_command_event(queue->get(), server);
     ASSERT_TRUE(hook && hook->outcome && queue->get().waiting());
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
     EXPECT_EQ(server.panes(second->window)->size(), 1U);
     ASSERT_TRUE(server.set_paste_buffer("independent", "responsive"));
     ASSERT_TRUE(server.signal_wait_channel("key-release"));
-    ASSERT_TRUE(queue->get().advance_one(server, &catalogs.stock_commands));
+    ASSERT_TRUE(test::next_command_event(queue->get(), server));
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
     EXPECT_EQ(server.panes(second->window)->size(), 1U);
-    const auto finished = queue->get().advance_one(server, &catalogs.stock_commands);
+    const auto finished = test::next_command_event(queue->get(), server);
     ASSERT_TRUE(finished && finished->outcome && finished->list_finished);
     EXPECT_EQ(*server.read_paste_buffer("hook-finished"), "yes");
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
+    ASSERT_TRUE(test::advance_client_commands(server, terminal->client));
     EXPECT_EQ(server.panes(second->window)->size(), 2U);
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
     EXPECT_EQ(server.panes(second->window)->size(), 2U);
@@ -134,7 +103,7 @@ TEST(OpenClientPrompt, PreservesRootOwnershipAcrossEditors) {
     Server server;
     const auto session = server.create_session("prompt-owner", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto terminal = attach_prompt_terminal(server, session->id);
+    const auto terminal = test::attach_terminal(server, session->id);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(terminal && catalogs);
     const auto list =
@@ -171,7 +140,7 @@ TEST(OpenClientPrompt, ValidatesTerminalAndRootBeforeOpening) {
     Server server;
     const auto session = server.create_session("prompt-validation", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto terminal = attach_prompt_terminal(server, session->id);
+    const auto terminal = test::attach_terminal(server, session->id);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(terminal && catalogs);
     const auto list =
@@ -203,7 +172,7 @@ TEST(OpenClientPrompt, DetachmentReleasesEditingAndInputOwnership) {
     Server server;
     const auto session = server.create_session("prompt-detach", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto terminal = attach_prompt_terminal(server, session->id);
+    const auto terminal = test::attach_terminal(server, session->id);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(terminal && catalogs);
     const auto list =
@@ -233,8 +202,8 @@ TEST(PromptClientSelection, PrefersInvokingTerminalAndEligibleFallback) {
     const auto second_session = server.create_session("second", "/bin/cat");
     ASSERT_TRUE(first_session);
     ASSERT_TRUE(second_session);
-    const auto first = attach_prompt_terminal(server, first_session->id);
-    const auto second = attach_prompt_terminal(server, second_session->id);
+    const auto first = test::attach_terminal(server, first_session->id);
+    const auto second = test::attach_terminal(server, second_session->id);
     ASSERT_TRUE(first);
     ASSERT_TRUE(second);
     EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), second->client);
@@ -271,9 +240,9 @@ TEST(PromptClientSelection, UsesAcceptedActivityInsteadOfEntityRevisions) {
     const auto second_session = server.create_session("second", "/bin/cat");
     ASSERT_TRUE(first_session);
     ASSERT_TRUE(second_session);
-    const auto first = attach_prompt_terminal(server, first_session->id);
-    const auto second = attach_prompt_terminal(server, first_session->id);
-    const auto third = attach_prompt_terminal(server, second_session->id);
+    const auto first = test::attach_terminal(server, first_session->id);
+    const auto second = test::attach_terminal(server, first_session->id);
+    const auto third = test::attach_terminal(server, second_session->id);
     ASSERT_TRUE(first);
     ASSERT_TRUE(second);
     ASSERT_TRUE(third);
@@ -317,8 +286,8 @@ TEST(PromptClientSelection, RevalidatesInvokingAndSelectedClients) {
     EXPECT_EQ(missing.error().code, TmuxErrorCode::not_found);
     const auto session = server.create_session("retained", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto first = attach_prompt_terminal(server, session->id);
-    const auto second = attach_prompt_terminal(server, session->id);
+    const auto first = test::attach_terminal(server, session->id);
+    const auto second = test::attach_terminal(server, session->id);
     ASSERT_TRUE(first);
     ASSERT_TRUE(second);
     ASSERT_TRUE(server.detach_client(second->client));
@@ -337,7 +306,7 @@ TEST(CommandPrompt, RoutesOwnedTerminalInputThroughItsCommandRoot) {
     Server server;
     const auto session = server.create_session("prompt-routing", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto terminal = attach_prompt_terminal(server, session->id);
+    const auto terminal = test::attach_terminal(server, session->id);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(terminal && catalogs);
     const auto queue = ClientCommandQueue::borrow(server, terminal->client);
@@ -347,15 +316,14 @@ TEST(CommandPrompt, RoutesOwnedTerminalInputThroughItsCommandRoot) {
               static_cast<ssize_t>(input.size()));
     /** @brief Advance actual terminal input without waiting for another descriptor event. */
     const auto route = [&](short events = 0) {
-        return ClientTerminalRouting::route_ready_io(server, terminal->client, catalogs->key_tables,
-                                                     events, 0, TerminalKeyDecoder::Clock::now(),
-                                                     &catalogs->stock_commands);
+        return ClientTerminalRouting::route_ready_io(server, terminal->client, events, 0,
+                                                     TerminalKeyDecoder::Clock::now());
     };
     ASSERT_EQ(route(POLLIN), ClientTerminalRouteOutcome::routed);
     ASSERT_FALSE(queue->get().empty());
     EXPECT_FALSE(queue->get().waiting());
     EXPECT_FALSE(ClientTerminalRouting::capture(server).front().key_routing_deferred);
-    ASSERT_TRUE(queue->get().advance_one(server, &catalogs->stock_commands));
+    ASSERT_TRUE(test::next_command_event(queue->get(), server));
     EXPECT_TRUE(queue->get().waiting());
     EXPECT_TRUE(ClientTerminalRouting::capture(server).front().key_routing_deferred);
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
@@ -363,17 +331,18 @@ TEST(CommandPrompt, RoutesOwnedTerminalInputThroughItsCommandRoot) {
     EXPECT_FALSE(server.read_paste_buffer("accepted"));
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
     EXPECT_EQ(server.panes(session->window)->size(), 1U);
-    const auto resumed = queue->get().advance_one(server, &catalogs->stock_commands);
+    const auto resumed = test::next_command_event(queue->get(), server);
     ASSERT_TRUE(resumed && resumed->outcome);
     EXPECT_FALSE(resumed->list_finished);
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
     EXPECT_EQ(server.panes(session->window)->size(), 1U);
-    const auto submitted = queue->get().advance_one(server, &catalogs->stock_commands);
+    const auto submitted = test::next_command_event(queue->get(), server);
     ASSERT_TRUE(submitted && submitted->outcome);
     EXPECT_TRUE(submitted->list_finished);
     EXPECT_EQ(*server.read_paste_buffer("accepted"), "yes");
     EXPECT_TRUE(ClientTerminalRouting::capture(server).front().key_routing_deferred);
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
+    ASSERT_TRUE(test::advance_client_commands(server, terminal->client));
     EXPECT_EQ(server.panes(session->window)->size(), 2U);
     EXPECT_FALSE(ClientTerminalRouting::capture(server).front().key_routing_deferred);
     EXPECT_TRUE(queue->get().empty());
@@ -387,7 +356,7 @@ TEST(CommandPrompt, FullOriginQueuePreservesCallerAfterBadInput) {
         Server server;
         const auto session = server.create_session("prompt-full", "/bin/cat");
         ASSERT_TRUE(session);
-        const auto terminal = attach_prompt_terminal(server, session->id);
+        const auto terminal = test::attach_terminal(server, session->id);
         const auto catalogs = build_server_api_catalogs();
         const auto external = StockClientLifecycle::accept(server);
         ASSERT_TRUE(terminal && catalogs && external);
@@ -404,21 +373,19 @@ TEST(CommandPrompt, FullOriginQueuePreservesCallerAfterBadInput) {
         for (std::size_t index = parent->size(); index < commands::command_queue_item_limit;
              ++index)
             ASSERT_TRUE(queue.enqueue(*filler, {}, commands::CommandSource::submitted));
-        ASSERT_TRUE(queue.advance_one(server, &catalogs->stock_commands));
+        ASSERT_TRUE(test::next_command_event(queue, server));
         ASSERT_TRUE(queue.waiting());
         const std::string input = "missing-prompt-command\r\x02%";
         ASSERT_EQ(::write(terminal->master.get(), input.data(), input.size()),
                   static_cast<ssize_t>(input.size()));
-        ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client,
-                                                        catalogs->key_tables, POLLIN, 0),
+        ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, POLLIN, 0),
                   ClientTerminalRouteOutcome::routed);
-        const auto diagnostic = queue.advance_one(server, &catalogs->stock_commands);
+        const auto diagnostic = test::next_command_event(queue, server);
         ASSERT_TRUE(diagnostic);
         ASSERT_TRUE(diagnostic->outcome);
         EXPECT_TRUE(diagnostic->outcome->output.empty());
         ASSERT_TRUE(ClientViewRefresh::queue_invalidated(server).empty());
-        ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client,
-                                                        catalogs->key_tables, 0, POLLOUT),
+        ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, 0, POLLOUT),
                   ClientTerminalRouteOutcome::routed);
         std::array<char, 8192> displayed{};
         const auto read = ::read(terminal->master.get(), displayed.data(), displayed.size());
@@ -428,18 +395,19 @@ TEST(CommandPrompt, FullOriginQueuePreservesCallerAfterBadInput) {
             std::string_view::npos);
         EXPECT_FALSE(diagnostic->list_finished);
         EXPECT_EQ(root->state(), commands::CommandCompletionState::pending);
-        ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client,
-                                                        catalogs->key_tables, 0, 0),
+        ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, 0, 0),
                   ClientTerminalRouteOutcome::routed);
+        ASSERT_TRUE(test::advance_client_commands(server, terminal->client));
         EXPECT_EQ(server.panes(session->window)->size(), 1U);
-        const auto caller = queue.advance_one(server, &catalogs->stock_commands);
+        const auto caller = test::next_command_event(queue, server);
         ASSERT_TRUE(caller && caller->outcome);
         EXPECT_TRUE(caller->list_finished);
         EXPECT_EQ(*server.read_paste_buffer("caller"), "retained");
         EXPECT_FALSE(server.read_paste_buffer("unrelated"));
-        ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client,
-                                                        catalogs->key_tables, 0, 0),
+        EXPECT_TRUE(ClientTerminalRouting::capture(server).front().key_routing_deferred);
+        ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, 0, 0),
                   ClientTerminalRouteOutcome::routed);
+        ASSERT_TRUE(test::advance_client_commands(server, terminal->client));
         EXPECT_EQ(server.panes(session->window)->size(), 2U);
         EXPECT_EQ(root->state(), commands::CommandCompletionState::finished);
         EXPECT_FALSE(queue.empty());
@@ -451,7 +419,7 @@ TEST(CommandPrompt, WaitingRootsRetainInputWhileOtherQueuesProgress) {
     Server server;
     const auto session = server.create_session("prompt-wait", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto terminal = attach_prompt_terminal(server, session->id);
+    const auto terminal = test::attach_terminal(server, session->id);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(terminal && catalogs);
     const auto own = ClientCommandQueue::borrow(server, terminal->client);
@@ -461,15 +429,14 @@ TEST(CommandPrompt, WaitingRootsRetainInputWhileOtherQueuesProgress) {
         commands::CommandList::from_control_text(catalogs->stock_commands, "wait-for opening");
     ASSERT_TRUE(earlier);
     ASSERT_TRUE(queue.enqueue(*earlier, {terminal->client}, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(server, &catalogs->stock_commands));
+    ASSERT_TRUE(test::next_command_event(queue, server));
     const std::string input = "\x02:wait-for released; set-buffer -b waited yes\r\x02%";
     ASSERT_EQ(::write(terminal->master.get(), input.data(), input.size()),
               static_cast<ssize_t>(input.size()));
     /** @brief Route retained bytes through the actual terminal and immutable command catalog. */
     const auto route = [&](short events = 0) {
-        return ClientTerminalRouting::route_ready_io(server, terminal->client, catalogs->key_tables,
-                                                     events, 0, TerminalKeyDecoder::Clock::now(),
-                                                     &catalogs->stock_commands);
+        return ClientTerminalRouting::route_ready_io(server, terminal->client, events, 0,
+                                                     TerminalKeyDecoder::Clock::now());
     };
     ASSERT_EQ(route(POLLIN), ClientTerminalRouteOutcome::routed);
     EXPECT_TRUE(queue.waiting());
@@ -480,14 +447,14 @@ TEST(CommandPrompt, WaitingRootsRetainInputWhileOtherQueuesProgress) {
     ASSERT_TRUE(open);
     ASSERT_TRUE(other.enqueue(*open, {}, commands::CommandSource::submitted));
     ASSERT_TRUE(other.advance_one(server, &catalogs->stock_commands));
-    const auto prior_finished = queue.advance_one(server, &catalogs->stock_commands);
+    const auto prior_finished = test::next_command_event(queue, server);
     ASSERT_TRUE(prior_finished && prior_finished->list_finished);
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
     EXPECT_FALSE(ClientTerminalRouting::capture(server).front().key_routing_deferred);
-    ASSERT_TRUE(queue.advance_one(server, &catalogs->stock_commands));
+    ASSERT_TRUE(test::next_command_event(queue, server));
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
-    ASSERT_TRUE(queue.advance_one(server, &catalogs->stock_commands));
-    ASSERT_TRUE(queue.advance_one(server, &catalogs->stock_commands));
+    ASSERT_TRUE(test::next_command_event(queue, server));
+    ASSERT_TRUE(test::next_command_event(queue, server));
     EXPECT_TRUE(queue.waiting());
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
     EXPECT_EQ(server.panes(session->window)->size(), 1U);
@@ -499,12 +466,13 @@ TEST(CommandPrompt, WaitingRootsRetainInputWhileOtherQueuesProgress) {
     ASSERT_TRUE(other.advance_one(server, &catalogs->stock_commands));
     EXPECT_EQ(*server.read_paste_buffer("concurrent"), "yes");
     ASSERT_TRUE(other.advance_one(server, &catalogs->stock_commands));
-    ASSERT_TRUE(queue.advance_one(server, &catalogs->stock_commands));
+    ASSERT_TRUE(test::next_command_event(queue, server));
     EXPECT_EQ(server.panes(session->window)->size(), 1U);
-    const auto completed = queue.advance_one(server, &catalogs->stock_commands);
+    const auto completed = test::next_command_event(queue, server);
     ASSERT_TRUE(completed && completed->list_finished);
     EXPECT_EQ(*server.read_paste_buffer("waited"), "yes");
     ASSERT_EQ(route(), ClientTerminalRouteOutcome::routed);
+    ASSERT_TRUE(test::advance_client_commands(server, terminal->client));
     EXPECT_EQ(server.panes(session->window)->size(), 2U);
     EXPECT_TRUE(queue.empty());
 }
@@ -515,7 +483,7 @@ TEST(CommandPrompt, CapturesTargetWithoutChangingClientlessOrigin) {
     Server server;
     const auto session = server.create_session("captured", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto terminal = attach_prompt_terminal(server, session->id);
+    const auto terminal = test::attach_terminal(server, session->id);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(terminal && catalogs);
     const auto parent =
@@ -523,22 +491,21 @@ TEST(CommandPrompt, CapturesTargetWithoutChangingClientlessOrigin) {
     ASSERT_TRUE(parent);
     commands::CommandQueue queue;
     ASSERT_TRUE(queue.enqueue(*parent, {}, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue.advance_one(server, &catalogs->stock_commands));
+    ASSERT_TRUE(test::next_command_event(queue, server));
     const auto other = server.create_session("other", "/bin/cat");
     ASSERT_TRUE(other);
     const std::string input = "new-window -d -n retained /bin/cat; attach-session -t other\r";
     ASSERT_EQ(::write(terminal->master.get(), input.data(), input.size()),
               static_cast<ssize_t>(input.size()));
-    ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, catalogs->key_tables,
-                                                    POLLIN, 0),
+    ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, POLLIN, 0),
               ClientTerminalRouteOutcome::routed);
     SessionActivity::record(server, other->id);
-    ASSERT_TRUE(queue.advance_one(server, &catalogs->stock_commands));
-    const auto created = queue.advance_one(server, &catalogs->stock_commands);
+    ASSERT_TRUE(test::next_command_event(queue, server));
+    const auto created = test::next_command_event(queue, server);
     ASSERT_TRUE(created && created->outcome);
     EXPECT_EQ(server.window_links(session->id)->size(), 2U);
     EXPECT_EQ(server.window_links(other->id)->size(), 1U);
-    const auto attach = queue.advance_one(server, &catalogs->stock_commands);
+    const auto attach = test::next_command_event(queue, server);
     ASSERT_TRUE(attach);
     ASSERT_FALSE(attach->outcome);
     EXPECT_EQ(attach->outcome.error().code, TmuxErrorCode::invalid_argument);
@@ -553,7 +520,7 @@ TEST(CommandPrompt, IncompleteEditorKeysAwaitTheirDeadline) {
     Server server;
     const auto session = server.create_session("prompt-escape", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto terminal = attach_prompt_terminal(server, session->id);
+    const auto terminal = test::attach_terminal(server, session->id);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(terminal && catalogs);
     const auto queue = ClientCommandQueue::borrow(server, terminal->client);
@@ -562,22 +529,20 @@ TEST(CommandPrompt, IncompleteEditorKeysAwaitTheirDeadline) {
     ASSERT_TRUE(queue && prompt);
     ASSERT_TRUE(
         queue->get().enqueue(*prompt, {terminal->client}, commands::CommandSource::submitted));
-    ASSERT_TRUE(queue->get().advance_one(server, &catalogs->stock_commands));
+    ASSERT_TRUE(test::next_command_event(queue->get(), server));
     const auto start = TerminalKeyDecoder::Clock::time_point{};
     ASSERT_EQ(::write(terminal->master.get(), "\x1b", 1), 1);
-    ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, catalogs->key_tables,
-                                                    POLLIN, 0, start),
+    ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, POLLIN, 0, start),
               ClientTerminalRouteOutcome::routed);
     auto route = ClientTerminalRouting::capture(server).front();
     EXPECT_FALSE(route.key_routing_deferred);
     EXPECT_EQ(route.key_deadline, start + 10ms);
-    ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, catalogs->key_tables,
-                                                    0, 0, start + 10ms),
+    ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, 0, 0, start + 10ms),
               ClientTerminalRouteOutcome::routed);
     route = ClientTerminalRouting::capture(server).front();
     EXPECT_FALSE(route.key_routing_deferred);
     EXPECT_FALSE(route.key_deadline);
-    const auto cancelled = queue->get().advance_one(server, &catalogs->stock_commands);
+    const auto cancelled = test::next_command_event(queue->get(), server);
     ASSERT_TRUE(cancelled && cancelled->outcome);
     EXPECT_TRUE(cancelled->list_finished);
     EXPECT_TRUE(queue->get().empty());
@@ -603,7 +568,7 @@ TEST(HookEvents, CommandOutputNotifiesModeChangesWithoutRepeatingOnAppend) {
     Server server;
     const auto session = server.create_session("view-events", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto terminal = attach_prompt_terminal(server, session->id);
+    const auto terminal = test::attach_terminal(server, session->id);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(terminal && catalogs);
     auto &queue = ServerCommandQueue::borrow(server);

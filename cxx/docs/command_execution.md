@@ -394,9 +394,23 @@ through `ClientCommandQueue`. Navigation supplies no target flag; digits supply
 command execution. `ClientKeyInput` observes the admitted root and retains
 suffix input until its commands and inserted hooks finish. Waiting roots allow
 other clients and PTYs to progress; a prompt belonging to that root can still
-receive editing input. Admission backpressure preserves the key for retry;
-an admitted key is consumed once even if its command later fails. Runtime
-configurable key tables and migration of other direct bindings remain open.
+receive editing input. Runtime configurable key tables and migration of other
+direct bindings remain open.
+
+Ordinary terminal keys enter the client's FIFO before binding or target lookup.
+Earlier commands and their descendants finish first; a matched command body
+inserts before later admissions. The client retains the bytes so a prompt can
+consume them while its originating root waits, including a root in another
+queue. Callbacks for keys already consumed by an editor do nothing. Departure
+discards input without reusing identities retained by older callbacks.
+
+Input storage remains bounded to 64 KiB, including admitted keys. Each readiness
+turn admits at most 64 decoded keys. ASCII batching stays within one consecutive
+admission burst. Queue admission pressure retains the undecided bytes and
+resumes when capacity returns. Once a callback executes, insufficient space for
+its command body consumes the key and reports an error without executing that
+body; suspending the head for capacity would prevent later items from freeing
+it. PTY backpressure instead suspends the callback until external progress.
 
 `rename-window` declares `after-rename-window` with session-owned assignments.
 The exact targeted membership supplies both lookup and initial hook context,

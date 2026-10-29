@@ -1,7 +1,5 @@
 #pragma once
 
-#include "key_table/key_table_catalog.hpp"
-
 #include <tmux_cxx/identity.hpp>
 
 #include "terminal/terminal_key_decoder.hpp"
@@ -34,12 +32,10 @@ class ClientTerminalRouting {
   public:
     /** @brief Capture attached client descriptors until the next client lifecycle mutation. */
     static std::vector<ClientTerminalRoute> capture(const Server &server);
-    /** @brief Route terminal I/O with one shared key allowance across target and capacity changes.
+    /** @brief Admit ordinary keys to the client FIFO while routing active prompt edits immediately.
      */
     static ClientTerminalRouteOutcome
-    route_ready_io(Server &server, ClientId client_id, const key_table::KeyTableCatalog &key_tables,
-                   short input_events, short output_events,
-                   TerminalKeyDecoder::Clock::time_point now = TerminalKeyDecoder::Clock::now(),
-                   const commands::CommandCatalog *command_catalog = nullptr);
+    route_ready_io(Server &server, ClientId client_id, short input_events, short output_events,
+                   TerminalKeyDecoder::Clock::time_point now = TerminalKeyDecoder::Clock::now());
 };
 } // namespace tmux_cxx
