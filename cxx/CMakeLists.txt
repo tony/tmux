@@ -641,7 +641,8 @@ if(BUILD_TESTING)
   tmux_cxx_target(gtest_main SKIP_ANALYSIS)
   include(GoogleTest)
   add_executable(server_test tests/cpp/server_test.cpp tests/cpp/operation_registry_test.cpp
-    tests/cpp/command_queue_test.cpp tests/cpp/wait_channel_test.cpp
+    tests/cpp/command_queue_test.cpp tests/cpp/command_callback_test.cpp
+    tests/cpp/wait_channel_test.cpp
     tests/cpp/hook_commands_test.cpp tests/cpp/command_after_hook_test.cpp
     tests/cpp/command_file_test.cpp
     tests/cpp/source_file_reader_test.cpp tests/cpp/client_file_reads_test.cpp

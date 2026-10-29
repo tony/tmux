@@ -8,9 +8,12 @@
 
 namespace tmux_cxx::commands {
 inline constexpr std::size_t command_queue_item_limit = 256;
-///< Maximum queued commands, events, and ordered errors, including a suspended head.
+///< Maximum queued commands, callbacks, events, and ordered errors, including a suspended head.
 inline constexpr std::size_t command_queue_byte_limit = 256U * 1024U;
-///< Maximum retained command, diagnostic, and captured-event text bytes.
+///< Maximum retained command, callback, diagnostic, and captured-event payload bytes.
+
+using CommandCallback = std::move_only_function<Result<CommandReply>(CommandInvocation &)>;
+///< Move-owned queue work with ordinary insertion and suspension, without a stock command identity.
 
 /** @brief Distinguish startup, submitted commands, and independently completed event hooks. */
 enum class CommandSource {
@@ -25,7 +28,8 @@ enum class CommandQueueEventKind {
     source_file_read_error, ///< Deferred acquisition error without a command guard or group
                             ///< pruning.
     source_file_configuration_error, ///< Deferred configuration cause without a command guard.
-    hook_event                       ///< Ordered hook selection without a client command guard.
+    hook_event,                      ///< Ordered hook selection without a client command guard.
+    callback                         ///< Initial or resumed callback without a command guard.
 };
 
 /** @brief Transfer one command result to its protocol adapter exactly once. */
@@ -66,6 +70,12 @@ class CommandQueue {
                                                CommandContext context, CommandSource source);
     /** @brief Admit one ordered preparation error without discarding earlier submissions. */
     Result<void> enqueue_error(TmuxError error, CommandSource source);
+    /** @brief Admit move-owned work at the FIFO tail and observe it with every inserted descendant.
+     * @details Charge captured payloads, including continuation-owned bytes, in @p retained_bytes.
+     * Empty callbacks and capacity overflow reject before invocation or publication.
+     */
+    Result<CommandCompletion> enqueue_callback(CommandCallback callback, std::size_t retained_bytes,
+                                               CommandContext context, CommandSource source);
     /** @brief Append one event as its own bounded root without joining the triggering admission. */
     Result<void> enqueue(HookEvent event);
     /** @brief Execute or resume one head, publishing accepted children before retirement or
@@ -117,10 +127,10 @@ class CommandQueue {
     struct Item {
         std::list<Admission>::iterator admission; ///< Stable owner of this item's mutable context.
         CommandGroupId group; ///< Definition failure identity, independent of admission ownership.
-        std::variant<PreparedCommand, TmuxError, configuration::SourceFileDiagnostic,
-                     std::shared_ptr<const HookEvent>>
+        std::variant<PreparedCommand, CommandCallback, TmuxError,
+                     configuration::SourceFileDiagnostic, std::shared_ptr<const HookEvent>>
             work;
-        ///< Command, ordered error, sourced-file cause, or committed hook event.
+        ///< Command, callback, ordered error, sourced-file cause, or committed hook event.
         std::size_t
             retained_bytes; ///< Retained request, inspectable argument, or diagnostic text charge.
         std::optional<PendingCommand> pending; ///< Suspension alongside consumed command metadata.
@@ -171,7 +181,8 @@ class CommandQueue {
     void publish(Turn &turn) noexcept;
     /** @brief Retire one item's resources and release contexts after their final dependent item. */
     bool retire(std::list<Item>::iterator item) noexcept;
-    /** @brief Prune the head's definition group while retaining independently grouped descendants.
+    /** @brief Retire an ungrouped head or prune its definition group while retaining independent
+     * descendants.
      */
     bool discard_failed_group() noexcept;
     /** @brief Execute one item while leaving hook diagnostic observation to the queue boundary. */

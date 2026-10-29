@@ -106,6 +106,22 @@ retirement or failure-group removal. Failed admission leaves the parent, suffix,
 and earlier accepted batches intact. Direct catalog invocations have no queue
 insertion route.
 
+`enqueue_callback` admits move-owned work at the FIFO tail without a stock
+command identity. It returns completion for that callback and every inserted
+descendant. The callback receives the live invocation context when its turn
+arrives; it can insert registered commands or return an owned continuation.
+Resumption never invokes the original callback again. Both callback results
+and resumptions omit control command guards; inserted commands keep their own
+guards and after-hooks. Callback failures retire only that ungrouped item,
+preserving accepted children and unrelated work.
+
+Callback admission charges its declared owned payload bytes and retained hook
+context against the same queue bounds. Callers must include captures retained
+across suspension in that charge. Empty callbacks and capacity overflow reject
+before publication or invocation. Queue cancellation releases callbacks and
+continuations and cancels their unfinished completion observations. This
+mechanism does not yet change terminal-key routing.
+
 For a sourced list or hook, insertion orders the running parent, inserted
 commands, then its original suffix. A suspended parent remains ahead of its
 inserted children until it resumes. Its private insertion tail preserves batch
@@ -128,7 +144,7 @@ ownership remains independent of failure grouping. Queue callbacks and
 parse diagnostics must remain distinct from commands: a parse-error callback
 is not a `command-error` hook trigger.
 
-The existing 256-item and 256-KiB text limits include waiting heads and accepted
+The existing 256-item and 256-KiB payload limits include waiting heads and accepted
 staged batches. Rejection reserves no space. Contexts retain fixed-size identities;
 admission and completion ownership stays bounded by queued work. A preparation
 exception leaves that batch unpublished. If execution or resumption throws,
