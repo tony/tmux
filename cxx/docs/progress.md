@@ -3851,3 +3851,51 @@ S56–S57 retain the parser comparison and product checks; the later compiler
 receipts remain separate. Raw studies remain uncommitted and nothing was pushed.
 Remaining command hooks, key-command admissions, and public hook diagnostics
 keep H4/H5 open. Resolve structural verification costs before adding tests.
+
+## Terminal test domain checkpoint
+
+Commit `dab507bb9` separates the existing `TerminalState` and `TerminalHistory`
+suites into domain-specific source files. All 23 test bodies, briefs, names,
+assertions, and the history helper remain unchanged. Both files use the same
+native test target and analysis policy. Independent review confirms discovery,
+source coverage, and the preserved test contents.
+
+The original terminal test edge takes 38.21 seconds in an isolated sample.
+A separate profile records 35.04 seconds in path-analysis callbacks across its bodies.
+Three alternating comparisons measure combined compiler/analyzer CPU medians
+of 37.21 seconds before and 36.86 after the split. Their ranges overlap, so
+these measurements establish no aggregate CPU improvement. The smaller units
+give the build scheduler separate work without adding test scenarios. Both
+deliberate assertion defects fail, and all three comparisons preserve the same
+20 distinct diagnostics.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Development build / focused terminal tests | PASS: 23 cases | 2.38 / 0.01 |
+| Development CTest | PASS: 475 entries | 22.32 |
+| Mid: native, bindings, typing, generation, formatting | PASS | 22.73 |
+| Documentation and coverage probes | PASS | 166.70 |
+| Cold analysis and installed consumers | PASS | 292.63 |
+| Native and binding sanitizers | PASS | 80.74 |
+| Protocol, terminal, and format fuzzing | PASS | 5.49 |
+| Installed Python and Node consumers | PASS | 81.54 |
+| Independent source build and installed C++ consumers | PASS | 146.69 |
+| Incremental GCC and C++26 checks | PASS: 475 entries each | 60.25 |
+
+All eleven passing receipts preserve unchanged tracked inputs matching the
+test split. The cold gate starts with all 436 authored objects and three
+header-cache outputs absent, then completes every required output. Its full
+diagnostic union preserves all 869 distinct findings from the preceding run
+and continuation. It retains the fatal-analysis probe and installed consumers.
+
+The 7.37-second cold margin does not establish dependable headroom or a causal
+whole-gate speedup. Earlier cold-analysis failures remain recorded. Alternate
+compiler checks use existing builds and do not qualify the earlier cold
+compiler-matrix timeout.
+
+Evidence is retained under `_build/recovery-20261029/`,
+`_build/analysis-investigation/tail-cost-20261029/`, and
+`_build/analysis-investigation/terminal-test-boundary-20261029/`. Research
+sources S58–S59 retain the profiles, comparisons, review, and product receipts.
+Raw studies remain uncommitted and nothing was pushed. H4, H5, and the full
+implementation objective remain open.

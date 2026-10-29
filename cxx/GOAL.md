@@ -154,6 +154,14 @@ and a cold compiler-matrix timeout. Continued checks restore complete coverage;
 they do not satisfy the failed cold budgets. Fix structural costs before adding
 more tests. H4 and H5 remain open.
 
+Terminal-state and retained-history tests now occupy separate source files with
+all existing cases and assertions preserved. Complete cold analysis passes in
+292.63 seconds, covering 436 authored sources and three header caches with the
+same 869 distinct diagnostics. All other configured checks and incremental
+GCC/C++26 checks pass. The [terminal test checkpoint](docs/progress.md#terminal-test-domain-checkpoint)
+records the similar aggregate local cost and narrow cold margin. Earlier
+failures remain recorded; dependable timing headroom is still unproven.
+
 H4 implementation order:
 
 1. Declare supported after-hooks beside their commands and compose the hook
