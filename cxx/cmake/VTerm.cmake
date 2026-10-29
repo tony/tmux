@@ -36,7 +36,7 @@ if(NOT vterm_state_digest STREQUAL "8f6504f091a91194fa4e972a142d586fb96bd8e7a15b
 endif()
 file(READ "${vterm_source}/src/state.c" vterm_state)
 string(REPLACE "#include \"vterm_internal.h\"\n"
-  "#include \"vterm_internal.h\"\n\nextern int tmux_cxx_vterm_saturating_add(int value, int delta);\n"
+  "#include \"vterm_internal.h\"\n\nextern int tmux_cxx_vterm_saturating_add(int value, int delta);\nextern int tmux_cxx_vterm_glyph_fits(int column, int width, int columns);\n"
   vterm_state "${vterm_state}")
 set(vterm_decoder_before [=[  VTermEncodingInstance *encoding =
     state->gsingle_set     ? &state->encoding[state->gsingle_set] :
@@ -92,6 +92,10 @@ string(REPLACE
   "  case 0x62: { // REP - ECMA-48 8.3.103\n    const int row_width = THISROWWIDTH(state);\n    count = CSI_ARG_COUNT(args[0]);"
   "  case 0x62: { // REP - ECMA-48 8.3.103\n    const int row_width = THISROWWIDTH(state);\n\n    // ECMA-48 repeats the preceding graphic character; when none was\n    // printed yet \"combine_width\" is zero and the loop below would never\n    // advance the cursor.  Ignore the control then, like xterm does.\n    if(state->combine_width < 1)\n      break;\n\n    count = CSI_ARG_COUNT(args[0]);"
   vterm_state "${vterm_state}")
+# Require the whole repeated glyph to fit the logical row before emitting it.
+string(REPLACE "    while (state->pos.col < col) {"
+  "    while (state->pos.col < col &&\n        tmux_cxx_vterm_glyph_fits(state->pos.col, state->combine_width, row_width)) {"
+  vterm_state "${vterm_state}")
 # Keep untrusted terminal counts representable until libvterm applies screen bounds.
 string(REPLACE "state->pos.row += count;"
   "state->pos.row = tmux_cxx_vterm_saturating_add(state->pos.row, count);"
@@ -124,7 +128,7 @@ string(REPLACE "  // Update lineinfo if full line\n"
 ]=]
   vterm_state "${vterm_state}")
 string(SHA256 vterm_corrected_digest "${vterm_state}")
-if(NOT vterm_corrected_digest STREQUAL "811efb064fc10614b01132b16ae5b21d71241318623be1ec41683a83ce3c21bc")
+if(NOT vterm_corrected_digest STREQUAL "ae4b8911ba20e857d4466a25075c75509591d09397f3545ec807b3d83196887f")
   message(FATAL_ERROR
     "The generated libvterm state hooks differ from their locked result: ${vterm_corrected_digest}")
 endif()
@@ -190,7 +194,12 @@ string(REPLACE "#include \"vterm_internal.h\"\n"
 extern void tmux_cxx_vterm_prepare_history_rows(VTerm *vt, const VTermLineInfo *rows, int count);
 extern void tmux_cxx_vterm_prepare_history_row(VTerm *vt, int row);
 extern int tmux_cxx_vterm_popped_history_continuation(VTerm *vt);
+extern int tmux_cxx_vterm_glyph_fits(int column, int width, int columns);
 ]=]
+  vterm_screen "${vterm_screen}")
+# Ordinary text and combining updates must also fit before changing the leading cell.
+string(REPLACE "  if(!cell)\n    return 0;\n\n  int i;"
+  "  if(!cell || !tmux_cxx_vterm_glyph_fits(pos.col, info->width, screen->cols))\n    return 0;\n\n  int i;"
   vterm_screen "${vterm_screen}")
 string(REPLACE
   "  (screen->callbacks->sb_pushline)(screen->cols, screen->sb_buffer, screen->cbdata);"
@@ -233,7 +242,7 @@ string(REPLACE
       new_lineinfo[new_row].continuation = tmux_cxx_vterm_popped_history_continuation(screen->vt);]=]
   vterm_screen "${vterm_screen}")
 string(SHA256 vterm_corrected_digest "${vterm_screen}")
-if(NOT vterm_corrected_digest STREQUAL "a43b95e7ac16b9bb43425d5ab6989dedd6a4b2fbb18eeff84c056f9a8c4ee7e6")
+if(NOT vterm_corrected_digest STREQUAL "2224819e48aa94d0cfe8945645eb49ce8f9c5176de93f07ef82abc28762b84f1")
   message(FATAL_ERROR "The generated libvterm history hooks differ from their locked result: ${vterm_corrected_digest}")
 endif()
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/vterm/screen.c" CONTENT "@vterm_screen@" @ONLY)
@@ -272,7 +281,8 @@ add_custom_command(OUTPUT "${vterm_archive}"
   COMMAND "${CMAKE_AR}" rcs "${vterm_archive}" ${vterm_objects}
     $<TARGET_OBJECTS:tmux_cxx_vterm_arithmetic>
   COMMAND "${CMAKE_RANLIB}" "${vterm_archive}"
-  DEPENDS ${vterm_objects} tmux_cxx_vterm_arithmetic COMMAND_EXPAND_LISTS VERBATIM)
+  DEPENDS ${vterm_objects} tmux_cxx_vterm_arithmetic
+    $<TARGET_OBJECTS:tmux_cxx_vterm_arithmetic> COMMAND_EXPAND_LISTS VERBATIM)
 add_custom_target(tmux_cxx_vterm_build DEPENDS "${vterm_archive}")
 add_library(tmux_cxx::vterm STATIC IMPORTED GLOBAL)
 set_target_properties(tmux_cxx::vterm PROPERTIES IMPORTED_LOCATION "${vterm_archive}")

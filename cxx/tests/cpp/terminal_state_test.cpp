@@ -163,6 +163,76 @@ TEST(TerminalState, RepeatWithoutGlyphIsIgnored) {
     EXPECT_EQ(terminal.snapshot().cursor, (CellPosition{0, 0}));
 }
 
+/** @brief Row-bounded repetition preserves complete wide glyphs and leaves an unfillable final
+ * cell unchanged. */
+TEST(TerminalState, RepeatNeverWritesPartialWideGlyphs) {
+    constexpr std::string_view output = "\x1b[8GX\x1b[1GA畁\x1b[31b";
+    for (const auto chunk_size : {std::size_t{1}, output.size()}) {
+        TerminalState terminal({4, 8});
+        for (std::size_t offset = 0; offset < output.size(); offset += chunk_size) {
+            ASSERT_TRUE(terminal.ingest_program_output(output.substr(offset, chunk_size)));
+        }
+        const auto screen = terminal.snapshot();
+        ASSERT_EQ(screen.cells.size(), 32);
+        EXPECT_TRUE(screen.complete);
+        EXPECT_EQ(screen.cursor, (CellPosition{0, 7}));
+        EXPECT_EQ(screen.cells[0].text, U"A");
+        for (const auto column : {1U, 3U, 5U}) {
+            EXPECT_EQ(screen.cells[column].text, U"畁");
+            EXPECT_EQ(screen.cells[column].width, 2);
+            EXPECT_TRUE(screen.cells[column + 1].text.empty());
+            EXPECT_EQ(screen.cells[column + 1].width, 0);
+        }
+        EXPECT_EQ(screen.cells[7].text, U"X");
+        EXPECT_EQ(screen.cells[7].width, 1);
+
+        ASSERT_TRUE(terminal.ingest_program_output("Z"));
+        EXPECT_EQ(terminal.snapshot().cells[8].text, U"Z");
+        EXPECT_EQ(terminal.snapshot().cursor, (CellPosition{1, 1}));
+    }
+
+    TerminalState exact_fit({2, 8});
+    ASSERT_TRUE(exact_fit.ingest_program_output("畁\x1b[31b"));
+    const auto screen = exact_fit.snapshot();
+    EXPECT_EQ(screen.cells[6].text, U"畁");
+    EXPECT_EQ(screen.cells[6].width, 2);
+    EXPECT_TRUE(screen.cells[7].text.empty());
+    EXPECT_EQ(screen.cells[7].width, 0);
+}
+
+/** @brief A glyph wider than the screen cannot partially overwrite a row after wrapping. */
+TEST(TerminalState, WideGlyphPreservesNarrowRows) {
+    constexpr std::string_view output = "\x1b[2;1HX\x1b[1;1H畁";
+    for (const auto chunk_size : {std::size_t{1}, output.size()}) {
+        TerminalState terminal({2, 1});
+        for (std::size_t offset = 0; offset < output.size(); offset += chunk_size) {
+            ASSERT_TRUE(terminal.ingest_program_output(output.substr(offset, chunk_size)));
+        }
+        const auto screen = terminal.snapshot();
+        ASSERT_EQ(screen.cells.size(), 2);
+        EXPECT_TRUE(screen.complete);
+        EXPECT_EQ(screen.cells[1].text, U"X");
+        EXPECT_EQ(screen.cells[1].width, 1);
+        EXPECT_EQ(screen.cursor, (CellPosition{1, 0}));
+    }
+}
+
+/** @brief Combining after a width reduction leaves clipped cells unchanged when the retained
+ * glyph no longer fits. */
+TEST(TerminalState, CombiningAfterShrinkCannotWritePastRow) {
+    TerminalState terminal({2, 8});
+    ASSERT_TRUE(terminal.ingest_program_output("\x1b[1;7H畁"));
+    ASSERT_TRUE(terminal.resize({2, 7}));
+    const auto resized = terminal.snapshot();
+    ASSERT_EQ(resized.cells[6].text, U"畁");
+    ASSERT_TRUE(terminal.ingest_program_output("\xcc\x81"));
+    EXPECT_EQ(terminal.snapshot().cells, resized.cells);
+    EXPECT_EQ(terminal.snapshot().cursor, (CellPosition{0, 6}));
+    ASSERT_TRUE(terminal.ingest_program_output("\rZ"));
+    EXPECT_EQ(terminal.snapshot().cells[0].text, U"Z");
+    EXPECT_EQ(terminal.snapshot().cursor, (CellPosition{0, 1}));
+}
+
 /** @brief Cursor queries observe preceding output and queue replies only after complete query
  * sequences. */
 TEST(TerminalState, QueriesPreserveStreamOrder) {

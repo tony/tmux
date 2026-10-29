@@ -122,7 +122,7 @@ The build backports [Vim's UTF-8 continuation correction](https://github.com/vim
 
 The generated `parser.c` includes unchanged upstream bounds for [numeric CSI arguments](https://github.com/vim/vim/commit/77e7a40af2cab8c0f89a33553af42428b20af233) and [argument count](https://github.com/vim/vim/commit/fe05143f5d70c89e4a14cbf61fee091dc6ba791c). Numeric arguments saturate below the missing-argument sentinel, and argument storage remains capped at 16 entries. CMake checks original and corrected file hashes recorded in the toolchain lock; the extracted external sources remain unchanged. These corrections retain libvterm's MIT license and do not introduce first-party C engine code.
 
-Untrusted OSC numbers and cursor offsets use two C-linkage functions implemented in C++23. OSC commands saturate instead of wrapping into another command; screen coordinates remain representable until libvterm applies its geometry bounds. The generated external C copies contain only their declarations and call sites.
+Untrusted OSC numbers and cursor offsets use C-linkage functions implemented in C++23. OSC commands saturate instead of wrapping into another command; screen coordinates remain representable until libvterm applies its geometry bounds. A shared glyph-extent check prevents REP from emitting a partial wide glyph and rejects out-of-row glyph writes before changing any cell. The generated external C copies contain only their declarations and call sites. REP retains libvterm's current-row bounds and pending-wrap behavior; this safety correction does not establish stock-tmux repetition fidelity.
 
 Copy navigation, character selection, and backing reflow in
 `src/pane/copy_mode.cpp` follow `window-copy.c`, `grid.c`, and `grid-reader.c` at the recorded

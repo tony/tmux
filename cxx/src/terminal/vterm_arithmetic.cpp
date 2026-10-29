@@ -20,3 +20,10 @@ extern "C" int tmux_cxx_vterm_append_decimal_digit(int value, int digit) noexcep
     return static_cast<int>(
         std::min(result, static_cast<std::int64_t>(std::numeric_limits<int>::max())));
 }
+
+/** @brief Require a complete glyph inside its row before emission or screen mutation.
+ * @details Zero-width glyphs retain libvterm's behavior at valid columns.
+ */
+extern "C" int tmux_cxx_vterm_glyph_fits(int column, int width, int columns) noexcept {
+    return column >= 0 && column < columns && width >= 0 && width <= columns - column;
+}
