@@ -51,10 +51,7 @@ SplitWindowCommand::read(std::span<const std::string> arguments) {
         }
         command = argument;
     }
-    if (!pane) {
-        return std::unexpected(split_window_syntax_error());
-    }
-    return Request{*pane, explicit_orientation.value_or(PaneSplitOrientation::top_bottom),
+    return Request{pane, explicit_orientation.value_or(PaneSplitOrientation::top_bottom),
                    command.value_or("/bin/sh"), zoom_new_pane};
 }
 
@@ -63,7 +60,9 @@ SplitWindowCommand::execute(commands::CommandInvocation &invocation, Request req
     auto target = resolve_pane_target(invocation, request.pane);
     if (!target)
         return std::unexpected(target.error());
-    auto split = SplitPane::execute(invocation.server, std::move(request));
+    auto split =
+        SplitPane::execute(invocation.server, {target->pane.id, request.orientation,
+                                               std::move(request.command), request.zoom_new_pane});
     if (!split) {
         return std::unexpected(split.error());
     }

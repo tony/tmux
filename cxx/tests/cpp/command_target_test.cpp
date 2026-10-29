@@ -447,6 +447,118 @@ TEST(CommandTarget, PaneMembershipUsesAttachmentAndDeclaresAmbiguity) {
     EXPECT_EQ(context.current->pane, source->pane);
 }
 
+/** @brief Omitted pane targets preserve the queued membership and inactive pane across selection
+ * and splitting. */
+TEST(CommandTarget, OmittedPaneTargetsPreserveQueuedMembership) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    const auto list = commands::CommandList::from_control_text(
+        catalogs->stock_commands,
+        "select-pane; split-window -h /bin/cat; "
+        "display-message -p '#{session_name}:#{window_index}:#{pane_id}'");
+    ASSERT_TRUE(list) << list.error().message;
+    Server server;
+    const auto source = server.create_session("pane-source", "/bin/cat");
+    const auto other = server.create_session("pane-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto shared = server.link_window(source->window, other->id, 7);
+    const auto active =
+        server.split_pane(source->pane, PaneSplitOrientation::top_bottom, "/bin/cat");
+    ASSERT_TRUE(shared && active);
+    const auto client = attached_control_client(server, source->id);
+    ASSERT_TRUE(client);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(
+        *list,
+        {*client, commands::CommandTarget{other->id, shared->id, source->window, source->pane}},
+        commands::CommandSource::submitted));
+    const auto selected = queue.advance_one(server);
+    ASSERT_TRUE(selected && selected->outcome);
+    EXPECT_EQ(server.window(source->window)->pane, source->pane);
+    const auto split = queue.advance_one(server);
+    ASSERT_TRUE(split && split->outcome);
+    const auto panes = server.panes(source->window);
+    ASSERT_TRUE(panes && panes->size() == 3);
+    EXPECT_EQ((*panes)[0].id, source->pane);
+    EXPECT_EQ((*panes)[2].id, active->id);
+    EXPECT_TRUE((*panes)[1].active);
+    const auto displayed = queue.advance_one(server);
+    ASSERT_TRUE(displayed && displayed->outcome);
+    EXPECT_EQ(displayed->outcome->output,
+              "pane-other:7:%" + std::to_string((*panes)[1].id.value) + "\n");
+    EXPECT_EQ(server.session_window_selection(other->id)->current_link, other->link);
+    EXPECT_TRUE(queue.empty());
+}
+
+/** @brief Reusable omitted-target definitions resolve stale memberships and changed attachments
+ * only when executed. */
+TEST(CommandTarget, OmittedPaneTargetsRevalidateBeforeEffects) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    const auto list = commands::CommandList::from_control_text(
+        catalogs->stock_commands,
+        "split-window -h /bin/cat; display-message -p '#{session_name}:#{window_index}'");
+    ASSERT_TRUE(list) << list.error().message;
+    Server server;
+    const auto source = server.create_session("pane-fallback", "/bin/cat");
+    const auto other = server.create_session("pane-recent", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto shared = server.link_window(source->window, other->id, 7);
+    ASSERT_TRUE(shared);
+    const auto client = attached_control_client(server, other->id);
+    ASSERT_TRUE(client);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(
+        *list,
+        {*client, commands::CommandTarget{other->id, shared->id, source->window, source->pane}},
+        commands::CommandSource::submitted));
+    ASSERT_TRUE(server.unlink_window(shared->id));
+    ASSERT_TRUE(server.attach_client(*client, source->id));
+    const auto first = queue.advance_one(server);
+    ASSERT_TRUE(first && first->outcome);
+    EXPECT_EQ(server.panes(source->window)->size(), 2U);
+    EXPECT_EQ(server.panes(other->window)->size(), 1U);
+    const auto attached = queue.advance_one(server);
+    ASSERT_TRUE(attached && attached->outcome);
+    EXPECT_EQ(attached->outcome->output, "pane-fallback:0\n");
+
+    ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(server.attach_client(*client, other->id));
+    const auto second = queue.advance_one(server);
+    ASSERT_TRUE(second && second->outcome);
+    EXPECT_EQ(server.panes(source->window)->size(), 2U);
+    EXPECT_EQ(server.panes(other->window)->size(), 2U);
+    const auto recent = queue.advance_one(server);
+    ASSERT_TRUE(recent && recent->outcome);
+    EXPECT_EQ(recent->outcome->output, "pane-recent:0\n");
+}
+
+/** @brief Missing sessions and stale invoking clients reject omitted targets without creating
+ * panes. */
+TEST(CommandTarget, OmittedPaneTargetsRejectMissingOwners) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    Server server;
+    commands::CommandContext context;
+    commands::CommandInvocation invocation{server, context};
+    const std::array split{std::string{"split-window"}, std::string{"/bin/cat"}};
+    const auto empty = catalogs->stock_commands.invoke(invocation, split);
+    ASSERT_FALSE(empty);
+    EXPECT_EQ(empty.error().code, TmuxErrorCode::not_found);
+    const auto session = server.create_session("pane-owner", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto client = attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
+    context.client = *client;
+    context.current =
+        commands::CommandTarget{session->id, session->link, session->window, session->pane};
+    StockClientLifecycle::disconnect(server, *client);
+    const auto stale = catalogs->stock_commands.invoke(invocation, split);
+    ASSERT_FALSE(stale);
+    EXPECT_EQ(stale.error().code, TmuxErrorCode::not_found);
+    EXPECT_EQ(server.panes(session->window)->size(), 1U);
+}
+
 /** @brief Startup rejects target-changing commands when their live client, selection, or membership
  * queries are absent. */
 TEST(CommandTarget, LiveQueryDependenciesAreRequired) {

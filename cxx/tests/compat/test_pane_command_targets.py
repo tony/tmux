@@ -1,0 +1,90 @@
+"""Compare execution-time pane defaults with owned stock tmux servers."""
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+import tmux_cxx
+
+from tests.conftest import run_stock_command, stock_fixture_environment
+
+
+# Independent reference servers and suspended command groups belong in the outer loop.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_omitted_pane_targets_retain_queued_membership(server: str, fixture: str) -> None:
+    """Select and split the queued pane after another client changes the shared window."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    reference_socket = Path(server).with_name("pane-target-reference")
+    assert not reference_socket.exists()
+    reference = [binary, "-f", "/dev/null", "-S", str(reference_socket)]
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+
+    def run(endpoint: list[str], *arguments: str) -> bytes:
+        """Run one command against an owned endpoint, preserving its real exit status."""
+        return run_stock_command(endpoint, *arguments, environment=environment)
+
+    try:
+        run(reference, "new-session", "-d", "-s", "pane-source", "/bin/cat")
+        run(reference, "new-session", "-d", "-s", "pane-other", "/bin/cat")
+        run(reference, "link-window", "-d", "-s", "pane-source:0", "-t", "pane-other:7")
+        reference_pane = run(
+            reference, "display-message", "-p", "-t", "pane-source:0", "#{pane_id}"
+        )
+        run(reference, "split-window", "-h", "-t", reference_pane.decode().strip(), "/bin/cat")
+        with tmux_cxx.ServerConnection(server) as observer:
+            source = observer.create_session("pane-source", "/bin/cat")
+            other = observer.create_session("pane-other", "/bin/cat")
+            observer.link_window(source.window, other.id, 7)
+            observer.split_pane(source.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT, "/bin/cat")
+            for endpoint, original_pane in (
+                (candidate, f"%{source.pane}"),
+                (reference, reference_pane.decode().strip()),
+            ):
+                with subprocess.Popen(
+                    [
+                        *endpoint,
+                        "select-window",
+                        "-t",
+                        "pane-other:7",
+                        ";",
+                        "wait-for",
+                        "-S",
+                        "pane-target-entered",
+                        ";",
+                        "wait-for",
+                        "pane-target-release",
+                        ";",
+                        "select-pane",
+                        ";",
+                        "split-window",
+                        "-h",
+                        "/bin/cat",
+                        ";",
+                        "display-message",
+                        "-p",
+                        "#{session_name}:#{window_index}:#{pane_index}",
+                    ],
+                    env=environment,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                ) as caller:
+                    try:
+                        run(endpoint, "wait-for", "pane-target-entered")
+                        run(endpoint, "select-pane", "-t", original_pane)
+                        run(endpoint, "wait-for", "-S", "pane-target-release")
+                        output, error = caller.communicate(timeout=0.9)
+                        assert caller.returncode == 0 and not error, error
+                        assert output == b"pane-other:7:2\n"
+                    finally:
+                        if caller.poll() is None:
+                            caller.kill()
+                            caller.communicate(timeout=0.9)
+            assert len(observer.panes(source.window)) == 3
+            assert len(observer.panes(other.window)) == 1
+    finally:
+        if reference_socket.exists():
+            run(reference, "kill-server")
+        reference_socket.unlink(missing_ok=True)

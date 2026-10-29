@@ -121,6 +121,9 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
     ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, preserve_first));
     EXPECT_EQ(server.window_zoom(session->window)->pane, session->pane);
     EXPECT_EQ(server.window(session->window)->pane, session->pane);
+    const std::vector<std::string> default_selection{"select-pane", "-Z"};
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, default_selection));
+    EXPECT_EQ(server.window_zoom(session->window)->pane, session->pane);
     ASSERT_TRUE(server.enter_copy_mode(session->pane));
     ASSERT_TRUE(server.begin_copy_selection(session->pane));
     const auto before = server.window(session->window);
@@ -143,7 +146,7 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
           {"resize-pane", "-Z", "-t", first_target, "-t", second_target},
           {"resize-pane", "-Z", "-t", "%0"},
           {"resize-pane", "-Z", "-t", "%999999"},
-          {"select-pane", "-Z"},
+          {"select-pane", "-Z", "-t"},
           {"select-pane", "-Z", "-t", first_target, "-Z"},
           {"select-pane", "-Z", "-t", first_target, "-R"},
           {"select-pane", "-Z", "-t", first_target, "-x", "20"},

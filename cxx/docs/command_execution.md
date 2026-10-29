@@ -67,6 +67,11 @@ fallback without changing the admission's current target. Explicit missing
 targets retain their errors.
 Defaults do not rewrite observed window or pane selection flags.
 
+`split-window` and `select-pane` also accept omitted pane targets. They validate
+the invoking client first, retain a live queued target's exact membership and
+pane, and otherwise use attachment then session activity. The command arguments
+remain unchanged; target resolution does not synthesize `-t` flags.
+
 Stock adapters update command defaults at their successful selection boundaries.
 Changed pane/window selection, splitting, navigation, selected window creation,
 and attachment carry their resulting targets into suffix commands. Already

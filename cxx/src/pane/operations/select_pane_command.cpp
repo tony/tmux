@@ -34,10 +34,7 @@ Result<SelectPaneCommand::Request> SelectPaneCommand::read(std::span<const std::
             return std::unexpected(select_pane_syntax_error());
         }
     }
-    if (!pane) {
-        return std::unexpected(select_pane_syntax_error());
-    }
-    return Request{*pane, preserve_zoom};
+    return Request{pane, preserve_zoom};
 }
 
 Result<commands::CommandOutcome> SelectPaneCommand::execute(commands::CommandInvocation &invocation,
@@ -45,7 +42,9 @@ Result<commands::CommandOutcome> SelectPaneCommand::execute(commands::CommandInv
     const auto target = resolve_pane_target(invocation, request.pane);
     if (!target)
         return std::unexpected(target.error());
-    if (auto selected = SelectPane::execute(invocation.server, request); !selected) {
+    if (auto selected =
+            SelectPane::execute(invocation.server, {target->pane.id, request.preserve_zoom});
+        !selected) {
         return std::unexpected(selected.error());
     }
     if (!target->pane.active)

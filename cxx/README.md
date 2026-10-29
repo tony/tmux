@@ -643,10 +643,13 @@ require negotiated `pane_zoom` only when true; default requests retain their
 existing native payloads. Named layout intent survives these changes.
 
 Prefix-`z` toggles the attached pane through the same operation. Stock forms
-are `resize-pane -Z -t %pane`, `select-pane -Z -t %pane`, and
-`split-window [-h|-v] -Z -t %pane [command]`. Zoom cannot be combined with
-relative or absolute `resize-pane` sizing. Implicit targets, floating panes,
-layout notifications, and other stock flags remain outside this subset.
+are `resize-pane -Z -t %pane`, `select-pane [-Z] [-t %pane]`, and
+`split-window [-h|-v] [-Z] [-t %pane] [command]`. Omitted selection and split
+targets resolve at execution: live queued membership and pane, then client
+attachment, then session activity. Explicit targets still require exact pane
+identities. Zoom cannot be combined with relative or absolute `resize-pane`
+sizing. Implicit resize targets, floating panes, layout notifications, and
+other stock flags remain outside this subset.
 
 The declared `layout_requests_validate_before_effects` adaptation preserves
 zoom, geometry, and selection when arguments are invalid or unsupported;

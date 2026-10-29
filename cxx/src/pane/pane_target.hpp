@@ -17,12 +17,13 @@ struct CommandInvocation;
 struct ResolvedPaneTarget {
     PaneSnapshot pane; ///< Existing pane, owning window, and actual active-selection state.
     std::optional<commands::CommandTarget>
-        current; ///< Attached or sole containing session; absent for ambiguous linked windows.
+        current; ///< Exact default membership, or attached/sole membership for an explicit pane.
 };
 /** @brief Parse an exact percent-prefixed pane identity without names or partial numbers. */
 std::optional<PaneId> parse_pane_target(std::string_view target);
-/** @brief Resolve a pane through typed topology queries without selecting a session by queue
- * current or activity guesses. */
+/** @brief Resolve omitted targets from live queued context, attachment, then session activity.
+ * @details Explicit panes retain attached-or-sole membership; ambiguous membership stays absent.
+ * A stale invoking client fails before either lookup. */
 Result<ResolvedPaneTarget> resolve_pane_target(commands::CommandInvocation &invocation,
-                                               PaneId pane);
+                                               std::optional<PaneId> pane);
 } // namespace tmux_cxx

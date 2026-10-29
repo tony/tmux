@@ -770,6 +770,12 @@ if(BUILD_TESTING)
     add_test(NAME python-stock-commands COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-command"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_commands.py")
+    add_test(NAME python-pane-target-reference COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-pane-target"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_pane_command_targets.py")
+    set_tests_properties(python-pane-target-reference PROPERTIES
+      ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     add_test(NAME python-stock-reads COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-reads"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_reads.py")
