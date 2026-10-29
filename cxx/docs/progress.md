@@ -3792,3 +3792,62 @@ S51–S55 preserve the comparisons and limits; raw studies remain uncommitted.
 Nothing was pushed. Continue the remaining command hooks, explicit firing,
 key-command admissions, and public hook diagnostics under H4/H5. The full
 implementation objective remains active.
+
+## Explicit hook firing checkpoint
+
+Commit `69f9129f1` implements `set-hook -R` through retained hook definitions and
+the existing bounded command queue. Firing expands the complete name before
+lookup, ignores assignment flags and body text, and treats unknown or indexed
+names as no-ops. Nested members retain their own context through waits and
+replacement without changing the caller's context.
+
+Name expansion preserves partial target ancestors and attached-client defaults;
+execution fallback remains separate. Shared `AttachedClientSelection` supports
+ordinary and control clients, while prompts retain their terminal requirement.
+Environment and TTY-based client inference remain unsupported. Independent
+review identified and verified the correction to partial-target format facts.
+
+Hook flag parsing now records presence before constructing the selected action.
+Three alternating comparisons reduce compiler/analyzer CPU median from 14.92
+to 1.02 seconds with the same 23 distinct diagnostics. A differential comparison
+preserves every result and error across 408,410 argument sequences. A deliberate
+lost firing flag fails that comparison. These measurements establish a local
+improvement, not a whole-gate speedup.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Focused stock comparisons | PASS: 10 cases against tmux 3.4/3.7 | 0.82 |
+| Focused native tests | PASS: 49 tests | 0.11 |
+| Development CTest | PASS: 475 entries | 22.34 |
+| Mid: native, bindings, typing, generation, formatting | PASS | 20.39 |
+| Documentation and coverage probes | PASS | 174.72 |
+| Reviewed candidate cold analysis | FAIL: deadline at 435/438 outputs | 300.21 |
+| Revised parser cold analysis | FAIL: deadline at 425/438 outputs | 300.23 |
+| Isolated revised cold analysis | FAIL: deadline at 436/438 outputs | 300.12 |
+| Isolated analysis continuation and consumers | PASS: all 435 sources | 38.99 |
+| Native and binding sanitizers | PASS | 167.48 |
+| Protocol, terminal, and format fuzzing | PASS | 5.33 |
+| Installed Python and Node consumers | PASS | 77.10 |
+| Independent Clang source build and installed C++ consumers | PASS | 134.50 |
+| Cold GCC and C++26 compiler matrix | FAIL: deadline during C++26 build | 305.00 |
+| C++26 build and CTest continuation | PASS: 475 entries | 76.45 |
+
+The cold compiler matrix completes GCC configuration, compilation, and all 475
+CTest entries before its timeout during the C++26 build. The continuation
+completes that build and all 475 entries. This establishes compiler coverage,
+while the complete cold matrix still exceeds its 300-second budget.
+
+The revised-parser checks use unchanged tracked inputs. The first cold-analysis
+failure predates that parser refinement; its continuation also completes. The
+isolated cold run leaves two test translation units unfinished, and its
+continuation restores complete analysis coverage. No source, diagnostic policy,
+worker count, or budget was removed or weakened. Timing across these runs does
+not establish a contention cause or dependable cold-build margin.
+
+Evidence is retained under `_build/recovery-20261029/`,
+`_build/review-explicit-hook/`, and
+`_build/analysis-investigation/hook-arguments-20261029/`. Research sources
+S56–S57 retain the parser comparison and product checks; the later compiler
+receipts remain separate. Raw studies remain uncommitted and nothing was pushed.
+Remaining command hooks, key-command admissions, and public hook diagnostics
+keep H4/H5 open. Resolve structural verification costs before adding tests.

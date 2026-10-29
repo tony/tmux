@@ -114,9 +114,8 @@ the configured ten workers over five. No test split, debug-data change, or
 worker-count change was adopted. Keep ten workers and preserve every source,
 check, and budget. Require matched evidence before adopting further build or
 structural changes.
-Other command hooks, explicit firing, observed key command lists, and public
-hook diagnostics remain unfinished. The complete objective extends beyond this
-hook milestone.
+Other command hooks, observed key command lists, and public hook diagnostics
+remain unfinished. The complete objective extends beyond this hook milestone.
 
 Direct pane geometry lookup now copies the matching leaf without materializing
 all panes. Existing geometry tests, allocation comparisons, and product checks
@@ -144,6 +143,17 @@ analysis in 281.98 seconds. The
 retains earlier cold failures and the limited timing margin. Continue H4 with
 every source, check, and budget preserved.
 
+Explicit `set-hook -R` now expands its name against the selected target or
+attached client and inserts retained members through the existing command queue.
+Partial target facts remain available to formats before execution fallback.
+Real tmux 3.4/3.7 comparisons cover nested firing, waits, replacement, linked
+targets, and caller-context preservation. Product checks and both alternate
+compiler test suites pass. The [explicit firing checkpoint](docs/progress.md#explicit-hook-firing-checkpoint)
+records the parser's measured analysis savings, three cold-analysis failures,
+and a cold compiler-matrix timeout. Continued checks restore complete coverage;
+they do not satisfy the failed cold budgets. Fix structural costs before adding
+more tests. H4 and H5 remain open.
+
 H4 implementation order:
 
 1. Declare supported after-hooks beside their commands and compose the hook
@@ -154,8 +164,8 @@ H4 implementation order:
    context, and include inserted descendants in observed completion. Preserve
    member failure groups and report capacity failures without implying rollback
    of primary effects.
-3. Preserve owned hook-format facts while adding explicit firing through shared
-   lookup and queue admission. Keep parsed command arguments and flags distinct
+3. Preserve owned hook-format facts and explicit firing through shared lookup
+   and queue admission. Keep parsed command arguments and flags distinct
    from committed entity-event subjects. Neither may borrow a transient request
    or live entity. Retain the verified repeated-flag, suspended-context, and
    pane-window compatibility contracts when extending the supported fields.
