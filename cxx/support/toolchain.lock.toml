@@ -166,7 +166,7 @@ scope = "isolated unmodified test client; never a production backend"
 
 [tmux_fixture_package]
 version = "3.4-1ubuntu0.1"
-url = "https://archive.ubuntu.com/ubuntu/pool/main/t/tmux/tmux_3.4-1ubuntu0.1_amd64.deb"
+url = "https://snapshot.ubuntu.com/ubuntu/20261013T000000Z/pool/main/t/tmux/tmux_3.4-1ubuntu0.1_amd64.deb"
 sha256 = "2913e17aa61879d1f905aab6f374f153f1ece63aefba1b996e387325d1d5338d"
 source = "Ubuntu noble-updates tmux package archive"
 format = "deb"
