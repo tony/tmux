@@ -1,35 +1,63 @@
 #pragma once
 
 #include "commands/command_description.hpp"
+#include <tmux_cxx/client/operations/list_clients.hpp>
+#include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/pane/operations/resize_pane.hpp>
 #include <tmux_cxx/pane/operations/resize_pane_to.hpp>
 #include <tmux_cxx/pane/operations/toggle_pane_zoom.hpp>
+#include <tmux_cxx/session/operations/list_sessions.hpp>
+#include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <array>
+#include <optional>
 #include <variant>
 
 namespace tmux_cxx {
 /** @brief Adapt stock pane resizing or zoom toggling to shared typed operations. */
 struct ResizePaneCommand {
-    using Request = std::variant<ResizePane::Request, ResizePaneTo::Request,
-                                 TogglePaneZoom::Request>; ///< One validated pane adjustment.
+    /** @brief Retain a relative border adjustment independently of its pane. */
+    struct RelativeResize {
+        PaneResizeDirection direction; ///< Requested border movement.
+        std::uint32_t cells; ///< Positive adjustment bounded by the stock signed-integer range.
+    };
+    /** @brief Retain requested cell dimensions independently of their pane. */
+    struct AbsoluteResize {
+        std::optional<std::uint32_t>
+            columns; ///< Absent preserves width; present values are positive.
+        std::optional<std::uint32_t>
+            rows; ///< Absent preserves height; at least one dimension is present.
+    };
+    /** @brief Select zoom toggling without retaining a pane or resize dimensions. */
+    struct ZoomToggle {};
+    /** @brief Keep a validated adjustment separate from its execution-time pane selection. */
+    struct Request {
+        std::optional<PaneId> pane; ///< Exact identity, or the live command default.
+        std::variant<RelativeResize, AbsoluteResize, ZoomToggle>
+            adjustment; ///< One supported form.
+    };
     static constexpr std::array<std::string_view, 1> aliases{"resizep"}; ///< Stock alias.
     static constexpr std::array operations{
-        ResizePane::description.id, ResizePaneTo::description.id,
-        TogglePaneZoom::description.id}; ///< All supported pane adjustments are required.
+        ResizePane::description.id,  ResizePaneTo::description.id, TogglePaneZoom::description.id,
+        ListClients::description.id, ListSessions::description.id, ListWindowLinks::description.id,
+        ListPanes::description.id};
+    ///< All supported adjustments and target queries are required.
     /** @brief Supported resize forms and numeric bounds owned by pane layout operations. */
     static constexpr std::array<std::string_view, 1> notes{
-        "resize-pane requires exact -t %pane and an isolated zoom toggle, one direction with "
+        "resize-pane accepts optional exact -t %pane and requires an isolated zoom toggle, one "
+        "direction with "
         "optional count, or absolute dimensions in 1..2147483647; zero, percentages, mixed forms, "
-        "duplicate flags, mouse resizing, and implicit targets are unsupported"};
+        "duplicate flags, and mouse resizing are unsupported; omission uses live queued context, "
+        "client attachment, then session activity"};
     static constexpr commands::CommandDescription description{
         .name = "resize-pane",
         .syntax =
-            "resize-pane -t %pane (-L|-R|-U|-D [cells] | -x columns [-y rows] | -y rows | -Z)",
+            "resize-pane [-t %pane] (-L|-R|-U|-D [cells] | -x columns [-y rows] | -y rows | -Z)",
         .aliases = aliases,
         .operations = operations,
         .notes = notes}; ///< Stock spellings and required operation.
-    /** @brief Require an exact pane target and one resize form or an isolated zoom toggle. */
+    /** @brief Accept an optional exact pane target and require one resize form or an isolated zoom
+     * toggle. */
     static Result<Request> read(std::span<const std::string> arguments);
     /** @brief Invoke the shared pane operation and return a completed command. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,

@@ -1,4 +1,6 @@
 #include "client/stock_client_lifecycle.hpp"
+#include "commands/command_list.hpp"
+#include "commands/command_queue.hpp"
 #include "commands/command_registry.hpp"
 #include "pane/operations/resize_pane_command.hpp"
 #include "protocol/native/operation_registry.hpp"
@@ -7,6 +9,7 @@
 #include <tmux_cxx/pane/operations/resize_pane_to.hpp>
 #include <tmux_cxx/server/server.hpp>
 
+#include <array>
 #include <gtest/gtest.h>
 #include <limits>
 #include <string>
@@ -14,23 +17,59 @@
 #include <vector>
 
 namespace tmux_cxx {
-/** @brief Stock pane resizing requires both relative and absolute operations before startup. */
-TEST(PaneAbsoluteResizeCommands, DependenciesRequireBothOperations) {
-    for (const bool relative_only : {true, false}) {
-        protocol::native::OperationRegistry operations;
-        if (relative_only) {
-            ASSERT_TRUE(operations.add<ResizePane>());
-        } else {
-            ASSERT_TRUE(operations.add<ResizePaneTo>());
-        }
-        const auto native = std::move(operations).freeze();
-        ASSERT_TRUE(native);
-        commands::CommandRegistry commands;
-        ASSERT_TRUE(commands.add<ResizePaneCommand>());
-        const auto frozen = std::move(commands).freeze(*native);
-        ASSERT_FALSE(frozen);
-        EXPECT_EQ(frozen.error().code, TmuxErrorCode::invalid_argument);
+/** @brief Reused resize definitions adjust each queued inactive pane while retaining its exact
+ * window membership. */
+TEST(PaneAbsoluteResizeCommands, OmittedTargetsResolveForEachAdmission) {
+    Server server;
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "resize-pane -R 3; resizep -x 25; resize-pane -Z; "
+                 "display-message -p '#{session_name}:#{window_index}:#{pane_index}'");
+    ASSERT_TRUE(list) << list.error().message;
+    const auto source = server.create_session("resize-source", "/bin/cat");
+    const auto other = server.create_session("resize-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto source_active =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    const auto other_active =
+        server.split_pane(other->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    const auto shared = server.link_window(source->window, other->id, 7);
+    ASSERT_TRUE(source_active && other_active && shared);
+    /** @brief Pair each admission's target with its active sibling and unchanged context output. */
+    struct Case {
+        commands::CommandTarget
+            target;                ///< Exact membership and inactive pane retained by the queue.
+        PaneId active;             ///< Sibling that remains active until the zoom command.
+        std::string_view location; ///< Expected context after all adjustments.
+    };
+    const std::array cases{Case{{other->id, shared->id, source->window, source->pane},
+                                source_active->id,
+                                "resize-other:7:0\n"},
+                           Case{{other->id, other->link, other->window, other->pane},
+                                other_active->id,
+                                "resize-other:0:0\n"}};
+    for (const auto &sample : cases) {
+        const auto before = server.panes(sample.target.window)->front().columns;
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*list, {std::nullopt, sample.target},
+                                  commands::CommandSource::submitted));
+        const auto relative = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(relative && relative->outcome);
+        EXPECT_EQ(server.panes(sample.target.window)->front().columns, before + 3);
+        EXPECT_EQ(server.window(sample.target.window)->pane, sample.active);
+        const auto absolute = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(absolute && absolute->outcome);
+        EXPECT_EQ(server.panes(sample.target.window)->front().columns, 25U);
+        EXPECT_EQ(server.window(sample.target.window)->pane, sample.active);
+        const auto zoom = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(zoom && zoom->outcome);
+        EXPECT_EQ(server.window_zoom(sample.target.window)->pane, sample.target.pane);
+        const auto context = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(context && context->outcome);
+        EXPECT_EQ(context->outcome->output, sample.location);
+        EXPECT_TRUE(queue.empty());
     }
+    EXPECT_EQ(server.session_window_selection(other->id)->current_link, other->link);
 }
 
 /** @brief Absolute flags retain optional dimensions and accept only bounded positive cell counts.
@@ -39,16 +78,16 @@ TEST(PaneAbsoluteResizeCommands, TypedRequestsPreserveDimensions) {
     const std::vector<std::string> both{"-y", "8", "-t", "%7", "-x", "25"};
     const auto parsed = ResizePaneCommand::read(both);
     ASSERT_TRUE(parsed);
-    const auto *absolute = std::get_if<ResizePaneTo::Request>(&*parsed);
+    const auto *absolute = std::get_if<ResizePaneCommand::AbsoluteResize>(&parsed->adjustment);
     ASSERT_NE(absolute, nullptr);
-    EXPECT_EQ(absolute->pane, PaneId{7});
+    EXPECT_EQ(parsed->pane, PaneId{7});
     EXPECT_EQ(absolute->columns, 25U);
     EXPECT_EQ(absolute->rows, 8U);
 
     const std::vector<std::string> columns{"-t", "%7", "-x", "2147483647"};
     const auto maximum = ResizePaneCommand::read(columns);
     ASSERT_TRUE(maximum);
-    absolute = std::get_if<ResizePaneTo::Request>(&*maximum);
+    absolute = std::get_if<ResizePaneCommand::AbsoluteResize>(&maximum->adjustment);
     ASSERT_NE(absolute, nullptr);
     EXPECT_EQ(absolute->columns,
               static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()));
@@ -57,7 +96,7 @@ TEST(PaneAbsoluteResizeCommands, TypedRequestsPreserveDimensions) {
     const std::vector<std::string> rows{"-y", "1", "-t", "%7"};
     const auto minimum = ResizePaneCommand::read(rows);
     ASSERT_TRUE(minimum);
-    absolute = std::get_if<ResizePaneTo::Request>(&*minimum);
+    absolute = std::get_if<ResizePaneCommand::AbsoluteResize>(&minimum->adjustment);
     ASSERT_NE(absolute, nullptr);
     EXPECT_FALSE(absolute->columns);
     EXPECT_EQ(absolute->rows, 1U);
@@ -65,9 +104,9 @@ TEST(PaneAbsoluteResizeCommands, TypedRequestsPreserveDimensions) {
     const std::vector<std::string> relative{"-R", "-t", "%7", "2"};
     const auto movement = ResizePaneCommand::read(relative);
     ASSERT_TRUE(movement);
-    const auto *border = std::get_if<ResizePane::Request>(&*movement);
+    const auto *border = std::get_if<ResizePaneCommand::RelativeResize>(&movement->adjustment);
     ASSERT_NE(border, nullptr);
-    EXPECT_EQ(border->pane, PaneId{7});
+    EXPECT_EQ(movement->pane, PaneId{7});
     EXPECT_EQ(border->direction, PaneResizeDirection::right);
     EXPECT_EQ(border->cells, 2U);
 }
@@ -138,7 +177,7 @@ TEST(PaneAbsoluteResizeCommands, SharedGeometryAndRejectedFormsPreserveOwnership
     for (const std::vector<std::string> &arguments :
          {std::vector<std::string>{"resize-pane"},
           {"resize-pane", "-t", target},
-          {"resize-pane", "-x", "25"},
+          {"resize-pane", "-x", "25", "-t"},
           {"resize-pane", "-t", target, "-x"},
           {"resize-pane", "-t", target, "-x", ""},
           {"resize-pane", "-t", target, "-x", "0"},

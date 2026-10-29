@@ -7,7 +7,7 @@
 namespace tmux_cxx {
 Result<SelectLayoutCommand::Request>
 SelectLayoutCommand::read(std::span<const std::string> arguments) {
-    if (arguments.size() != 3) {
+    if (arguments.size() != 1 && arguments.size() != 3) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument,
                       "supported syntax: " + std::string(SelectLayoutCommand::description.syntax)});
@@ -34,25 +34,28 @@ SelectLayoutCommand::read(std::span<const std::string> arguments) {
         }
         return Request{std::move(*request)};
     }
-    if (arguments[0] != "-t") {
-        return std::unexpected(
-            TmuxError{TmuxErrorCode::invalid_argument, "window target requires explicit -t"});
+    std::optional<SessionWindowTarget> target;
+    if (arguments.size() == 3) {
+        if (arguments[0] != "-t") {
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "window target requires explicit -t"});
+        }
+        auto parsed = parse_session_window_target(arguments[1]);
+        if (!parsed)
+            return std::unexpected(parsed.error());
+        if (!parsed->index) {
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "window target requires an explicit index"});
+        }
+        target = std::move(*parsed);
     }
-    auto target = parse_session_window_target(arguments[1]);
-    if (!target) {
-        return std::unexpected(target.error());
-    }
-    if (!target->index) {
-        return std::unexpected(
-            TmuxError{TmuxErrorCode::invalid_argument, "window target requires an explicit index"});
-    }
-    const auto preset = std::ranges::find(window_layout_presets, arguments[2],
+    const auto preset = std::ranges::find(window_layout_presets, arguments.back(),
                                           &WindowLayoutPresetDescription::name);
     if (preset == window_layout_presets.end()) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "unsupported window layout preset"});
     }
-    return Request{PresetRequest{std::move(*target), preset->preset}};
+    return Request{PresetRequest{std::move(target), preset->preset}};
 }
 
 Result<commands::CommandOutcome>
@@ -66,8 +69,7 @@ SelectLayoutCommand::execute(commands::CommandInvocation &invocation, Request re
                                               PreviousLayoutCommand::Request>) {
                 return PreviousLayoutCommand::execute(invocation, std::move(selection));
             } else {
-                const auto membership =
-                    resolve_window_link_target(invocation.server, selection.target);
+                const auto membership = resolve_window_link_target(invocation, selection.target);
                 if (!membership) {
                     return std::unexpected(membership.error());
                 }

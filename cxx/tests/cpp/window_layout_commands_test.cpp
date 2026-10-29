@@ -1,6 +1,8 @@
 #include "client/client_key_input.hpp"
 #include "client/client_terminal_routing.hpp"
 #include "client/stock_client_lifecycle.hpp"
+#include "commands/command_list.hpp"
+#include "commands/command_queue.hpp"
 #include "commands/command_registry.hpp"
 #include "key_table/key_binding_registry.hpp"
 #include "protocol/native/operation_registry.hpp"
@@ -11,6 +13,8 @@
 #include "window/operations/select_layout_command.hpp"
 #include "window/register_key_bindings.hpp"
 
+#include <tmux_cxx/client/operations/list_clients.hpp>
+#include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/window/operations/create_window.hpp>
@@ -34,12 +38,25 @@ constexpr SessionPrefixKeys default_prefixes{
 
 /** @brief Layout command catalogs require every declared lookup and selected operation. */
 TEST(WindowLayoutCommands, DependenciesRejectIncompleteCatalogs) {
-    for (const auto omitted : {ListSessions::description.id, ListWindowLinks::description.id,
-                               SelectLayout::description.id, NextLayout::description.id,
-                               PreviousLayout::description.id}) {
+    const std::array<std::optional<protocol::native::OperationId>, 8> omissions{
+        std::nullopt,
+        ListClients::description.id,
+        ListSessions::description.id,
+        ListWindowLinks::description.id,
+        ListPanes::description.id,
+        SelectLayout::description.id,
+        NextLayout::description.id,
+        PreviousLayout::description.id};
+    for (const auto omitted : omissions) {
         protocol::native::OperationRegistry operations;
         ASSERT_TRUE(operations.add<CreateWindow>());
         ASSERT_TRUE(operations.add<SelectWindow>());
+        if (omitted != ListClients::description.id) {
+            ASSERT_TRUE(operations.add<ListClients>());
+        }
+        if (omitted != ListPanes::description.id) {
+            ASSERT_TRUE(operations.add<ListPanes>());
+        }
         if (omitted != ListSessions::description.id) {
             ASSERT_TRUE(operations.add<ListSessions>());
         }
@@ -68,17 +85,71 @@ TEST(WindowLayoutCommands, DependenciesRejectIncompleteCatalogs) {
             }
         };
         const bool lookup_missing =
-            omitted == ListSessions::description.id || omitted == ListWindowLinks::description.id;
+            omitted == ListClients::description.id || omitted == ListSessions::description.id ||
+            omitted == ListWindowLinks::description.id || omitted == ListPanes::description.id;
         verify.template operator()<NextLayoutCommand>(lookup_missing ||
                                                       omitted == NextLayout::description.id);
         verify.template operator()<PreviousLayoutCommand>(
             lookup_missing || omitted == PreviousLayout::description.id);
-        verify.template operator()<SelectLayoutCommand>(true);
+        verify.template operator()<SelectLayoutCommand>(omitted.has_value());
         key_table::KeyBindingRegistry keys;
         ASSERT_TRUE(register_window_key_bindings(keys));
         const auto key_catalog = std::move(keys).freeze(*native);
         EXPECT_EQ(key_catalog.has_value(), omitted != NextLayout::description.id);
     }
+}
+
+/** @brief Reused layout definitions preserve queued membership and inactive pane defaults across
+ * independent window admissions. */
+TEST(WindowLayoutCommands, OmittedTargetsResolveForEachAdmission) {
+    Server server;
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog,
+        "select-layout even-vertical; previous-layout; next-layout; selectl -p; "
+        "select-layout -n; display-message -p '#{session_name}:#{window_index}:#{pane_index}'");
+    ASSERT_TRUE(list) << list.error().message;
+    const auto source = server.create_session("layout-source", "/bin/cat");
+    const auto other = server.create_session("layout-default", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto source_active =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    const auto other_active =
+        server.split_pane(other->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    const auto shared = server.link_window(source->window, other->id, 7);
+    ASSERT_TRUE(source_active && other_active && shared);
+    /** @brief Pair an admission's exact target with its independent active pane and output. */
+    struct Case {
+        commands::CommandTarget target; ///< Queued membership and inactive pane.
+        PaneId active;                  ///< Shared selection that layout changes must preserve.
+        std::string_view location; ///< Expected suffix context independent of active selection.
+    };
+    const std::array cases{Case{{other->id, shared->id, source->window, source->pane},
+                                source_active->id,
+                                "layout-default:7:0\n"},
+                           Case{{other->id, other->link, other->window, other->pane},
+                                other_active->id,
+                                "layout-default:0:0\n"}};
+    for (const auto &sample : cases) {
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*list, {std::nullopt, sample.target},
+                                  commands::CommandSource::submitted));
+        for (const bool vertical : {true, false, true, false, true}) {
+            const auto event = queue.advance_one(server, &catalog);
+            ASSERT_TRUE(event && event->outcome);
+            const auto panes = server.panes(sample.target.window);
+            ASSERT_TRUE(panes);
+            ASSERT_EQ(panes->size(), 2U);
+            EXPECT_EQ(panes->front().left == panes->back().left, vertical);
+            EXPECT_EQ(panes->front().top == panes->back().top, !vertical);
+            EXPECT_EQ(server.window(sample.target.window)->pane, sample.active);
+        }
+        const auto context = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(context && context->outcome);
+        EXPECT_EQ(context->outcome->output, sample.location);
+        EXPECT_TRUE(queue.empty());
+    }
+    EXPECT_EQ(server.session_window_selection(other->id)->current_link, other->link);
 }
 
 /** @brief Stock spellings and cycle flags select the shared linked window without ambiguous
@@ -154,7 +225,7 @@ TEST(WindowLayoutCommands, AliasesAndFlagsResolveSharedWindow) {
     ASSERT_TRUE(copy_before->mode->selection);
     ASSERT_TRUE(text_before);
     for (const std::vector<std::string> &arguments :
-         {std::vector<std::string>{"next-layout"},
+         {std::vector<std::string>{"next-layout", "-t"},
           {"next-layout", "-t", "layout-other"},
           {"next-layout", "-t", target, "extra"},
           {"previous-layout", "-x", "-t", target},

@@ -14,7 +14,7 @@ from tests.conftest import run_stock_command, stock_fixture_environment
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
 def test_omitted_pane_targets_retain_queued_membership(server: str, fixture: str) -> None:
-    """Copy, select, and split the queued pane after another client changes the shared window."""
+    """Adjust the queued pane and layout after another client changes selection."""
     binary = os.environ[fixture]
     environment = stock_fixture_environment(binary)
     reference_socket = Path(server).with_name("pane-target-reference")
@@ -46,42 +46,36 @@ def test_omitted_pane_targets_retain_queued_membership(server: str, fixture: str
             active = observer.split_pane(
                 source.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT, "/bin/cat"
             )
+            steps = (
+                ("select-window", "-t", "pane-other:7"),
+                ("wait-for", "-S", "pane-target-entered"),
+                ("wait-for", "pane-target-release"),
+                ("copy-mode",),
+                ("send", "-X", "-N", "7", "begin-selection"),
+                ("resize-pane", "-x", "27"),
+                ("display-message", "-p", "#{pane_width}"),
+                ("resize-pane", "-R", "2"),
+                ("display-message", "-p", "#{pane_width}"),
+                ("resize-pane", "-Z"),
+                ("display-message", "-p", "#{window_zoomed_flag}:#{pane_index}"),
+                ("resize-pane", "-Z"),
+                ("select-layout", "even-vertical"),
+                ("next-layout",),
+                ("previous-layout",),
+                ("selectl", "-p"),
+                ("select-layout", "-n"),
+                ("display-message", "-p", "#{pane_width}"),
+                ("select-pane",),
+                ("split-window", "-h", "/bin/cat"),
+                ("display-message", "-p", "#{session_name}:#{window_index}:#{pane_index}"),
+            )
+            arguments = [argument for step in steps for argument in (*step, ";")][:-1]
             for endpoint, original_pane in (
                 (candidate, f"%{source.pane}"),
                 (reference, reference_pane.decode().strip()),
             ):
                 with subprocess.Popen(
-                    [
-                        *endpoint,
-                        "select-window",
-                        "-t",
-                        "pane-other:7",
-                        ";",
-                        "wait-for",
-                        "-S",
-                        "pane-target-entered",
-                        ";",
-                        "wait-for",
-                        "pane-target-release",
-                        ";",
-                        "copy-mode",
-                        ";",
-                        "send",
-                        "-X",
-                        "-N",
-                        "7",
-                        "begin-selection",
-                        ";",
-                        "select-pane",
-                        ";",
-                        "split-window",
-                        "-h",
-                        "/bin/cat",
-                        ";",
-                        "display-message",
-                        "-p",
-                        "#{session_name}:#{window_index}:#{pane_index}",
-                    ],
+                    [*endpoint, *arguments],
                     env=environment,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
@@ -92,7 +86,7 @@ def test_omitted_pane_targets_retain_queued_membership(server: str, fixture: str
                         run(endpoint, "wait-for", "-S", "pane-target-release")
                         output, error = caller.communicate(timeout=0.9)
                         assert caller.returncode == 0 and not error, error
-                        assert output == b"pane-other:7:2\n"
+                        assert output == b"27\n25\n1:1\n80\npane-other:7:2\n"
                     finally:
                         if caller.poll() is None:
                             caller.kill()

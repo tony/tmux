@@ -1,6 +1,9 @@
 #include "window_link/window_target.hpp"
 
+#include "commands/command.hpp"
 #include "commands/session_target.hpp"
+
+#include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <algorithm>
 #include <charconv>
@@ -58,5 +61,30 @@ Result<WindowLinkSnapshot> resolve_window_link_target(const Server &server, Sess
             TmuxError{TmuxErrorCode::not_found, "window index no longer exists in this session"});
     }
     return *link;
+}
+
+Result<WindowLinkSnapshot>
+resolve_window_link_target(commands::CommandInvocation &invocation,
+                           const std::optional<SessionWindowTarget> &target) {
+    if (target) {
+        const auto attached =
+            commands::invoking_client_session(invocation.server, invocation.context.client);
+        if (!attached)
+            return std::unexpected(attached.error());
+        return resolve_window_link_target(invocation.server, *target);
+    }
+    const auto current =
+        commands::resolve_default_command_target(invocation.server, invocation.context);
+    if (!current)
+        return std::unexpected(current.error());
+    const auto links = ListWindowLinks::execute(invocation.server, {current->session});
+    if (!links)
+        return std::unexpected(links.error());
+    const auto membership =
+        std::ranges::find(*links, current->window_link, &WindowLinkSnapshot::id);
+    if (membership == links->end())
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::not_found, "window membership no longer exists"});
+    return *membership;
 }
 } // namespace tmux_cxx

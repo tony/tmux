@@ -559,6 +559,84 @@ TEST(CommandTarget, OmittedPaneTargetsRejectMissingOwners) {
     EXPECT_EQ(server.panes(session->window)->size(), 1U);
 }
 
+/** @brief Layout fallback follows live attachment and session activity without repairing stale or
+ * absent caller defaults. */
+TEST(CommandTarget, OmittedLayoutsPreserveFallbackContext) {
+    Server server;
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto source = server.create_session("layout-fallback-source", "/bin/cat");
+    const auto other = server.create_session("layout-fallback-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    ASSERT_TRUE(server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat"));
+    ASSERT_TRUE(server.split_pane(other->pane, PaneSplitOrientation::left_right, "/bin/cat"));
+    const auto shared = server.link_window(source->window, other->id, 7);
+    const auto client = attached_control_client(server, other->id);
+    ASSERT_TRUE(shared && client);
+    commands::CommandContext context{
+        *client, commands::CommandTarget{other->id, shared->id, source->window, source->pane}};
+    commands::CommandInvocation invocation{server, context};
+    ASSERT_TRUE(server.unlink_window(shared->id));
+    const auto source_before = server.window(source->window)->revision;
+    const std::vector<std::string> select{"select-layout", "even-vertical"};
+    ASSERT_TRUE(catalog.invoke(invocation, select));
+    EXPECT_EQ(server.window(source->window)->revision, source_before);
+    EXPECT_EQ(server.panes(other->window)->front().columns, 80U);
+    ASSERT_TRUE(context.current);
+    EXPECT_EQ(context.current->session, other->id);
+    EXPECT_EQ(context.current->window_link, shared->id);
+    EXPECT_EQ(context.current->window, source->window);
+    EXPECT_EQ(context.current->pane, source->pane);
+
+    ASSERT_TRUE(server.attach_client(*client, source->id));
+    context.client.reset();
+    context.current.reset();
+    ASSERT_TRUE(catalog.invoke(invocation, select));
+    EXPECT_EQ(server.panes(source->window)->front().columns, 80U);
+    EXPECT_FALSE(context.current);
+}
+
+/** @brief Missing owners and disconnected invokers reject pane and window adjustments before
+ * geometry or zoom effects. */
+TEST(CommandTarget, AdjustmentsRejectMissingOwners) {
+    Server server;
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    commands::CommandContext context;
+    commands::CommandInvocation invocation{server, context};
+    for (const std::vector<std::string> &arguments : {std::vector<std::string>{"resize-pane", "-Z"},
+                                                      {"select-layout", "-n"},
+                                                      {"next-layout"},
+                                                      {"previous-layout"}}) {
+        const auto absent = catalog.invoke(invocation, arguments);
+        ASSERT_FALSE(absent);
+        EXPECT_EQ(absent.error().code, TmuxErrorCode::not_found);
+    }
+    const auto session = server.create_session("adjustment-owner", "/bin/cat");
+    ASSERT_TRUE(session);
+    ASSERT_TRUE(server.split_pane(session->pane, PaneSplitOrientation::left_right, "/bin/cat"));
+    const auto client = attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
+    context.client = *client;
+    context.current =
+        commands::CommandTarget{session->id, session->link, session->window, session->pane};
+    StockClientLifecycle::disconnect(server, *client);
+    const auto before = server.window(session->window)->revision;
+    const auto pane = "%" + std::to_string(session->pane.value);
+    for (const std::vector<std::string> &arguments :
+         {std::vector<std::string>{"resize-pane", "-R", "-t", pane},
+          {"resize-pane", "-x", "25", "-t", pane},
+          {"resize-pane", "-Z"},
+          {"next-layout", "-t", "adjustment-owner:0"},
+          {"previous-layout", "-t", "adjustment-owner:0"},
+          {"select-layout", "-t", "adjustment-owner:0", "even-vertical"},
+          {"select-layout", "-n"}}) {
+        const auto stale = catalog.invoke(invocation, arguments);
+        ASSERT_FALSE(stale);
+        EXPECT_EQ(stale.error().code, TmuxErrorCode::not_found);
+        EXPECT_EQ(server.window(session->window)->revision, before);
+        EXPECT_FALSE(server.window_zoom(session->window)->pane);
+    }
+}
+
 /** @brief Startup rejects target-changing commands when their live client, selection, or membership
  * queries are absent. */
 TEST(CommandTarget, LiveQueryDependenciesAreRequired) {

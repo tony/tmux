@@ -39,5 +39,12 @@ struct CommandContext {
  * target.
  */
 Result<bool> command_target_is_live(const Server &server, const CommandTarget &target);
+/** @brief Observe the invoking client's attachment, rejecting a stale identity even with an
+ * explicit target. */
+Result<std::optional<SessionId>> invoking_client_session(Server &server,
+                                                         std::optional<ClientId> client);
+/** @brief Preserve a live queued target, otherwise select attachment then session activity.
+ * @details Validates the invoking client first and never changes the caller's context. */
+Result<CommandTarget> resolve_default_command_target(Server &server, const CommandContext &context);
 } // namespace commands
 } // namespace tmux_cxx

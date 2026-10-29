@@ -83,24 +83,25 @@ class PaneResizeArguments {
         return true;
     }
 
-    /** @brief Require a target and resize form before producing the typed request.
+    /** @brief Require one resize form while retaining an optional target for execution.
      * @details Call only after every argument was accepted. */
     Result<ResizePaneCommand::Request> request() const {
         using Request = ResizePaneCommand::Request;
-        if (!pane_ || (!direction_ && !columns_ && !rows_ && !toggle_zoom_)) {
+        if (!direction_ && !columns_ && !rows_ && !toggle_zoom_) {
             return std::unexpected(resize_pane_syntax_error());
         }
         if (toggle_zoom_) {
-            return Request{TogglePaneZoom::Request{*pane_}};
+            return Request{pane_, ResizePaneCommand::ZoomToggle{}};
         }
         if (direction_) {
-            return Request{ResizePane::Request{*pane_, *direction_, cells_.value_or(1)}};
+            return Request{pane_,
+                           ResizePaneCommand::RelativeResize{*direction_, cells_.value_or(1)}};
         }
-        return Request{ResizePaneTo::Request{*pane_, columns_, rows_}};
+        return Request{pane_, ResizePaneCommand::AbsoluteResize{columns_, rows_}};
     }
 
   private:
-    std::optional<PaneId> pane_;                   ///< Required exact pane target.
+    std::optional<PaneId> pane_; ///< Exact identity, absent for the live command default.
     std::optional<PaneResizeDirection> direction_; ///< Absent for absolute resizing or zoom.
     std::optional<std::uint32_t> cells_;           ///< Omitted relative count means one cell.
     std::optional<std::uint32_t> columns_;         ///< Omitted width remains unchanged.
@@ -120,21 +121,28 @@ Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::
 
 Result<commands::CommandOutcome> ResizePaneCommand::execute(commands::CommandInvocation &invocation,
                                                             Request request) {
+    const auto target = resolve_pane_target(invocation, request.pane);
+    if (!target)
+        return std::unexpected(target.error());
     /** @brief Finish stock output without exposing the operation's copied native result. */
     const auto completed = [](const auto &) {
         return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
     };
     return std::visit(
         /** @brief Invoke the typed operation selected by the validated stock request. */
-        [&invocation, &completed](auto resize) -> Result<commands::CommandOutcome> {
-            if constexpr (std::same_as<decltype(resize), ResizePane::Request>) {
-                return ResizePane::execute(invocation.server, resize).transform(completed);
-            } else if constexpr (std::same_as<decltype(resize), ResizePaneTo::Request>) {
-                return ResizePaneTo::execute(invocation.server, resize).transform(completed);
+        [&invocation, &completed,
+         pane = target->pane.id](auto resize) -> Result<commands::CommandOutcome> {
+            if constexpr (std::same_as<decltype(resize), RelativeResize>) {
+                return ResizePane::execute(invocation.server,
+                                           {pane, resize.direction, resize.cells})
+                    .transform(completed);
+            } else if constexpr (std::same_as<decltype(resize), AbsoluteResize>) {
+                return ResizePaneTo::execute(invocation.server, {pane, resize.columns, resize.rows})
+                    .transform(completed);
             } else {
-                return TogglePaneZoom::execute(invocation.server, resize).transform(completed);
+                return TogglePaneZoom::execute(invocation.server, {pane}).transform(completed);
             }
         },
-        request);
+        request.adjustment);
 }
 } // namespace tmux_cxx

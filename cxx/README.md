@@ -561,12 +561,14 @@ preserves the window size and active pane. A successful nonzero request
 clears zoom; a zero cell count preserves zoom and the revision.
 
 Stock `resize-pane`/`resizep` accepts one of `-L`, `-R`, `-U`, or `-D`, an
-exact `-t %pane` target, and an optional count in `1..2147483647`. The count
-defaults to one. `-x columns` and `-y rows` request absolute sizes, separately
+optional exact `-t %pane` target, and an optional count in `1..2147483647`.
+The count defaults to one. `-x columns` and `-y rows` request absolute sizes, separately
 or together, within `1..2147483647`. Zero, percentages, mixed directional
 and absolute forms, and duplicate flags are rejected before effects.
-Mouse resizing, implicit targets, resize keys, and layout notifications
-remain unfinished. The separate zoom form is described below.
+Omitted targets use live queued context, then client attachment, then session
+activity. Resizing preserves caller context. Mouse resizing, resize keys, and
+layout notifications remain unfinished. The separate zoom form is described
+below.
 
 `resize_pane_to(pane, columns=30, rows=12)` in Python and
 `resizePaneTo(pane, 30, 12)` in Node request pane dimensions in cells and
@@ -596,10 +598,12 @@ when moving forward or `tiled` when moving backward. Manual border resizing
 preserves the last named choice; links share it through their window owner.
 
 Stock `select-layout`/`selectl` accepts an exact preset name or `-n`/`-p`,
-with explicit `-t session:index`. `next-layout`/`nextl` and
-`previous-layout`/`prevl` require the same target. Prefix-Space cycles the
-attached client's current window. Main layouts use tmux's default main
-sizes of 24 rows or 80 columns.
+with optional exact `-t session:index`. `next-layout`/`nextl` and
+`previous-layout`/`prevl` accept the same target. Omission uses live queued
+context, then client attachment, then session activity. Layout commands
+preserve caller context and shared pane selection. Prefix-Space cycles the
+attached client's current window. Main layouts use tmux's default main sizes
+of 24 rows or 80 columns.
 Configurable sizes, name prefixes, saved-layout restoration (`-o`), custom layouts, border
 options, hooks, and layout notifications remain unfinished. Both tmux 3.4
 and 3.7 clients select all seven presets; geometry follows the 3.7 reference.
@@ -643,13 +647,14 @@ require negotiated `pane_zoom` only when true; default requests retain their
 existing native payloads. Named layout intent survives these changes.
 
 Prefix-`z` toggles the attached pane through the same operation. Stock forms
-are `resize-pane -Z -t %pane`, `select-pane [-Z] [-t %pane]`, and
-`split-window [-h|-v] [-Z] [-t %pane] [command]`. Omitted selection and split
+are `resize-pane -Z [-t %pane]`, `select-pane [-Z] [-t %pane]`, and
+`split-window [-h|-v] [-Z] [-t %pane] [command]`. Omitted pane
 targets resolve at execution: live queued membership and pane, then client
 attachment, then session activity. Explicit targets still require exact pane
 identities. Zoom cannot be combined with relative or absolute `resize-pane`
-sizing. Implicit resize targets, floating panes, layout notifications, and
-other stock flags remain outside this subset.
+sizing. Zoom may change the active pane without replacing the command context.
+Floating panes, layout notifications, and other stock flags remain outside
+this subset.
 
 The declared `layout_requests_validate_before_effects` adaptation preserves
 zoom, geometry, and selection when arguments are invalid or unsupported;

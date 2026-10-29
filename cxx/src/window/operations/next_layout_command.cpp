@@ -4,6 +4,8 @@
 
 namespace tmux_cxx {
 Result<NextLayoutCommand::Request> NextLayoutCommand::read(std::span<const std::string> arguments) {
+    if (arguments.empty())
+        return Request{};
     if (arguments.size() != 2 || arguments[0] != "-t") {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument,
@@ -22,7 +24,7 @@ Result<NextLayoutCommand::Request> NextLayoutCommand::read(std::span<const std::
 
 Result<commands::CommandOutcome> NextLayoutCommand::execute(commands::CommandInvocation &invocation,
                                                             Request request) {
-    const auto membership = resolve_window_link_target(invocation.server, request.target);
+    const auto membership = resolve_window_link_target(invocation, request.target);
     if (!membership) {
         return std::unexpected(membership.error());
     }

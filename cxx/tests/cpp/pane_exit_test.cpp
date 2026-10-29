@@ -1,3 +1,4 @@
+#include "commands/command_catalog.hpp"
 #include "pane/pane_exit.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/api_catalogs.hpp"
@@ -116,6 +117,38 @@ TEST(PaneExit, FinalOutputPrecedesSharedWindowRetirement) {
     EXPECT_FALSE(PaneExit::collecting_output(server, exiting->pane));
     EXPECT_FALSE(PaneExit::has_runnable_work(server));
     EXPECT_TRUE(server.send_pane_input(surviving->pane, "still-live\n"));
+}
+
+/** @brief A retired pane invalidates a queued layout default even while its window and membership
+ * remain live. */
+TEST(PaneExit, LayoutDefaultDiscardsRetiredPane) {
+    Server server;
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto source = server.create_session("layout-retired", "/bin/cat");
+    ASSERT_TRUE(source);
+    const auto exiting =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "exit 0");
+    ASSERT_TRUE(exiting);
+    commands::CommandContext context{
+        std::nullopt,
+        commands::CommandTarget{source->id, source->link, source->window, exiting->id}};
+    commands::CommandInvocation invocation{server, context};
+    const auto ready = await_pane_exit(server);
+    ASSERT_TRUE(ready);
+    ASSERT_EQ(ready->size(), 1U);
+    ASSERT_EQ(ready->front().pane, exiting->id);
+    ASSERT_TRUE(PaneExit::commit_ready(server, ready->front()));
+    const auto other = server.create_session("layout-live", "/bin/cat");
+    ASSERT_TRUE(other);
+    ASSERT_TRUE(server.split_pane(other->pane, PaneSplitOrientation::left_right, "/bin/cat"));
+    const auto before = server.window(source->window)->revision;
+    const std::vector<std::string> select{"select-layout", "even-vertical"};
+    ASSERT_TRUE(catalog.invoke(invocation, select));
+    EXPECT_EQ(server.window(source->window)->revision, before);
+    EXPECT_EQ(server.panes(other->window)->front().columns, 80U);
+    ASSERT_TRUE(context.current);
+    EXPECT_EQ(context.current->window_link, source->link);
+    EXPECT_EQ(context.current->pane, exiting->id);
 }
 
 /** @brief Reclaim a completed split leaf while preserving linked views and a surviving zoom target.

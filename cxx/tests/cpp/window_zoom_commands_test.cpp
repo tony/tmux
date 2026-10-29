@@ -12,12 +12,18 @@
 #include "server/api_catalogs.hpp"
 #include "support/descriptor_limit_guard.hpp"
 
+#include <tmux_cxx/client/operations/list_clients.hpp>
+#include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/protocol/tmux/protocol_quirk.hpp>
 #include <tmux_cxx/server/server.hpp>
+#include <tmux_cxx/session/operations/list_sessions.hpp>
+#include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <algorithm>
+#include <array>
 #include <gtest/gtest.h>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -25,12 +31,33 @@
 #include <vector>
 
 namespace tmux_cxx {
-/** @brief Stock resize and prefix-z declarations require their shared zoom operation at startup.
+/** @brief Stock resize requires each mutation and target query; prefix-z requires only its native
+ * zoom operation.
  */
 TEST(WindowZoomCommands, DependenciesRequireEveryResizeOperation) {
-    for (const auto omitted : {ResizePane::description.id, ResizePaneTo::description.id,
-                               TogglePaneZoom::description.id}) {
+    const std::array<std::optional<protocol::native::OperationId>, 8> omissions{
+        std::nullopt,
+        ResizePane::description.id,
+        ResizePaneTo::description.id,
+        TogglePaneZoom::description.id,
+        ListClients::description.id,
+        ListSessions::description.id,
+        ListWindowLinks::description.id,
+        ListPanes::description.id};
+    for (const auto omitted : omissions) {
         protocol::native::OperationRegistry operations;
+        if (omitted != ListClients::description.id) {
+            ASSERT_TRUE(operations.add<ListClients>());
+        }
+        if (omitted != ListSessions::description.id) {
+            ASSERT_TRUE(operations.add<ListSessions>());
+        }
+        if (omitted != ListWindowLinks::description.id) {
+            ASSERT_TRUE(operations.add<ListWindowLinks>());
+        }
+        if (omitted != ListPanes::description.id) {
+            ASSERT_TRUE(operations.add<ListPanes>());
+        }
         if (omitted != ResizePane::description.id) {
             ASSERT_TRUE(operations.add<ResizePane>());
         }
@@ -44,7 +71,7 @@ TEST(WindowZoomCommands, DependenciesRequireEveryResizeOperation) {
         ASSERT_TRUE(native);
         commands::CommandRegistry commands;
         ASSERT_TRUE(commands.add<ResizePaneCommand>());
-        EXPECT_FALSE(std::move(commands).freeze(*native));
+        EXPECT_EQ(std::move(commands).freeze(*native).has_value(), !omitted);
         key_table::KeyBindingRegistry keys;
         ASSERT_TRUE(keys.add<TogglePaneZoomKeyBinding>());
         const auto key_catalog = std::move(keys).freeze(*native);
@@ -92,9 +119,8 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
     const std::vector<std::string> zoom_first{"resizep", "-Z", "-t", first_target};
     const auto parsed = ResizePaneCommand::read(std::span(zoom_first).subspan(1));
     ASSERT_TRUE(parsed);
-    const auto *toggle = std::get_if<TogglePaneZoom::Request>(&*parsed);
-    ASSERT_NE(toggle, nullptr);
-    EXPECT_EQ(toggle->pane, session->pane);
+    EXPECT_TRUE(std::holds_alternative<ResizePaneCommand::ZoomToggle>(parsed->adjustment));
+    EXPECT_EQ(parsed->pane, session->pane);
     const auto zoomed = catalogs->stock_commands.invoke(invocation, zoom_first);
     ASSERT_TRUE(zoomed);
     const auto *outcome = std::get_if<commands::CommandOutcome>(&*zoomed);
@@ -103,6 +129,7 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
     EXPECT_EQ(outcome->continuation, commands::ClientContinuation::unchanged);
     EXPECT_EQ(server.window_zoom(session->window)->pane, session->pane);
     EXPECT_EQ(server.window(session->window)->pane, session->pane);
+    EXPECT_FALSE(command_context.current);
     const std::vector<std::string> unzoom_other{"resize-pane", "-t", second_target, "-Z"};
     ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, unzoom_other));
     EXPECT_FALSE(server.window_zoom(session->window)->pane);
@@ -135,7 +162,7 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
     ASSERT_TRUE(copy_before->mode->selection);
     ASSERT_TRUE(text_before);
     for (const std::vector<std::string> &arguments :
-         {std::vector<std::string>{"resize-pane", "-Z"},
+         {std::vector<std::string>{"resize-pane", "-Z", "-t"},
           {"resize-pane", "-Z", "-t", first_target, "-Z"},
           {"resize-pane", "-Z", "-t", first_target, "-x", "20"},
           {"resize-pane", "-y", "10", "-t", first_target, "-Z"},

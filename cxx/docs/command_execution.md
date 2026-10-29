@@ -68,16 +68,25 @@ fallback without changing the admission's current target. Explicit missing
 targets retain their errors.
 Defaults do not rewrite observed window or pane selection flags.
 
-`split-window`, `select-pane`, `copy-mode`, and `send-keys -X` accept omitted
-pane targets. They validate the invoking client first, retain a live queued
-target's exact membership and pane, and otherwise use attachment then session
+`split-window`, `select-pane`, `resize-pane`, `copy-mode`, and `send-keys -X`
+accept omitted pane targets. They validate the invoking client first, retain a
+live queued target's exact membership and pane, and otherwise use attachment then session
 activity. The command arguments remain unchanged; target resolution does not
 synthesize `-t` flags. Copy commands preserve the caller's default and shared
 selection; `send-keys -X` checks mode state and applies its prepared action to
 the same resolved pane.
 
-Stock adapters update command defaults at their successful selection boundaries.
-Changed pane/window selection, splitting, navigation, selected window creation,
+`next-layout`, `previous-layout`, and `select-layout` accept omitted window
+targets. They share `resolve_default_command_target` with the pane adapters,
+discarding a queued target whose pane has disappeared while its
+window survives. Fallback does not repair the caller's stored context. Resize
+requests retain relative adjustments, absolute dimensions, or a zoom toggle
+independently of their pane; native requests receive the resolved identity.
+Resize and layout commands preserve caller context even when zoom changes the
+shared active pane.
+
+Stock selection adapters update command defaults at their successful boundaries.
+Changed pane/window selections, splitting, navigation, selected window creation,
 and attachment carry their resulting targets into suffix commands. Already
 selected panes/windows and detached creation preserve the independent default.
 The native operations retain their entity contracts. For a bare pane identity,
