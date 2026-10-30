@@ -4446,3 +4446,53 @@ Fix analysis rebuild timing before adding more tests. Prefix continuations,
 `detach-client`, canonical default definitions, mutable key tables, wider
 after-hooks, and public hook diagnostics remain unfinished. The full application
 goal remains active. Raw research notes remain uncommitted; nothing was pushed.
+
+## Command test boundary checkpoint
+
+2026-10-29: `37bc59884` separates target capture, queued defaults, and relative
+pane targets. `eda8e4ea5` separates prompt ownership, command-prompt execution,
+window-key commands, and command-output hooks. All 35 test definitions remain
+unchanged, including parameter values and their naming function. Discovery
+retains all 514 names, execution labels, and timeouts; source navigation follows
+the relocated definitions.
+
+The shared control-client fixture has its own analyzed source. Independent
+review caught the initial header-only placement outside the diagnostic filter;
+the final declaration/definition split preserves direct analysis. A copied
+fixture with deliberate division by zero fails with the expected fatal analyzer
+diagnostic and produces no object. Both isolated comparisons retain the same
+42 distinct diagnostic meanings before and after relocation.
+
+Single isolated samples show the scheduling tradeoff:
+
+| Original test unit | Original CPU seconds | Longest new step | Combined new CPU seconds |
+|---|---:|---:|---:|
+| Command targets | 33.71 | 16.92 | 40.42 |
+| Prompt and client selection | 37.55 | 23.30 | 43.63 |
+
+Separating the cases adds parsing work while shortening the longest individual
+steps. The final cold gate removes all 449 audited outputs first, then checks
+446 sources, three header caches, and installed consumers in 266.63 seconds.
+Ten workers remain configured. A twelve-worker trial exceeded 300 seconds and
+was reverted; its failure remains separate from the final passing evidence.
+
+| Check | Result | Complete command seconds |
+|---|---|---:|
+| Native/language/type/format/generation mid loop | PASS | 11.69 |
+| Development CTest | PASS: 514 entries | 11.66 |
+| Complete cold analysis and installed consumers | PASS | 266.63 |
+| Documentation inventory and controlled failures | PASS | 159.33 |
+| Sanitizer build, CTest, and fault probes | PASS: 514 entries | 53.91 |
+| Protocol, terminal, and format fuzzing | PASS | 1.84 |
+| Installed Python and Node consumers | PASS | 65.88 |
+| Independent source build and installed C++ consumer | PASS | 119.79 |
+| GCC and C++26 configure/build/test | PASS: 514 entries each | 57.45 |
+| No-op development build | PASS | 0.08 |
+
+The final checks used identical tracked inputs. Evidence is retained under
+`_build/recovery-20261029/command-test-boundaries-*` and
+`command-target-final-*`; isolated profiles are under
+`_build/analysis-investigation/command-target-boundary-20261029/` and
+`prompt-test-boundary-20261029/`. Independent review found no remaining issue.
+Resume `send-prefix` and `detach-client`; H4, H5, and the complete application
+remain unfinished. Raw research remains uncommitted. Nothing was pushed.

@@ -307,11 +307,12 @@ command continuation. Native paste still returns immediate backpressure. The
 [paste continuation checkpoint](docs/progress.md#paste-continuation-checkpoint)
 records native, real-client, binding, sanitizer, and package evidence.
 
-Before adding further tests, resolve the five-minute analysis rebuild overrun:
-303 of 318 required rebuild steps finished before the limit, and the remaining
-checks completed only in a separate cached continuation. Then finish
-target-session `send-prefix` routing and `detach-client` before completing the
-default command definitions. The complete H4/H5 requirements remain open.
+The [command test boundary checkpoint](docs/progress.md#command-test-boundary-checkpoint)
+records complete cold analysis within five minutes after separating target and
+client-command tests by responsibility. Cases, assertions, analyzer settings,
+and production behavior are unchanged. Continue with target-session
+`send-prefix` routing and `detach-client` before completing the default command
+definitions. The complete H4/H5 requirements remain open.
 
 Continue implementation and verification in this order:
 
