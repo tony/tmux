@@ -15,7 +15,6 @@
 
 #include <algorithm>
 #include <array>
-#include <poll.h>
 #include <stdexcept>
 
 namespace tmux_cxx {
@@ -161,11 +160,7 @@ TEST(ServerPasteBuffers, ClosedDefaultTargetRejectsBeforeNoop) {
     Server server;
     const auto session = server.create_session("ended", "/bin/true");
     ASSERT_TRUE(session);
-    const auto descriptors = server.pane_program_readiness_descriptors();
-    ASSERT_EQ(descriptors.size(), 1U);
-    pollfd exited{descriptors.front(), POLLIN, 0};
-    ASSERT_EQ(::poll(&exited, 1, 500), 1);
-    server.advance_pane_pty_io(session->pane);
+    ASSERT_TRUE(test::await_pane_pty_close(server, session->pane));
     const auto text = server.read_pane_text(session->pane);
     ASSERT_TRUE(text);
     EXPECT_FALSE(text->input_open);
@@ -396,11 +391,7 @@ TEST(PasteBufferCommands, ClosedInputFailsWaitingGroup) {
     const auto fired = queue.advance_one(server, &catalog);
     ASSERT_TRUE(fired && fired->outcome);
     ASSERT_TRUE(queue.waiting());
-    const auto descriptors = server.pane_program_readiness_descriptors();
-    ASSERT_EQ(descriptors.size(), 1U);
-    pollfd exited{descriptors.front(), POLLIN, 0};
-    ASSERT_EQ(::poll(&exited, 1, 500), 1);
-    server.advance_pane_pty_io(session->pane);
+    ASSERT_TRUE(test::await_pane_pty_close(server, session->pane));
     const auto resumed = queue.advance_one(server, &catalog);
     ASSERT_TRUE(resumed);
     ASSERT_FALSE(resumed->outcome);

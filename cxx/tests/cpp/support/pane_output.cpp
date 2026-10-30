@@ -2,7 +2,37 @@
 
 #include "pane/pane_output_reader.hpp"
 
+#include <cerrno>
+
 namespace tmux_cxx::test {
+bool await_pane_pty_close(Server &server, PaneId pane) {
+    auto descriptors = server.pane_pty_descriptors();
+    if (std::ranges::find(descriptors, pane, &std::pair<PaneId, int>::first) == descriptors.end())
+        return false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    while (std::chrono::steady_clock::now() < deadline) {
+        server.advance_pane_pty_io(pane);
+        descriptors = server.pane_pty_descriptors();
+        const auto descriptor =
+            std::ranges::find(descriptors, pane, &std::pair<PaneId, int>::first);
+        if (descriptor == descriptors.end())
+            return true;
+        const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
+                                   deadline - std::chrono::steady_clock::now())
+                                   .count();
+        const auto events =
+            static_cast<short>(POLLIN | (server.pane_pty_write_pending(pane) ? POLLOUT : 0));
+        pollfd readiness{descriptor->second, events, 0};
+        const auto ready =
+            ::poll(&readiness, 1, static_cast<int>(std::max<std::int64_t>(0, remaining)));
+        if (ready < 0 && errno == EINTR)
+            continue;
+        if (ready <= 0 || (readiness.revents & (POLLERR | POLLNVAL)) != 0)
+            return false;
+    }
+    return false;
+}
+
 Result<std::string> read_pane_output_bytes(Server &server, PaneOutputCursor cursor,
                                            std::size_t byte_count) {
     const auto descriptors = server.pane_pty_descriptors();

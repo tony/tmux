@@ -238,11 +238,7 @@ TEST(SendPrefixCommand, WaitingPrefixHonorsCancellationAndDestinationFailure) {
             ASSERT_TRUE(server.kill_session(session->id));
             expected = TmuxErrorCode::not_found;
         } else if (failure == "closed") {
-            const auto descriptors = server.pane_program_readiness_descriptors();
-            ASSERT_EQ(descriptors.size(), 1U);
-            pollfd exited{descriptors.front(), POLLIN, 0};
-            ASSERT_EQ(::poll(&exited, 1, 500), 1);
-            server.advance_pane_pty_io(session->pane);
+            ASSERT_TRUE(test::await_pane_pty_close(server, session->pane));
             expected = TmuxErrorCode::closed;
         }
         const auto resumed =

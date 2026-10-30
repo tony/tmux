@@ -11,6 +11,9 @@ namespace tmux_cxx::test {
 /** @brief Collect an exact owned pane-output span while servicing input and output readiness. */
 Result<std::string> read_pane_output_bytes(Server &server, PaneOutputCursor cursor,
                                            std::size_t byte_count);
+/** @brief Drain an owned pane through PTY closure within 500 milliseconds, independently of child
+ * exit. */
+bool await_pane_pty_close(Server &server, PaneId pane);
 /** @brief Advance an owned pane through readiness until its retained output contains text. */
 inline bool await_pane_output(Server &server, PaneId pane, std::string_view text) {
     using Clock = std::chrono::steady_clock;
