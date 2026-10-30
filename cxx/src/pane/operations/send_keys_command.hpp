@@ -20,19 +20,25 @@ struct SendKeysCommand {
     static constexpr std::string_view syntax =
         "send-keys -X [-N positive-count] [-t target-pane] action";
     ///< Exact supported mode-action grammar.
-    static constexpr std::array<std::string_view, 6> notes{
+    static constexpr std::array<std::string_view, 7> notes{
         copy_mode_action_support,
         copy_mode_action_limits,
         copy_selection_size_support,
         copy_mode_selection_support,
         pane_target_support,
+        pane_command_target_support,
         "send-keys requires -X and a registered action; ordinary key injection is unsupported"};
     ///< Shared and command-owned support facts retained by the frozen catalog.
+    static constexpr std::array flags{
+        commands::CommandFlag{'N', commands::CommandFlagArgument::required},
+        commands::CommandFlag{'X', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'t', commands::CommandFlagArgument::required}};
+    ///< Grouped flags retain repeated occurrences and last-value selection.
     static const commands::CommandDescription description;
     ///< Immutable stock spelling and dependencies derived from the copy-command catalog.
     /** @brief Require -X, an optional pane target, optional positive repeat count, and one
      * supported action. */
-    static Result<Request> read(std::span<const std::string> arguments);
+    static Result<Request> read(const commands::CommandArguments &arguments);
     /** @brief Reject inactive pane modes before executing the selected native copy request. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
                                                     Request request);

@@ -3,8 +3,9 @@
 Reusable definitions, fresh prepared requests, admission-owned contexts, stable
 queue items, deferred insertion, and bounded literal source-file execution are
 implemented, including server-owned startup configuration and entity hooks.
-`after-rename-session`, `after-rename-window`, and `after-select-window` are
-implemented; other command declarations and full grammar remain pending.
+`after-rename-session`, `after-rename-window`, `after-select-window`,
+`after-copy-mode`, and `after-send-keys` are implemented; other command
+declarations and full grammar remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -94,7 +95,8 @@ Program input retains one byte, its pane, and server identity across pressure.
 Later prefix changes, selection changes, or copy-mode entry do not redirect
 that pending byte. Cancellation discards unadmitted input; missing panes,
 closed input, and wrong-server resumption fail the command group. Success
-means admission, not PTY delivery. `after-send-prefix` remains unsupported.
+means admission, not PTY delivery. tmux 3.4 and 3.7 do not declare an
+`after-send-prefix` hook.
 
 Paste requests retain buffer selection separately from the unresolved pane.
 Execution resolves the pane once. The shared `PanePaste` value captures its
@@ -357,8 +359,8 @@ Hook bodies can suspend on `source-file` acquisition. The server queue retains
 their selected definitions while other clients continue. Clientless `wait-for`
 waits and locks fail before channel effects, matching stock tmux; signaling
 and unlocking remain available. `after-rename-session`, `after-rename-window`,
-and `after-select-window` are supported command after-hooks; other command hooks
-remain unsupported.
+`after-select-window`, `after-copy-mode`, and `after-send-keys` are supported
+command after-hooks; other command hooks remain unsupported.
 
 `SetHookCommand` and `ShowHooksCommand` register stock assignment, firing, and inspection
 beside the six native hook operations. Scope flags and target text remain
@@ -454,6 +456,12 @@ Changed selections and next/previous navigation establish the selected
 membership as current. A failed selection does not fire the hook. Hook-local
 selection cannot change its parent's command context or fire another automatic
 after-hook.
+
+Successful `copy-mode` and `send-keys -X` commands use their resolved pane
+membership for hook lookup and execution without changing the parent's defaults.
+Exact pane identities select the most active containing session and its current
+or first matching link. Omitted targets and offsets preserve queued membership.
+Mode command aliases and repeated flags retain their parsed hook arguments.
 
 Default prefix-`n`, prefix-`p`, and digit bindings admit these registered commands
 through `ClientCommandQueue`. Navigation supplies no target flag; digits supply

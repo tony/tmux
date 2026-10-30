@@ -1,9 +1,11 @@
 #include "pane/pane_target.hpp"
 
 #include "commands/command.hpp"
+#include "session/session_selection.hpp"
 
 #include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/session/operations/list_sessions.hpp>
+#include <tmux_cxx/session/operations/read_session_window_selection.hpp>
 #include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <algorithm>
@@ -147,5 +149,38 @@ Result<ResolvedPaneTarget> resolve_pane_target(commands::CommandInvocation &invo
         return ResolvedPaneTarget{*observed, std::nullopt};
     return ResolvedPaneTarget{*observed, commands::CommandTarget{chosen->session, chosen->id,
                                                                  observed->window, observed->id}};
+}
+Result<commands::CommandTarget>
+resolve_pane_command_target(commands::CommandInvocation &invocation,
+                            const std::optional<PaneTarget> &requested) {
+    const auto target = resolve_pane_target(invocation, requested);
+    if (!target)
+        return std::unexpected(target.error());
+    if (!requested || std::holds_alternative<PaneOffset>(*requested))
+        return *target->current;
+    const auto session = SessionSelection::most_recent(invocation.server, target->pane.window);
+    if (!session)
+        return std::unexpected(session.error());
+    const auto links = ListWindowLinks::execute(invocation.server, {*session});
+    if (!links)
+        return std::unexpected(links.error());
+    const auto selected = ReadSessionWindowSelection::execute(invocation.server, {*session});
+    if (!selected)
+        return std::unexpected(selected.error());
+    const WindowLinkSnapshot *membership = nullptr;
+    for (const auto &link : *links) {
+        if (link.window != target->pane.window)
+            continue;
+        if (!membership || link.index < membership->index)
+            membership = &link;
+        if (link.id == selected->current_link) {
+            membership = &link;
+            break;
+        }
+    }
+    if (!membership)
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::not_found, "pane has no session membership"});
+    return commands::CommandTarget{*session, membership->id, target->pane.window, target->pane.id};
 }
 } // namespace tmux_cxx

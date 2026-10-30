@@ -16,6 +16,93 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Linked memberships and mode actions are compared with independently owned stock servers.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_mode_after_hooks_preserve_targets_flags_and_suppression(server: str, fixture: str) -> None:
+    """Match shared-pane hook ownership, parsed flags, nested suppression, and command errors."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+
+    def run(endpoint: list[str], *arguments: str) -> bytes:
+        """Execute against one owned endpoint and require bounded command completion."""
+        return run_stock_command(endpoint, *arguments, environment=environment)
+
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        source = connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            pane = run(endpoint, "display-message", "-pt", "hooks:0", "#{pane_id}").decode().strip()
+            if endpoint is candidate:
+                recent = connection.create_session("recent", "/bin/cat")
+                for index in (7, 9):
+                    connection.link_window(source.window, recent.id, index)
+            else:
+                run(endpoint, "new-session", "-d", "-s", "recent", "/bin/cat")
+                for index in (7, 9):
+                    run(endpoint, "link-window", "-d", "-s", "hooks:0", "-t", f"recent:{index}")
+            run(endpoint, "select-window", "-t", "recent:9")
+            run(endpoint, "split-window", "-h", "-t", pane, "/bin/cat")
+            for name in ("after-copy-mode", "after-send-keys"):
+                run(endpoint, "set-hook", "-t", "hooks", name, "display-message -p wrong-owner")
+                run(
+                    endpoint,
+                    "set-hook",
+                    "-t",
+                    "recent",
+                    name,
+                    "display-message -p '#{hook}|#{session_name}|#{window_index}|#{pane_index}|"
+                    "#{hook_argument_0}|#{hook_flag_X}|#{hook_flag_t_0}|#{hook_flag_t_1}|"
+                    "#{hook_flag_N}|#{hook_pane}'",
+                )
+            output = run(
+                endpoint,
+                "copy-mode",
+                "-tignored",
+                f"-t{pane}",
+                ";",
+                "send",
+                "-XX",
+                "-N1",
+                "-N2",
+                f"-t{pane}",
+                "cursor-left",
+                ";",
+                "display-message",
+                "-p",
+                "tail:#{session_name}:#{window_index}",
+            )
+            assert (
+                output
+                == (
+                    f"after-copy-mode|recent|9|0|||ignored|{pane}||\n"
+                    f"after-send-keys|recent|9|0|cursor-left|1|{pane}||2|\n"
+                    "tail:recent:9\n"
+                ).encode()
+            )
+            run(
+                endpoint,
+                "set-hook",
+                "-t",
+                "recent",
+                "after-copy-mode",
+                f"send -Xt{pane} begin-selection; display-message -p '#{{hook}}'; "
+                f"send -Xt{pane} cancel",
+            )
+            assert run(endpoint, "copy-mode", "-t", pane) == b"after-copy-mode\n"
+            failed = subprocess.run(
+                [*endpoint, "send", "-Xt", pane, "cancel", ";", "display-message", "-p", "tail"],
+                env=environment,
+                capture_output=True,
+                timeout=0.9,
+            )
+            assert failed.returncode == 1 and failed.stdout == b""
+            assert b"not in a mode" in failed.stderr
+
+
 @pytest.mark.parametrize(
     "fixture",
     [None, "TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"],

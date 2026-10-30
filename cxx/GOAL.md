@@ -331,7 +331,9 @@ actions and deferred detachment. The
 [default-key checkpoint](docs/progress.md#default-key-command-checkpoint)
 records preserved arguments, queue and mode regressions, the partial-Escape
 scheduling correction, independent review, and passing product gates.
-`after-send-prefix` and the complete H4/H5 requirements remain unfinished.
+The complete H4/H5 requirements remain unfinished. The earlier proposed
+`after-send-prefix` is not declared by either tmux 3.4 or 3.7; source and
+real-binary checks reject adding that nonexistent baseline hook.
 
 The first runtime slice supports complete replacement bodies, individual and
 whole-table removal, client table selection, and typed inspection. Native and
@@ -341,10 +343,15 @@ Python, asyncio, Node, and installed consumers use the shared C++ operations.
 Independent review and all configured gates pass. The
 [runtime-key checkpoint](docs/progress.md#runtime-key-table-checkpoint) retains
 earlier failures and the measured compiler-cost investigation. Private caches
-reduce repeated header work in expensive verification presets; a matched cold
-compiler-matrix improvement and dependable cross-host margin remain unproven.
+reduce repeated header work in expensive verification presets. A fresh complete
+cached matrix passes in 273.33 seconds with identical ordinary source inventories;
+dependable cross-host margin remains unproven.
 
-Continue H4 with command-owned `after-send-prefix` and remaining after-hooks,
+Mode commands now declare `after-copy-mode` and `after-send-keys`, sharing
+session-qualified pane resolution with `send-prefix` and the common flag parser.
+The [mode-hook checkpoint](docs/progress.md#pane-mode-after-hook-checkpoint)
+records real-binary comparisons, independent review, and passing product gates.
+Continue H4 with remaining declared command hooks, including `after-paste-buffer`,
 then prove automatic suppression, server-queue suppression, and explicit firing
 through resumed key and hook continuations. H5 remains separate required work.
 Repeat timers, `Any`, mouse routing, note-only updates, and quiet failures retain their

@@ -29,12 +29,12 @@ struct SendPrefixCommand {
         ListSessions::description.id,      ListWindowLinks::description.id,
         ListPanes::description.id,         ReadSessionWindowSelection::description.id};
     ///< Direct prerequisites; matched mode bindings declare their own operation dependencies.
-    static constexpr std::array<std::string_view, 2> notes{
-        pane_target_support,
-        "explicit pane identities use the most active containing session's prefix; None and "
+    static constexpr std::array<std::string_view, 3> notes{
+        pane_target_support, pane_command_target_support,
+        "None and "
         "unbound copy-mode keys do nothing; mode input invokes registered bindings; "
         "program-input pressure retains the original pane and byte; cancellation discards only "
-        "unadmitted input; after-send-prefix remains unsupported"};
+        "unadmitted input"};
     ///< Prefix ownership, mode routing, and bounded continuation guarantees.
     static constexpr std::array flags{
         commands::CommandFlag{'2', commands::CommandFlagArgument::none},

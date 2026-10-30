@@ -2,48 +2,12 @@
 
 #include "client/attached_client_selection.hpp"
 #include "key_table/server_key_tables.hpp"
-#include "session/session_selection.hpp"
 
 #include <tmux_cxx/server/server.hpp>
 
 #include <utility>
 
 namespace tmux_cxx {
-namespace {
-/** @brief Resolve prefix ownership without replacing the caller's queued membership. */
-Result<commands::CommandTarget> prefix_target(commands::CommandInvocation &invocation,
-                                              const std::optional<PaneTarget> &requested) {
-    const auto target = resolve_pane_target(invocation, requested);
-    if (!target)
-        return std::unexpected(target.error());
-    if (!requested || std::holds_alternative<PaneOffset>(*requested))
-        return *target->current;
-    const auto session = SessionSelection::most_recent(invocation.server, target->pane.window);
-    if (!session)
-        return std::unexpected(session.error());
-    const auto links = ListWindowLinks::execute(invocation.server, {*session});
-    if (!links)
-        return std::unexpected(links.error());
-    const auto selected = ReadSessionWindowSelection::execute(invocation.server, {*session});
-    if (!selected)
-        return std::unexpected(selected.error());
-    const WindowLinkSnapshot *membership = nullptr;
-    for (const auto &link : *links) {
-        if (link.window != target->pane.window)
-            continue;
-        if (!membership || link.index < membership->index)
-            membership = &link;
-        if (link.id == selected->current_link) {
-            membership = &link;
-            break;
-        }
-    }
-    if (!membership)
-        return std::unexpected(
-            TmuxError{TmuxErrorCode::not_found, "pane has no session membership"});
-    return commands::CommandTarget{*session, membership->id, target->pane.window, target->pane.id};
-}
-} // namespace
 
 Result<SendPrefixCommand::Request>
 SendPrefixCommand::read(const commands::CommandArguments &arguments) {
@@ -60,7 +24,7 @@ SendPrefixCommand::read(const commands::CommandArguments &arguments) {
 
 Result<commands::CommandReply> SendPrefixCommand::execute(commands::CommandInvocation &invocation,
                                                           Request request) {
-    const auto target = prefix_target(invocation, request.target);
+    const auto target = resolve_pane_command_target(invocation, request.target);
     if (!target)
         return std::unexpected(target.error());
     const auto prefixes = invocation.server.session_prefix_keys(target->session);

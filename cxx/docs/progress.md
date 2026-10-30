@@ -4766,3 +4766,39 @@ Keep private verification caches and ordinary development builds uncached.
 Narrower native-operation and server-state dependencies remain a possible
 experiment, without an asserted benefit or speculative ownership changes.
 Research evidence stays uncommitted; application behavior is unchanged.
+
+## Pane mode after-hook checkpoint
+
+2026-10-30. `copy-mode` and `send-keys -X` declare their after-hooks beside their
+typed adapters. Both use the shared flag parser and retain parsed arguments for
+hook formats. Explicit pane targets reuse `send-prefix`'s session-activity and
+window-membership resolution. Hook execution preserves the caller's defaults;
+failed mode commands insert no hook. The generic command queue is unchanged.
+
+The new native regression first failed on missing hook registration. Owned
+tmux 3.4/3.7 comparisons verify shared-pane ownership, current matching links,
+repeated flags, aliases, nested suppression, and failed-command ordering.
+Both releases report a present `hook_flag_X` as `1` even for repeated flags.
+Both reject `after-send-prefix`; the plan no longer treats it as a baseline hook.
+Independent source review found no unresolved issues for this feature.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Focused native and real-reference checks | PASS | 2.11 |
+| Native/language/type/format/generation mid loop | PASS | 13.97 |
+| Development CTest | PASS: 559 entries | 16.12 |
+| Complete analysis and installed C++ consumers | PASS | 36.44 |
+| Documentation inventory and controlled negatives | PASS | 205.22 |
+| Documentation refresh with cached inventory | PASS | 18.53 |
+| Sanitizer build, CTest, and fault probes | PASS: 559 entries | 65.12 |
+| Protocol, terminal, and format fuzzing | PASS | 1.53 |
+| Installed Python and Node consumers | PASS | 75.77 |
+| Independent source build and installed C++ consumer | PASS | 164.30 |
+| GCC/C++26 configure, build, and tests | PASS: 559 entries each | 82.45 |
+
+All checks retain their existing budgets and include command startup.
+Documentation rebuilt its callable inventory after header changes; the refresh
+reused that inventory.
+Evidence and unchanged reviewed input hashes are in
+`_build/recovery-20261030/mode-hooks-*`. Wider command hooks, resumed suppression,
+H5, and the complete application objective remain open. Nothing was pushed.

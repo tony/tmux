@@ -4,6 +4,7 @@
 #include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/pane/operations/read_copy_mode.hpp>
 #include <tmux_cxx/session/operations/list_sessions.hpp>
+#include <tmux_cxx/session/operations/read_session_window_selection.hpp>
 #include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <algorithm>
@@ -77,7 +78,7 @@ static_assert(valid_copy_command_names(), "copy-mode command names must be nonem
 constexpr auto required_operations =
     /** @brief Derive unique native operation dependencies from the action catalog. */
     [] {
-        std::array<protocol::native::OperationId, command_catalog.size() + 5> operations{};
+        std::array<protocol::native::OperationId, command_catalog.size() + 6> operations{};
         std::size_t count = 0;
         /** @brief Append an operation once while preserving stable catalog declaration order. */
         const auto add = [&](protocol::native::OperationId operation) {
@@ -94,6 +95,7 @@ constexpr auto required_operations =
         add(ListSessions::description.id);
         add(ListWindowLinks::description.id);
         add(ListPanes::description.id);
+        add(ReadSessionWindowSelection::description.id);
         return std::pair{operations, count};
     }(); ///< Native dependencies and target/mode queries required by send-keys.
 } // namespace

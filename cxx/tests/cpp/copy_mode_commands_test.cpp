@@ -21,6 +21,56 @@
 #include <vector>
 
 namespace tmux_cxx {
+/** @brief Mode after-hooks use the explicit pane's recent membership and retained flags without
+ * changing the caller's queued defaults. */
+TEST(CopyModeCommands, AfterHooksRetainTargetFlagsAndCaller) {
+    Server server;
+    const auto source = server.create_session("source", "/bin/cat");
+    const auto recent = server.create_session("recent", "/bin/cat");
+    ASSERT_TRUE(source && recent);
+    const auto first = server.link_window(source->window, recent->id, 7);
+    const auto selected = server.link_window(source->window, recent->id, 9);
+    ASSERT_TRUE(first && selected);
+    ASSERT_TRUE(server.select_window(selected->id));
+    const auto split =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    ASSERT_TRUE(split);
+    for (const auto name : {"after-copy-mode", "after-send-keys"}) {
+        ASSERT_TRUE(
+            server.set_hook(SessionHooks{source->id}, name, "display-message -p wrong-owner"));
+        ASSERT_TRUE(
+            server.set_hook(SessionHooks{recent->id}, name,
+                            "display-message -p '#{hook}|#{session_name}|#{window_index}|"
+                            "#{pane_index}|#{hook_argument_0}|#{hook_flag_X}|"
+                            "#{hook_flag_t_0}|#{hook_flag_t_1}|#{hook_flag_N}|#{hook_pane}'"));
+    }
+    const auto pane = "%" + std::to_string(source->pane.value);
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "copy-mode -tignored -t" + pane + "; send -XX -N1 -N2 -t" + pane +
+                     " cursor-left; display-message -p 'tail:#{session_name}:#{window_index}'");
+    ASSERT_TRUE(list) << list.error().message;
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list,
+                              {std::nullopt, commands::CommandTarget{source->id, source->link,
+                                                                     source->window, split->id}},
+                              commands::CommandSource::submitted));
+    std::string output;
+    for (unsigned step = 0; !queue.empty() && step < 8; ++step) {
+        const auto event = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(event && event->outcome);
+        output += event->outcome->output;
+    }
+    EXPECT_TRUE(queue.empty());
+    EXPECT_EQ(output, "after-copy-mode|recent|9|0|||ignored|" + pane +
+                          "||\nafter-send-keys|recent|9|0|cursor-left|1|" + pane +
+                          "||2|\ntail:source:0\n");
+    EXPECT_TRUE(server.copy_mode(source->pane)->mode);
+    EXPECT_FALSE(server.copy_mode(split->id)->mode);
+    EXPECT_EQ(server.window(source->window)->pane, split->id);
+    EXPECT_EQ(server.session_window_selection(source->id)->current_link, source->link);
+}
+
 /** @brief One prepared copy list resolves separate inactive and active pane targets without
  * consuming its action counts or replacing caller defaults. */
 TEST(CopyModeCommands, ReusedDefinitionsResolvePaneTargetsAtExecution) {
@@ -155,7 +205,7 @@ TEST(CopyModeCommands, CatalogActionsRejectMalformedSyntaxBeforeEffects) {
              {"send-keys", "-X", "-t"},
              {"send-keys", "-X", "-N", "0", "-t", target, "cursor-right"},
              {"send-keys", "-X", "-N", "4294967296", "-t", target, "cursor-right"},
-             {"send-keys", "-XX", "-t", target, "cursor-right"},
+             {"send-keys", "-XXQ", "-t", target, "cursor-right"},
              {"send-keys", "-X", "-t", target, "copy-pipe-and-cancel"},
              {"send-keys", "-X", "-t", target, "cursor-right", "extra"}}) {
         EXPECT_FALSE(catalogs->stock_commands.invoke(invocation, arguments));

@@ -26,6 +26,11 @@ inline constexpr std::string_view pane_target_support =
     "window's active pane in logical order; N defaults to one and must be in 1..2147483647; "
     "omission preserves the live queued pane, with attachment then session activity as fallback";
 ///< Shared target grammar and execution-time ownership for pane command adapters.
+inline constexpr std::string_view pane_command_target_support =
+    "explicit %pane command targets use the most active containing session and its selected "
+    "or lowest-index matching window membership; omitted targets and offsets retain queued "
+    "membership";
+///< Session ownership for command hooks and session-dependent pane input.
 /** @brief Observe a pane and an optional session-qualified membership before command mutation. */
 struct ResolvedPaneTarget {
     PaneSnapshot pane; ///< Existing pane, owning window, and actual active-selection state.
@@ -42,4 +47,11 @@ std::optional<PaneTarget> parse_pane_target(std::string_view target);
  * A stale invoking client fails before either lookup. */
 Result<ResolvedPaneTarget> resolve_pane_target(commands::CommandInvocation &invocation,
                                                const std::optional<PaneTarget> &target);
+/** @brief Resolve command membership through session activity for exact IDs, preserving queued
+ * membership for omitted targets and offsets.
+ * @details Select the current matching window link, otherwise its lowest index; caller defaults
+ * remain unchanged. */
+Result<commands::CommandTarget>
+resolve_pane_command_target(commands::CommandInvocation &invocation,
+                            const std::optional<PaneTarget> &target);
 } // namespace tmux_cxx

@@ -198,6 +198,16 @@ the assignments. Selecting an already-current window preserves the caller's
 command context even when another session owns the hook; changed selection
 and navigation use the selected membership.
 
+`copy-mode` and `send-keys -X` run `after-copy-mode` and `after-send-keys`
+after successful mode operations. Both use the target pane's membership for
+hook lookup and execution while preserving the caller's defaults. An explicit
+`%pane` selects the most active containing session and its selected or
+lowest-index matching window link; omitted targets and offsets preserve the
+queued membership. Grouped flags and repeated values use the shared parser;
+the last target and repeat count take effect. A present `hook_flag_X` is `1`,
+including repeated `-X` flags. tmux 3.4 and 3.7 do not declare an
+`after-send-prefix` hook.
+
 Hooks run with an independent command context. Each indexed member keeps its
 own failure group; a failed member preserves later members and the caller's
 remaining commands. Automatic after-hooks are suppressed within hook bodies.
