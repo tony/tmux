@@ -295,6 +295,15 @@ runs. Application code is unchanged. Resume the H4 prerequisites below;
 dependable cold-analysis headroom remains unproven. Registered commands describe
 hook support without duplicating the supported hook-name list.
 
+`paste-buffer` now resolves omitted and relative pane targets through the shared
+resolver while preserving caller context and shared selection. Native requests
+retain concrete identities. The
+[paste-target checkpoint](docs/progress.md#paste-command-target-checkpoint)
+records verification, corrected hook support notes, and parallel development
+tests. A sanitizer hook-suite timeout remains an unresolved timing concern.
+Finish bounded paste continuations, target-session `send-prefix` routing, and
+`detach-client` before completing the default command definitions.
+
 Continue implementation and verification in this order:
 
 1. Default command definitions: preserve every existing key's arguments,

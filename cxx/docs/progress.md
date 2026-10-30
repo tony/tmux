@@ -4342,3 +4342,66 @@ definitions, mutable key tables, wider hooks, and the full application objective
 remain unfinished. Central and command-owned support notes also contain stale
 hook restrictions that need reconciliation with registered behavior. Raw studies
 remain uncommitted; nothing was pushed.
+
+## Paste command target checkpoint
+
+2026-10-29: `paste-buffer` and `pasteb` now accept omitted pane targets and
+`:.+[N]`/`:.-[N]` offsets through the shared pane resolver. Reusable definitions
+retain buffer selection independently of the target resolved at execution.
+Pasting preserves the caller's queued membership and shared selection; native
+operations still receive concrete pane identities. Backpressure still rejects
+the entire paste before admitting its bytes.
+
+The new native regression first failed because the adapter required `-t`.
+It now covers an inactive queued pane in a linked window, changed active-pane
+selection after preparation, preserved context, and stale-client rejection.
+Real tmux 3.4 and 3.7 clients exercise omitted default paste against the C++
+server. The existing registry fixture now declares the resolver's four query
+prerequisites; its assertions remain intact.
+
+Hook assignment and firing support now comes from command descriptions.
+Central policy no longer maintains a second hook-name list or incorrectly
+describes explicit firing as unsupported. Hook quirks remain protocol policy;
+supported names remain discoverable through the hook catalog and inspection
+operations.
+
+The development test preset uses two CTest workers. The existing fixtures own
+separate processes, temporary directories, and sockets. This restores mid-loop
+margin after serial execution exceeded 30 seconds under contention. The
+scheduling change preserves test selection, assertions, labels, and deadlines.
+
+| Change | Commit |
+|---|---|
+| Command-owned hook support notes | `dcb9d036b` |
+| Two development test workers | `4066b4d4e` |
+| Execution-time paste targets | `1eadc828e` |
+
+All nine verification commands below passed on identical tracked inputs.
+Independent reviews approved the three scopes after correcting the registry
+fixture and stale introductory documentation.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Native/language/type/format/generation mid loop | PASS | 13.16 |
+| Development CTest | PASS: 509 entries | 14.01 |
+| Incremental analysis, including consumer examples | PASS | 35.97 |
+| Documentation inventory and controlled failures | PASS | 214.15 |
+| Sanitizer build, CTest, and fault probes | PASS: 509 entries | 57.39 |
+| Protocol, terminal, and format fuzzing | PASS | 1.74 |
+| Installed Python and Node consumers | PASS | 153.37 |
+| Independent source build and installed C++ consumer | PASS | 180.32 |
+| GCC and C++26 configure/build/test | PASS: 509 entries each | 79.07 |
+
+The first sanitizer run timed out in the 22-case hook-reference suite at
+5.06 seconds. An instrumented per-case diagnostic then passed all 22 cases in
+2.48 seconds; its slowest case took 0.27 seconds. The full passing sanitizer
+run enabled verbose per-case diagnostics and unbuffered output, with the same
+tests and deadlines. The earlier failure remains an unresolved timing concern.
+Serial mid failures and the initial target/registry failures remain
+in the local verification records. Analysis covered all 439 authored sources
+and three header caches incrementally; cold-analysis margin remains unproven.
+
+Bounded paste and prefix continuations, `detach-client`, canonical default
+definitions, mutable key tables, wider after-hooks, and public hook diagnostics
+remain unfinished. The complete application goal remains active. Raw research
+notes remain uncommitted; nothing was pushed.
