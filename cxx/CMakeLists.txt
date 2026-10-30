@@ -648,7 +648,9 @@ if(BUILD_TESTING)
     tests/cpp/command_file_test.cpp
     tests/cpp/source_file_reader_test.cpp tests/cpp/client_file_reads_test.cpp
     tests/cpp/startup_configuration_test.cpp
-    tests/cpp/command_target_test.cpp tests/cpp/command_client_context_test.cpp
+    tests/cpp/command_target_test.cpp tests/cpp/command_queue_target_test.cpp
+    tests/cpp/pane_command_target_test.cpp tests/cpp/command_client_context_test.cpp
+    tests/cpp/support/control_client.cpp
     tests/cpp/window_layout_test.cpp
     tests/cpp/window_layout_cycle_test.cpp
     tests/cpp/window_zoom_test.cpp
