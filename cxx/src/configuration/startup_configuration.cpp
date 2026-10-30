@@ -1,9 +1,7 @@
 #include "configuration/startup_configuration.hpp"
 
 #include "commands/command_text.hpp"
-#include "text/utf8.hpp"
-
-#include <array>
+#include "text/diagnostic_text.hpp"
 
 namespace tmux_cxx::configuration {
 namespace {
@@ -12,38 +10,6 @@ constexpr std::size_t startup_cause_count_limit =
 constexpr std::size_t startup_cause_byte_limit =
     128U * 1024U; ///< Maximum retained text and terminators.
 
-/** @brief Append valid Unicode or escaped unsafe bytes without exceeding one startup cause's
- * remaining budget. */
-bool append_cause_text(std::string &cause, std::string_view bytes, std::size_t limit) {
-    constexpr std::string_view digits = "0123456789ABCDEF";
-    while (!bytes.empty()) {
-        const auto first = static_cast<unsigned char>(bytes.front());
-        std::size_t sequence = 1;
-        if (first >= 0xc2 && first <= 0xdf)
-            sequence = 2;
-        else if (first >= 0xe0 && first <= 0xef)
-            sequence = 3;
-        else if (first >= 0xf0 && first <= 0xf4)
-            sequence = 4;
-        else if (first >= 0x80)
-            sequence = 0;
-        const bool preserve = first >= 0x20 && first != 0x7f && sequence != 0 &&
-                              sequence <= bytes.size() &&
-                              text::valid_utf8(bytes.substr(0, sequence));
-        const auto appended = preserve ? sequence : 4;
-        if (appended > limit - cause.size())
-            return false;
-        if (preserve) {
-            cause.append(bytes.substr(0, sequence));
-            bytes.remove_prefix(sequence);
-        } else {
-            const std::array escaped{'\\', 'x', digits[first >> 4], digits[first & 0x0f]};
-            cause.append(escaped.data(), escaped.size());
-            bytes.remove_prefix(1);
-        }
-    }
-    return true;
-}
 } // namespace
 
 Result<void> StartupConfiguration::configure(std::optional<std::string> path) {
@@ -109,10 +75,11 @@ void StartupConfiguration::retain_failure(const commands::CommandQueueEvent &eve
     }
     std::string cause;
     const auto limit = available - 1;
-    if ((origin &&
-         (!append_cause_text(cause, *origin, limit) || !append_cause_text(cause, ":", limit) ||
-          !append_cause_text(cause, line, limit) || !append_cause_text(cause, ": ", limit))) ||
-        !append_cause_text(cause, message, limit)) {
+    if ((origin && (!text::append_diagnostic_text(cause, *origin, limit) ||
+                    !text::append_diagnostic_text(cause, ":", limit) ||
+                    !text::append_diagnostic_text(cause, line, limit) ||
+                    !text::append_diagnostic_text(cause, ": ", limit))) ||
+        !text::append_diagnostic_text(cause, message, limit)) {
         causes_truncated_ = true;
         return;
     }
