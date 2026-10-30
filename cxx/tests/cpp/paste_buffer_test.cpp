@@ -3,6 +3,7 @@
 #include "paste_buffer/paste_buffer.hpp"
 #include "paste_buffer/paste_buffer_native_codec.hpp"
 #include "paste_buffer/paste_buffer_store.hpp"
+#include "server/api_catalogs.hpp"
 
 #include <tmux_cxx/server/server.hpp>
 
@@ -184,9 +185,59 @@ TEST(PasteBufferCommands, DefaultAndNamedRequestsRemainTyped) {
     EXPECT_FALSE(SetBufferCommand::read(std::array<std::string, 1>{"-w"}));
     const auto top = PasteBufferCommand::read(std::array<std::string, 2>{"-t", "%1"});
     ASSERT_TRUE(top);
-    EXPECT_EQ(std::get<PasteTopBuffer::Request>(*top).pane, PaneId{1});
+    EXPECT_FALSE(top->name);
+    ASSERT_TRUE(top->target);
+    EXPECT_EQ(std::get<PaneId>(*top->target), PaneId{1});
     EXPECT_FALSE(PasteBufferCommand::read(std::array<std::string, 2>{"-t", "1"}));
     EXPECT_FALSE(PasteBufferCommand::read(std::array<std::string, 3>{"-t", "%1", "-r"}));
+}
+
+/** @brief Reusable paste definitions resolve queued panes and live offsets without changing
+ * command or session selection. */
+TEST(PasteBufferCommands, TargetsPreserveQueuedMembership) {
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
+    const auto named =
+        catalogs->stock_commands.define(std::array<std::string, 3>{"paste-buffer", "-b", "named"});
+    ASSERT_TRUE(named) << named.error().message;
+    const auto automatic =
+        catalogs->stock_commands.define(std::array<std::string, 3>{"pasteb", "-t", ":.+"});
+    ASSERT_TRUE(automatic) << automatic.error().message;
+
+    Server server;
+    const auto source = server.create_session("paste-source", "/bin/cat");
+    const auto other = server.create_session("paste-other", "/bin/cat");
+    ASSERT_TRUE(source && other);
+    const auto shared = server.link_window(source->window, other->id, 7);
+    const auto split =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    ASSERT_TRUE(shared && split);
+    ASSERT_TRUE(server.set_paste_buffer("named", "named input"));
+    ASSERT_TRUE(server.add_paste_buffer("automatic input"));
+    commands::CommandContext context{
+        std::nullopt, commands::CommandTarget{other->id, shared->id, source->window, source->pane}};
+    commands::CommandInvocation invocation{server, context};
+
+    ASSERT_TRUE(named->prepare().execute(invocation));
+    EXPECT_TRUE(server.read_pane_text(source->pane)->input_pending);
+    EXPECT_FALSE(server.read_pane_text(split->id)->input_pending);
+    EXPECT_FALSE(server.read_pane_text(other->pane)->input_pending);
+    EXPECT_EQ(server.window(source->window)->pane, split->id);
+
+    auto prepared = automatic->prepare();
+    ASSERT_TRUE(server.select_pane(source->pane));
+    ASSERT_TRUE(prepared.execute(invocation));
+    EXPECT_TRUE(server.read_pane_text(split->id)->input_pending);
+    EXPECT_EQ(server.window(source->window)->pane, source->pane);
+    EXPECT_EQ(server.session_window_selection(other->id)->current_link, other->link);
+    ASSERT_TRUE(context.current);
+    EXPECT_EQ(context.current->window_link, shared->id);
+    EXPECT_EQ(context.current->pane, source->pane);
+
+    context.client = ClientId{999};
+    const auto stale = named->prepare().execute(invocation);
+    ASSERT_FALSE(stale);
+    EXPECT_EQ(stale.error().code, TmuxErrorCode::not_found);
 }
 
 /** @brief Paste metadata codecs reject impossible flags, byte counts, revisions, and names. */

@@ -22,9 +22,12 @@
 #include "window/operations/select_layout_command.hpp"
 #include "window/register_operations.hpp"
 #include "window_link/register_operations.hpp"
+#include <tmux_cxx/client/operations/list_clients.hpp>
+#include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/session/operations/list_sessions.hpp>
+#include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <algorithm>
 #include <array>
@@ -698,6 +701,10 @@ TEST(CommandRegistry, SplitWindowUsesTypedPaneOperation) {
 TEST(CommandRegistry, PasteBufferCommandsUseTypedOperations) {
     protocol::native::OperationRegistry operations;
     ASSERT_TRUE(register_paste_buffer_operations(operations));
+    ASSERT_TRUE(operations.add<ListClients>());
+    ASSERT_TRUE(operations.add<ListSessions>());
+    ASSERT_TRUE(operations.add<ListWindowLinks>());
+    ASSERT_TRUE(operations.add<ListPanes>());
     auto operation_catalog = std::move(operations).freeze();
     ASSERT_TRUE(operation_catalog);
     commands::CommandRegistry command_registry;

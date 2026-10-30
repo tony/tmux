@@ -1,9 +1,7 @@
 #include "paste_buffer_command.hpp"
 
-#include "pane/pane_target.hpp"
-
 #include <optional>
-#include <type_traits>
+#include <utility>
 
 namespace tmux_cxx {
 namespace {
@@ -17,7 +15,7 @@ TmuxError paste_buffer_syntax_error() {
 Result<PasteBufferCommand::Request>
 PasteBufferCommand::read(std::span<const std::string> arguments) {
     std::optional<std::string> name;
-    std::optional<PaneId> pane;
+    std::optional<PaneTarget> target;
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         const auto &option = arguments[index];
         if (option != "-b" && option != "-t") {
@@ -32,35 +30,27 @@ PasteBufferCommand::read(std::span<const std::string> arguments) {
             }
             name = arguments[index];
         } else {
-            if (pane) {
+            if (target) {
                 return std::unexpected(paste_buffer_syntax_error());
             }
-            pane = parse_pane_id(arguments[index]);
-            if (!pane) {
+            target = parse_pane_target(arguments[index]);
+            if (!target) {
                 return std::unexpected(paste_buffer_syntax_error());
             }
         }
     }
-    if (!pane) {
-        return std::unexpected(paste_buffer_syntax_error());
-    }
-    if (name) {
-        return Request{PasteBufferIntoPane::Request{std::move(*name), *pane}};
-    }
-    return Request{PasteTopBuffer::Request{*pane}};
+    return Request{std::move(name), target};
 }
 
 Result<commands::CommandOutcome>
 PasteBufferCommand::execute(commands::CommandInvocation &invocation, Request request) {
-    const auto pasted = std::visit(
-        /** @brief Invoke named or automatic paste through the parsed request's operation. */
-        [&invocation](auto typed_request) -> Result<void> {
-            using Operation =
-                std::conditional_t<std::is_same_v<decltype(typed_request), PasteTopBuffer::Request>,
-                                   PasteTopBuffer, PasteBufferIntoPane>;
-            return Operation::execute(invocation.server, std::move(typed_request));
-        },
-        std::move(request));
+    const auto target = resolve_pane_target(invocation, request.target);
+    if (!target)
+        return std::unexpected(target.error());
+    const auto pasted =
+        request.name ? PasteBufferIntoPane::execute(invocation.server,
+                                                    {std::move(*request.name), target->pane.id})
+                     : PasteTopBuffer::execute(invocation.server, {target->pane.id});
     if (!pasted) {
         return std::unexpected(pasted.error());
     }

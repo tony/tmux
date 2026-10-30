@@ -197,11 +197,11 @@ def test_stock_automatic_buffers_and_default_paste(server: str, fixture: str) ->
     with tmux_cxx.ServerConnection(server) as observer:
         session = observer.create_session("stock-default-paste", "/bin/sh")
         commands = [
-            ["paste-buffer", "-t", f"%{session.pane}"],
+            ["paste-buffer"],
             ["set-buffer", ""],
             ["set-buffer", "printf 'automatic-%s\\n' 'stock-paste'\n"],
             ["set-buffer", "-b", "named", "default paste must skip this"],
-            ["paste-buffer", "-t", f"%{session.pane}"],
+            ["paste-buffer"],
         ]
         for command in commands:
             subprocess.run(

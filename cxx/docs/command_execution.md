@@ -68,13 +68,19 @@ fallback without changing the admission's current target. Explicit missing
 targets retain their errors.
 Defaults do not rewrite observed window or pane selection flags.
 
-`split-window`, `select-pane`, `resize-pane`, `copy-mode`, and `send-keys -X`
+`split-window`, `select-pane`, `resize-pane`, `copy-mode`, `send-keys -X`, and `paste-buffer`
 accept omitted pane targets. They validate the invoking client first, retain a
 live queued target's exact membership and pane, and otherwise use attachment then session
 activity. The command arguments remain unchanged; target resolution does not
 synthesize `-t` flags. Copy commands preserve the caller's default and shared
 selection; `send-keys -X` checks mode state and applies its prepared action to
 the same resolved pane.
+
+Paste requests retain buffer selection separately from the unresolved pane.
+Execution resolves the pane once and invokes the shared named or automatic
+paste operation with its concrete identity. Pasting preserves the caller's
+default and shared selection. Input admission remains atomic; backpressure
+rejects the whole paste before delivering bytes.
 
 These pane adapters retain `PaneTarget` values: exact identities or signed
 `PaneOffset` values. `:.+[N]` and `:.-[N]` use the resolved window's active pane,

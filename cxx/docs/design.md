@@ -318,7 +318,7 @@ A one-shot stock command awaiting its output-stream acknowledgement rejects a se
 
 Stock tmux 3.4 and 3.7 close an unattached control client after the initial command. The limited C++ subset deliberately keeps that channel open so a later registered command can attach or perform another supported action. Compatibility reports expose this fidelity-changing behavior as `unattached_control_channel_stays_open`; callers can distinguish it from stock behavior.
 
-The stock paste-buffer subset accepts `set-buffer [-b name] [--] data` and `paste-buffer [-b name] -t %pane`. Omitting `-b` selects automatic creation or default paste. `delete-buffer` still requires an explicit name. Native buffer enumeration exposes copied metadata; stock `list-buffers`, delete-after, custom separators, raw paste, and bracketed paste remain unsupported and are named in compatibility reports.
+The stock paste-buffer subset accepts `set-buffer [-b name] [--] data` and `paste-buffer [-b name] [-t target-pane]`. Omitting `-b` selects automatic creation or default paste. `delete-buffer` still requires an explicit name. Native buffer enumeration exposes copied metadata; stock `list-buffers`, delete-after, custom separators, raw paste, and bracketed paste remain unsupported and are named in compatibility reports.
 
 Paste preserves bytes except for LF-to-CR separators. The tmux 3.7 default
 paste command additionally escapes unsafe bytes through `utf8_stravisx`;
