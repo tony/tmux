@@ -4651,3 +4651,84 @@ and first complete-suite run. Final gates used unchanged implementation inputs.
 Mutable key-table ownership, stock editing commands, generated Python/Node
 interfaces, wider after-hooks, H4/H5, and full tmux compatibility remain open.
 Raw research remains uncommitted. Nothing was pushed.
+
+## Runtime key-table checkpoint
+
+2026-10-30. `DefaultKeyBindingCatalog` freezes parsed startup definitions;
+`ServerKeyTables` owns mutable table names and accounts for client-retained
+objects. Bindings retain complete command bodies. Replacement validates before
+publication, and admitted commands retain their original bodies through waits.
+Removing the last custom binding drops its name without changing an existing
+client selection; recreating the name creates a distinct object. Whole-table
+removal resets clients selecting that exact object. Root recreation stays empty.
+
+Ordinary keys resolve bindings at their FIFO position. Nonrepeating matches
+reset selection before executing their body, allowing that body to select the
+next table. Prefix, custom, and copy-mode misses retry root; a final fallback
+miss is consumed. Table-capacity failures cannot wait behind their own key.
+Successful attachment resets selection, and source recursion depth survives
+inserted binding bodies. Mode injection retains the effective fallback client
+separately from the input owner and captured pane membership.
+
+Typed bind, unbind, table removal, inspection, and client-selection operations
+serve stock commands and both bindings. Snapshots are copied and server-qualified.
+Python exposes synchronous and asyncio methods; Node exposes promises. Generated
+types, negotiated capability checks, bounded native decoding, and installed
+consumers cover these operations. Successful selections through all three
+language interfaces execute on one owned terminal in the shared-daemon test.
+
+Stock support includes `bind-key`, `unbind-key`, `list-keys`, and
+`switch-client -T` with the documented options. Real tmux 3.4/3.7 comparisons
+cover retained selections, copy-mode routing, self-replacement, and waiting
+bodies. The named listing quirk records presentation and output-channel limits.
+Repeat timers, `Any`, mouse routing, note-only changes, quiet unbinding, and
+read-only clients remain unsupported. Independent semantic and product reviews
+have no unresolved correctness findings for this subset.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Native/language/type/format/generation mid loop | PASS | 13.50 |
+| Development CTest | PASS: 558 entries | 15.57 |
+| Complete analysis coverage and installed consumers | PASS | 16.35 |
+| Documentation inventory and controlled failure probes | PASS | 18.52 |
+| Sanitizer configuration, build, CTest, and fault probes | PASS: 558 entries | 61.76 |
+| Protocol, terminal, and format fuzzing | PASS | 2.22 |
+| Installed Python and Node consumers | PASS | 103.57 |
+| Independent source build and installed C++ consumer | PASS | 144.15 |
+| GCC/C++26 cache trial, including builds and tests | PASS: 558 entries each | 267.15 |
+| Final incremental GCC/C++26 matrix | PASS: 558 entries each | 54.96 |
+
+Analysis covers 465 translation units and three cached-header sources. Earlier
+analysis exposed an invalid enum test fixture; documentation exposed an
+unresolved copied brief. Both were corrected without weakening their checks.
+Review regressions caught table-retention, routing, and recursion-depth defects
+before the final passes. The key-name parser also rejects a deliberate malformed
+UTF-8 mutation in its controlled negative check. Research scripts required row
+type annotations before the final mid loop could pass.
+
+The first sanitizer check exceeded 300 seconds during compilation. The combined
+GCC/C++26 check exhausted its 305-second watchdog: GCC compilation took 195.53
+seconds and its tests took 29.01 before C++26 compilation began. Deduplicated
+Ninja records show average occupied worker slots of 3.93 and 3.97 out of four.
+Matched compiler profiles identify substantial repeated front-end work; the
+three sampled sources have overlapping C++23/C++26 timing ranges. Dependency
+metadata connects 277 objects to the public server facades and 285 to the new
+key-table snapshot header. The original dirty-reason trace was not captured.
+
+Private precompiled headers now extend the existing analysis approach to
+sanitizer, GCC, and C++26 presets. Debug information, authored-header warnings,
+instrumentation, source coverage, products, and budgets remain required.
+Ordinary development and independent source builds remain uncached. Matched
+GCC operation/test samples show lower compile CPU time; the complete sanitizer
+cache trial passed in 220.90 seconds. Rebuild sets differ between the failed
+compiler matrix and its passing trial, so no whole-build percentage or cold-build
+guarantee is claimed. Serial consumer-memory samples exclude cache creation and
+aggregate concurrent memory. GCC cache files occupy approximately 357 MiB.
+
+Later pending-work diagnostics identify configuration regeneration after a
+build-file edit. Both compiler builds report no work after configuration, then
+pass all tests. Inspected LLVM and Ninja issues do not match the measured failure;
+the repository issue tracker is disabled. Evidence, failed attempts, and input
+hashes remain under `_build/recovery-20261029/runtime-keys-*`; raw research remains
+uncommitted. Wider after-hooks, resumed suppression, H5, and full tmux compatibility
+remain unfinished. Nothing was pushed.

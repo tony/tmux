@@ -175,9 +175,11 @@ target fallback, real terminal clients, and configured product checks pass;
 the [window-key checkpoint](docs/progress.md#window-key-command-checkpoint)
 retains the analysis overrun and the verified structural correction.
 Runtime key-table assignment/removal, retained definitions after replacement,
-and ordering behind earlier startup commands remain required H4 work.
+and ordering behind earlier startup commands are now implemented.
 The [runtime-key design checkpoint](docs/progress.md#runtime-key-design-checkpoint)
-records the measured ownership and ordering contract; implementation is pending.
+records the ownership and ordering contract; the
+[implementation checkpoint](docs/progress.md#runtime-key-table-checkpoint)
+records its supported subset and verification.
 
 H4 implementation order:
 
@@ -331,21 +333,21 @@ records preserved arguments, queue and mode regressions, the partial-Escape
 scheduling correction, independent review, and passing product gates.
 `after-send-prefix` and the complete H4/H5 requirements remain unfinished.
 
-Continue implementation and verification in this order:
+The first runtime slice supports complete replacement bodies, individual and
+whole-table removal, client table selection, and typed inspection. Native and
+stock tests cover retained objects, same-name recreation, empty root history,
+startup FIFO ordering, waiting bodies, copy-mode fallback, and bounded failures.
+Python, asyncio, Node, and installed consumers use the shared C++ operations.
+Independent review and all configured gates pass. The
+[runtime-key checkpoint](docs/progress.md#runtime-key-table-checkpoint) retains
+earlier failures and the measured compiler-cost investigation. Private caches
+reduce repeated header work in expensive verification presets; a matched cold
+compiler-matrix improvement and dependable cross-host margin remain unproven.
 
-1. Mutable table ownership: atomic replacement/removal, retained definitions,
-   same-name recreation, root removal, bounded snapshots, and stale client IDs.
-   Prove startup binding replacement precedes already-admitted key lookup.
-   Resolve fallback target clients for client-sensitive mode bindings and declare
-   release-specific read-only-client behavior before exposing those commands.
-2. Stock adapters and generated Python/Node interfaces: prove prefix, root,
-   both copy-mode tables, custom-table selection, self-rebinding, and waiting
-   definitions through the shared C++ server and installed products.
-3. Independent review and all configured gates within the existing budgets.
-
-The first runtime slice must support complete replacement bodies, individual and
-whole-table removal, client table selection, and typed inspection. Repeat
-timers, `Any`, mouse routing, note-only updates, and quiet failures retain their
+Continue H4 with command-owned `after-send-prefix` and remaining after-hooks,
+then prove automatic suppression, server-queue suppression, and explicit firing
+through resumed key and hook continuations. H5 remains separate required work.
+Repeat timers, `Any`, mouse routing, note-only updates, and quiet failures retain their
 separate requirements; reject unsupported forms before effects. Note-only
 behavior differs between 3.4 and 3.7. Quiet unbinding can discard a group tail
 while suppressing diagnostics and retaining a zero process exit status. Listing
