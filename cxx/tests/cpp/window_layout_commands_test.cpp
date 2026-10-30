@@ -242,7 +242,6 @@ TEST(WindowLayoutCommands, AliasesAndFlagsResolveSharedWindow) {
           {"previous-layout", "-t", target, "-t", target},
           {"select-layout", "-n", "-p", "-t", target},
           {"select-layout", "-n", "-t", target, "even-vertical"},
-          {"select-layout", "-n", "-n", "-t", target},
           {"select-layout", "-t", target, "-n", "-p"},
           {"select-layout", "-t", target, "unknown-preset"},
           {"select-layout", "-t", target, "-x"},

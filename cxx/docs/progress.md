@@ -4843,3 +4843,47 @@ Evidence and unchanged reviewed input hashes are in
 `_build/recovery-20261030/paste-hook-*`. Wider command hooks, resumed server-queue
 suppression, explicit firing, H5, and full tmux compatibility remain open.
 Raw research stays uncommitted. Nothing was pushed.
+
+## Resize and layout after-hook checkpoint
+
+2026-10-30. `resize-pane` and `select-layout` declare their after-hooks beside
+their typed adapters. Shared flag parsing retains repeated values for hook
+formats; the last target or dimension selects execution. Resize hooks retain
+the resolved pane's session membership. Explicit layout targets retain that
+membership's active pane before mutation; omission preserves the queued pane.
+Both commands preserve caller context and use the existing command queue.
+
+Native regressions and owned tmux 3.4/3.7 comparisons cover linked targets,
+repeated flags, successful no-ops, failures, and nested suppression. Neither
+baseline declares `after-next-layout` or `after-previous-layout`. Omitted
+inactive layout-pane retention has native and stock-source evidence; the new
+real-reference fixture covers explicit targets. Independent review approved
+the change after correcting a stale README support statement.
+
+The new hook regressions first failed on missing registration. Verification
+then exposed an overlong test docstring and an obsolete duplicate-dimension
+rejection. The corrected fixture compares repeated dimensions against both
+stock releases. Failed runs remain in the evidence directory.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Development rebuild | PASS | 5.92 |
+| Focused native checks | PASS: 23 tests | 0.11 |
+| Real stock hook comparisons | PASS: both baselines | 2.44 |
+| Native/language/type/format/generation mid loop | PASS | 14.01 |
+| Development CTest | PASS: 561 entries | 14.18 |
+| Analysis and installed C++ consumers | PASS | 35.64 |
+| Documentation inventory and controlled negatives | PASS | 182.61 |
+| Sanitizer build, CTest, and fault probes | PASS | 67.87 |
+| Protocol, terminal, and format fuzzing | PASS | 1.58 |
+| Installed Python and Node consumers | PASS | 74.11 |
+| Independent source build and installed C++ consumer | PASS | 135.54 |
+| GCC/C++26 configure, build, and tests | PASS: 561 entries each | 74.37 |
+| Development no-op build | PASS | 0.09 |
+
+Timings include command startup. Expensive gates ran sequentially with unchanged
+budgets; these compiler and analysis checks were incremental. Reviewed input
+hashes remain unchanged. Evidence is in `_build/recovery-20261030/layout-hooks-*`.
+Wider command hooks, resumed server-queue suppression, explicit firing, H5,
+and full tmux compatibility remain open. Raw research stays uncommitted.
+Nothing was pushed.

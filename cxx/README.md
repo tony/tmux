@@ -215,6 +215,14 @@ and selected hook body. Replacing buffers or hooks does not alter that work.
 Initial errors select no hook; a selected hook survives a later admission error.
 Cancelling the command queue discards its pending paste and hook work.
 
+`resize-pane` runs `after-resize-pane` with the same pane-membership rules.
+`select-layout` runs `after-select-layout` for preset selection and `-n`/`-p`
+cycling, including successful requests that leave the layout unchanged.
+Its explicit `session:index` target retains that membership's active pane;
+omission retains the queued pane. Both commands preserve caller context and
+parsed flags. Neither baseline declares separate `after-next-layout` or
+`after-previous-layout` hooks.
+
 Hooks run with an independent command context. Each indexed member keeps its
 own failure group; a failed member preserves later members and the caller's
 remaining commands. Automatic after-hooks are suppressed within hook bodies.
@@ -669,8 +677,9 @@ clears zoom; a zero cell count preserves zoom and the revision.
 Stock `resize-pane`/`resizep` accepts one of `-L`, `-R`, `-U`, or `-D`, an
 optional `-t target-pane`, and an optional count in `1..2147483647`.
 The count defaults to one. `-x columns` and `-y rows` request absolute sizes, separately
-or together, within `1..2147483647`. Zero, percentages, mixed directional
-and absolute forms, and duplicate flags are rejected before effects.
+or together, within `1..2147483647`. Zero, percentages, and mixed directional
+and absolute forms are rejected before effects. Repeated flags retain their
+values for hooks; the last target or dimension value takes effect.
 Omitted targets use live queued context, then client attachment, then session
 activity. Resizing preserves caller context. Mouse resizing, resize keys, and
 layout notifications remain unfinished. The separate zoom form is described
@@ -726,7 +735,7 @@ preserve caller context and shared pane selection. Prefix-Space cycles the
 attached client's current window. Main layouts use tmux's default main sizes
 of 24 rows or 80 columns.
 Configurable sizes, name prefixes, saved-layout restoration (`-o`), custom layouts, border
-options, hooks, and layout notifications remain unfinished. Both tmux 3.4
+options and control-mode layout notifications remain unfinished. Both tmux 3.4
 and 3.7 clients select all seven presets; geometry follows the 3.7 reference.
 Tmux 3.4 puts residual space in the last pane of even layouts and secondary
 main-layout strips. That older allocation is documented and tested, and is

@@ -66,8 +66,8 @@ def test_absolute_pane_sizes_follow_stock_ancestors(server: str, fixture: str) -
             active = observer.window(session.window).pane
             for ordinal, (index, dimensions) in enumerate(
                 (
-                    (0, ("-x", "32")),
-                    (1, ("-y", "8")),
+                    (0, ("-x", "20", "-x", "32")),
+                    (1, ("-y", "1", "-y", "8")),
                     (2, ("-x", "55")),
                     (3, ("-x", "2147483647", "-y", "2147483647")),
                     (0, ("-x", "1", "-y", "1")),
@@ -105,7 +105,6 @@ def test_absolute_pane_sizes_follow_stock_ancestors(server: str, fixture: str) -
                 ("-x", "0"),
                 ("-y", "2147483648"),
                 ("-x", "50%"),
-                ("-x", "20", "-x", "30"),
                 ("-y", "8", "-L"),
                 ("-x", "20", "extra"),
             ):

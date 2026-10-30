@@ -355,6 +355,10 @@ records real-binary comparisons, independent review, and passing product gates.
 parsed arguments, and selected hook through input backpressure. The
 [paste-hook checkpoint](docs/progress.md#paste-after-hook-checkpoint) records
 real-reference comparisons, nested waits, cancellation, and passing gates.
+`resize-pane` and `select-layout` now retain qualified pane and membership
+targets for their command-owned hooks. Shared flag parsing preserves repeated
+values. The [layout-hook checkpoint](docs/progress.md#resize-and-layout-after-hook-checkpoint)
+records native and tmux 3.4/3.7 comparisons, independent review, and passing gates.
 Continue H4 with remaining command hooks, preserving each stock command's
 general after-hook flag or conditional insertion. Then prove automatic
 suppression, server-queue suppression, and explicit firing through resumed key

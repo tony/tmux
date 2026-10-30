@@ -210,6 +210,15 @@ C++ bounded-input adaptation retains bytes and selected hook work across
 backpressure. Native tests cover replacement, cancellation, removed or closed
 panes, and a nested paste that also waits.
 
+`after-resize-pane` and `after-select-layout` follow `cmd-resize-pane.c`,
+`cmd-select-layout.c`, `cmd-queue.c`, and `options-table.c` at both pinned
+releases. Real references verify linked targets, repeated flags, successful
+no-ops, initial failures, and nested suppression. Layout hooks retain the
+resolved pane before execution. Neither release declares `after-next-layout`
+or `after-previous-layout`; those commands do not share `after-select-layout`.
+Mixed resize forms and unsupported layout syntax retain their documented
+rejection before effects.
+
 Relative pane offsets reference `cmd_find_get_pane_with_window` in `cmd-find.c`
 and `window_pane_next_by_number`/`window_pane_previous_by_number` in `window.c`
 at both pinned releases. C++ uses the resolved window's live active pane and

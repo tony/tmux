@@ -6,6 +6,7 @@
 #include <concepts>
 #include <limits>
 #include <optional>
+#include <utility>
 
 namespace tmux_cxx {
 namespace {
@@ -26,112 +27,71 @@ std::optional<std::uint32_t> resize_cell_count(std::string_view argument) {
     }
     return count;
 }
-/** @brief Retain the target and arguments for one stock pane resize or zoom request. */
-class PaneResizeArguments {
-  public:
-    /** @brief Read one flag or final count, advancing the index over a consumed value.
-     * @details The index must identify an argument; rejection ends parsing. */
-    bool read_argument(std::span<const std::string> arguments, std::size_t &index) {
-        const auto &argument = arguments[index];
-        if (argument == "-L" || argument == "-R" || argument == "-U" || argument == "-D") {
-            if (direction_ || columns_ || rows_ || toggle_zoom_) {
-                return false;
-            }
-            if (argument == "-L") {
-                direction_ = PaneResizeDirection::left;
-            } else if (argument == "-R") {
-                direction_ = PaneResizeDirection::right;
-            } else if (argument == "-U") {
-                direction_ = PaneResizeDirection::up;
-            } else {
-                direction_ = PaneResizeDirection::down;
-            }
-        } else if (argument == "-x" || argument == "-y") {
-            if (direction_ || cells_ || toggle_zoom_ || ++index == arguments.size()) {
-                return false;
-            }
-            auto &dimension = argument == "-x" ? columns_ : rows_;
-            if (dimension) {
-                return false;
-            }
-            dimension = resize_cell_count(arguments[index]);
-            if (!dimension) {
-                return false;
-            }
-        } else if (argument == "-Z") {
-            if (toggle_zoom_ || direction_ || cells_ || columns_ || rows_) {
-                return false;
-            }
-            toggle_zoom_ = true;
-        } else if (argument == "-t") {
-            if (target_ || ++index == arguments.size()) {
-                return false;
-            }
-            target_ = parse_pane_target(arguments[index]);
-            if (!target_) {
-                return false;
-            }
-        } else {
-            if (columns_ || rows_ || cells_ || toggle_zoom_ || index + 1 != arguments.size()) {
-                return false;
-            }
-            cells_ = resize_cell_count(argument);
-            if (!cells_) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** @brief Require one resize form while retaining an optional target for execution.
-     * @details Call only after every argument was accepted. */
-    Result<ResizePaneCommand::Request> request() const {
-        using Request = ResizePaneCommand::Request;
-        if (!direction_ && !columns_ && !rows_ && !toggle_zoom_) {
-            return std::unexpected(resize_pane_syntax_error());
-        }
-        if (toggle_zoom_) {
-            return Request{target_, ResizePaneCommand::ZoomToggle{}};
-        }
-        if (direction_) {
-            return Request{target_,
-                           ResizePaneCommand::RelativeResize{*direction_, cells_.value_or(1)}};
-        }
-        return Request{target_, ResizePaneCommand::AbsoluteResize{columns_, rows_}};
-    }
-
-  private:
-    std::optional<PaneTarget> target_; ///< Exact identity, offset, or live default when absent.
-    std::optional<PaneResizeDirection> direction_; ///< Absent for absolute resizing or zoom.
-    std::optional<std::uint32_t> cells_;           ///< Omitted relative count means one cell.
-    std::optional<std::uint32_t> columns_;         ///< Omitted width remains unchanged.
-    std::optional<std::uint32_t> rows_;            ///< Omitted height remains unchanged.
-    bool toggle_zoom_ = false;                     ///< Excludes every resize dimension.
-};
 } // namespace
 
-Result<ResizePaneCommand::Request> ResizePaneCommand::read(std::span<const std::string> arguments) {
-    PaneResizeArguments resize;
-    for (std::size_t index = 0; index < arguments.size(); ++index) {
-        if (!resize.read_argument(arguments, index))
+Result<ResizePaneCommand::Request>
+ResizePaneCommand::read(const commands::CommandArguments &arguments) {
+    std::optional<PaneTarget> target;
+    if (const auto text = arguments.value('t')) {
+        target = parse_pane_target(*text);
+        if (!target)
             return std::unexpected(resize_pane_syntax_error());
     }
-    return resize.request();
+    std::optional<PaneResizeDirection> direction;
+    for (const auto &[flag, value] : {std::pair{'L', PaneResizeDirection::left},
+                                      {'R', PaneResizeDirection::right},
+                                      {'U', PaneResizeDirection::up},
+                                      {'D', PaneResizeDirection::down}}) {
+        if (!arguments.flag(flag))
+            continue;
+        if (direction)
+            return std::unexpected(resize_pane_syntax_error());
+        direction = value;
+    }
+    const bool absolute = arguments.flag('x') || arguments.flag('y');
+    if (arguments.flag('Z')) {
+        if (direction || absolute || !arguments.positional().empty())
+            return std::unexpected(resize_pane_syntax_error());
+        return Request{target, ZoomToggle{}};
+    }
+    if (direction) {
+        if (absolute)
+            return std::unexpected(resize_pane_syntax_error());
+        const auto cells = arguments.positional().empty()
+                               ? std::optional<std::uint32_t>{1}
+                               : resize_cell_count(arguments.positional().front());
+        if (!cells)
+            return std::unexpected(resize_pane_syntax_error());
+        return Request{target, RelativeResize{*direction, *cells}};
+    }
+    if (!absolute || !arguments.positional().empty())
+        return std::unexpected(resize_pane_syntax_error());
+    AbsoluteResize size{};
+    for (const auto flag : {'x', 'y'}) {
+        if (const auto text = arguments.value(flag)) {
+            auto &dimension = flag == 'x' ? size.columns : size.rows;
+            dimension = resize_cell_count(*text);
+            if (!dimension)
+                return std::unexpected(resize_pane_syntax_error());
+        }
+    }
+    return Request{target, size};
 }
 
 Result<commands::CommandOutcome> ResizePaneCommand::execute(commands::CommandInvocation &invocation,
                                                             Request request) {
-    const auto target = resolve_pane_target(invocation, request.target);
+    const auto target = resolve_pane_command_target(invocation, request.target);
     if (!target)
         return std::unexpected(target.error());
     /** @brief Finish stock output without exposing the operation's copied native result. */
-    const auto completed = [](const auto &) {
+    const auto completed = [&invocation, &target](const auto &) {
+        invocation.after_hook_targets = commands::AfterHookTargets{*target, *target};
         return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
     };
     return std::visit(
         /** @brief Invoke the typed operation selected by the validated stock request. */
         [&invocation, &completed,
-         pane = target->pane.id](auto resize) -> Result<commands::CommandOutcome> {
+         pane = target->pane](auto resize) -> Result<commands::CommandOutcome> {
             if constexpr (std::same_as<decltype(resize), RelativeResize>) {
                 return ResizePane::execute(invocation.server,
                                            {pane, resize.direction, resize.cells})

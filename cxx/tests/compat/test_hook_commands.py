@@ -16,6 +16,120 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Owned stock servers establish resize/layout hook targets, repeated flags, and suppression.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_resize_and_layout_after_hooks_match_stock(server: str, fixture: str) -> None:
+    """Match linked targets, repeated flags, no-op hooks, failures, and nested suppression."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+
+    def run(endpoint: list[str], *arguments: str) -> bytes:
+        """Execute against one owned endpoint and require bounded command completion."""
+        return run_stock_command(endpoint, *arguments, environment=environment)
+
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        source = connection.create_session("hooks", "/bin/cat")
+        for endpoint in (reference, candidate):
+            pane = run(endpoint, "display-message", "-pt", "hooks:0", "#{pane_id}").decode().strip()
+            if endpoint is candidate:
+                recent = connection.create_session("recent", "/bin/cat")
+                for index in (7, 9):
+                    connection.link_window(source.window, recent.id, index)
+            else:
+                run(endpoint, "new-session", "-d", "-s", "recent", "/bin/cat")
+                for index in (7, 9):
+                    run(endpoint, "link-window", "-d", "-s", "hooks:0", "-t", f"recent:{index}")
+            run(endpoint, "select-window", "-t", "recent:9")
+            run(endpoint, "split-window", "-h", "-t", pane, "/bin/cat")
+            active = (
+                run(endpoint, "display-message", "-pt", "hooks:0", "#{pane_id}").decode().strip()
+            )
+            for hook in ("after-resize-pane", "after-select-layout"):
+                run(endpoint, "set-hook", "-t", "hooks", hook, "display-message -p wrong-owner")
+            run(
+                endpoint,
+                "set-hook",
+                "-t",
+                "recent",
+                "after-resize-pane",
+                "display-message -p '#{hook} #{session_name}:#{window_index}.#{pane_index} "
+                "arg=#{hook_argument_0} R=#{hook_flag_R} Z=#{hook_flag_Z} "
+                "x=#{hook_flag_x} xs=#{hook_flag_x_0},#{hook_flag_x_1}'",
+            )
+            for flags, facts in (
+                (("-RR", "2"), "arg=2 R=1 Z= x= xs=,"),
+                (("-x1", "-x25"), "arg= R= Z= x=25 xs=1,25"),
+                (("-x1", "-x25"), "arg= R= Z= x=25 xs=1,25"),
+                (("-ZZ",), "arg= R= Z=1 x= xs=,"),
+            ):
+                assert (
+                    run(endpoint, "resizep", "-tignored", f"-t{pane}", *flags)
+                    == (f"after-resize-pane recent:9.0 {facts}\n").encode()
+                )
+            run(endpoint, "resize-pane", "-Z", "-t", pane)
+            run(endpoint, "select-pane", "-t", active)
+            run(
+                endpoint,
+                "set-hook",
+                "-t",
+                "recent",
+                "after-select-layout",
+                "display-message -p '#{hook} #{session_name}:#{window_index}.#{pane_index} "
+                "arg=#{hook_argument_0} n=#{hook_flag_n} p=#{hook_flag_p} "
+                "t=#{hook_flag_t_0},#{hook_flag_t_1}'",
+            )
+            for flags, facts in (
+                (("even-vertical",), "arg=even-vertical n= p="),
+                (("even-vertical",), "arg=even-vertical n= p="),
+                (("-nn",), "arg= n=1 p="),
+                (("-pp",), "arg= n= p=1"),
+            ):
+                assert (
+                    run(
+                        endpoint,
+                        "selectl",
+                        "-tignored",
+                        "-trecent:7",
+                        *flags,
+                        ";",
+                        "display-message",
+                        "-p",
+                        "tail:#{session_name}:#{window_index}",
+                    )
+                    == (
+                        f"after-select-layout recent:7.1 {facts} t=ignored,recent:7\n"
+                        "tail:recent:9\n"
+                    ).encode()
+                )
+            for command in ("next-layout", "previous-layout"):
+                assert run(endpoint, command, "-t", "recent:7") == b""
+            for command in (
+                ("resize-pane", "-R", "-t", "%999999"),
+                ("select-layout", "-t", "absent:0", "even-horizontal"),
+            ):
+                failed = subprocess.run(
+                    [*endpoint, *command, ";", "display-message", "-p", "tail"],
+                    env=environment,
+                    capture_output=True,
+                    timeout=0.9,
+                )
+                assert failed.returncode == 1 and failed.stdout == b""
+            run(
+                endpoint,
+                "set-hook",
+                "-t",
+                "recent",
+                "after-select-layout",
+                "resize-pane -Z; select-layout -n; display-message -p nested",
+            )
+            assert run(endpoint, "select-layout", "-n", "-t", "recent:7") == b"nested\n"
+
+
 # Owned reference servers check paste hook ownership, empty buffers, and nested suppression.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

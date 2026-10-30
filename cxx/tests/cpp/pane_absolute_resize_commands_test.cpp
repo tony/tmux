@@ -75,8 +75,11 @@ TEST(PaneAbsoluteResizeCommands, OmittedTargetsResolveForEachAdmission) {
 /** @brief Absolute flags retain optional dimensions and accept only bounded positive cell counts.
  */
 TEST(PaneAbsoluteResizeCommands, TypedRequestsPreserveDimensions) {
-    const std::vector<std::string> both{"-y", "8", "-t", "%7", "-x", "25"};
-    const auto parsed = ResizePaneCommand::read(both);
+    const std::vector<std::string> both{"-y", "ignored", "-y", "8", "-t", "%7", "-x", "25"};
+    const auto both_arguments =
+        commands::CommandArguments::parse(*ResizePaneCommand::description.arguments, both);
+    ASSERT_TRUE(both_arguments);
+    const auto parsed = ResizePaneCommand::read(*both_arguments);
     ASSERT_TRUE(parsed);
     const auto *absolute = std::get_if<ResizePaneCommand::AbsoluteResize>(&parsed->adjustment);
     ASSERT_NE(absolute, nullptr);
@@ -86,7 +89,10 @@ TEST(PaneAbsoluteResizeCommands, TypedRequestsPreserveDimensions) {
     EXPECT_EQ(absolute->rows, 8U);
 
     const std::vector<std::string> columns{"-t", "%7", "-x", "2147483647"};
-    const auto maximum = ResizePaneCommand::read(columns);
+    const auto columns_arguments =
+        commands::CommandArguments::parse(*ResizePaneCommand::description.arguments, columns);
+    ASSERT_TRUE(columns_arguments);
+    const auto maximum = ResizePaneCommand::read(*columns_arguments);
     ASSERT_TRUE(maximum);
     absolute = std::get_if<ResizePaneCommand::AbsoluteResize>(&maximum->adjustment);
     ASSERT_NE(absolute, nullptr);
@@ -95,7 +101,10 @@ TEST(PaneAbsoluteResizeCommands, TypedRequestsPreserveDimensions) {
     EXPECT_FALSE(absolute->rows);
 
     const std::vector<std::string> rows{"-y", "1", "-t", "%7"};
-    const auto minimum = ResizePaneCommand::read(rows);
+    const auto rows_arguments =
+        commands::CommandArguments::parse(*ResizePaneCommand::description.arguments, rows);
+    ASSERT_TRUE(rows_arguments);
+    const auto minimum = ResizePaneCommand::read(*rows_arguments);
     ASSERT_TRUE(minimum);
     absolute = std::get_if<ResizePaneCommand::AbsoluteResize>(&minimum->adjustment);
     ASSERT_NE(absolute, nullptr);
@@ -103,7 +112,10 @@ TEST(PaneAbsoluteResizeCommands, TypedRequestsPreserveDimensions) {
     EXPECT_EQ(absolute->rows, 1U);
 
     const std::vector<std::string> relative{"-R", "-t", "%7", "2"};
-    const auto movement = ResizePaneCommand::read(relative);
+    const auto relative_arguments =
+        commands::CommandArguments::parse(*ResizePaneCommand::description.arguments, relative);
+    ASSERT_TRUE(relative_arguments);
+    const auto movement = ResizePaneCommand::read(*relative_arguments);
     ASSERT_TRUE(movement);
     const auto *border = std::get_if<ResizePaneCommand::RelativeResize>(&movement->adjustment);
     ASSERT_NE(border, nullptr);
@@ -189,15 +201,12 @@ TEST(PaneAbsoluteResizeCommands, SharedGeometryAndRejectedFormsPreserveOwnership
           {"resize-pane", "-t", target, "-x", "4294967296"},
           {"resize-pane", "-t", target, "-x", "50%"},
           {"resize-pane", "-t", target, "-y", "25%"},
-          {"resize-pane", "-t", target, "-x", "25", "-x", "26"},
-          {"resize-pane", "-t", target, "-y", "8", "-y", "9"},
           {"resize-pane", "-t", target, "-x", "25", "-y", "0"},
           {"resize-pane", "-t", target, "-x", "25", "-R"},
           {"resize-pane", "-U", "-t", target, "-y", "8"},
           {"resize-pane", "-t", target, "-x", "25", "2"},
           {"resize-pane", "-t", target, "-x", "25", "-Z"},
           {"resize-pane", "-t", target, "-y", "8", "-T"},
-          {"resize-pane", "-t", target, "-x", "25", "-t", target},
           {"resize-pane", "-t", "%0", "-x", "25"},
           {"resize-pane", "-t", "%999999", "-x", "25"}}) {
         const auto rejected = catalogs->stock_commands.invoke(invocation, arguments);

@@ -4,8 +4,9 @@ Reusable definitions, fresh prepared requests, admission-owned contexts, stable
 queue items, deferred insertion, and bounded literal source-file execution are
 implemented, including server-owned startup configuration and entity hooks.
 `after-rename-session`, `after-rename-window`, `after-select-window`,
-`after-copy-mode`, `after-send-keys`, and `after-paste-buffer` are implemented; other command
-declarations and full grammar remain pending.
+`after-copy-mode`, `after-send-keys`, `after-paste-buffer`, `after-resize-pane`,
+and `after-select-layout` are implemented; other command declarations and full
+grammar remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -360,8 +361,8 @@ their selected definitions while other clients continue. Clientless `wait-for`
 waits and locks fail before channel effects, matching stock tmux; signaling
 and unlocking remain available. `after-rename-session`, `after-rename-window`,
 `after-select-window`, `after-copy-mode`, `after-send-keys`, and
-`after-paste-buffer` are supported command after-hooks; other command hooks
-remain unsupported.
+`after-paste-buffer`, `after-resize-pane`, and `after-select-layout` are supported
+command after-hooks; other command hooks remain unsupported.
 
 `SetHookCommand` and `ShowHooksCommand` register stock assignment, firing, and inspection
 beside the six native hook operations. Scope flags and target text remain
@@ -471,6 +472,15 @@ and selected body. Later buffer or hook replacement cannot change them. A failed
 resumption preserves that selected hook while dropping the caller's remaining
 group; cancellation drops both. A nested paste retains hook suppression through
 its own input-capacity wait.
+
+`resize-pane` uses the same session-qualified pane lookup for its after-hook.
+`select-layout` resolves one target before invoking its preset or cycle
+operation. An explicit membership uses its active pane; omission preserves a
+live queued pane even when it is inactive. Both commands retain grouped flags
+and repeated values, run their hooks after successful no-ops, and preserve the
+caller's context. Invalid targets or failed operations select no hook.
+`next-layout` and `previous-layout` do not run `after-select-layout`; neither
+declared stock baseline defines after-hooks for their own names.
 
 Default prefix-`n`, prefix-`p`, and digit bindings admit these registered commands
 through `ClientCommandQueue`. Navigation supplies no target flag; digits supply

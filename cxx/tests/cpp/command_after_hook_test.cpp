@@ -13,6 +13,116 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Resize hooks retain the selected linked pane and repeated flags without replacing caller
+ * defaults. */
+TEST(CommandAfterHooks, ResizeRetainsLinkedPaneAndFlags) {
+    Server server;
+    const auto source = server.create_session("source", "/bin/cat");
+    const auto recent = server.create_session("recent", "/bin/cat");
+    ASSERT_TRUE(source && recent);
+    const auto active =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    const auto shared = server.link_window(source->window, recent->id, 9);
+    ASSERT_TRUE(active && shared);
+    ASSERT_TRUE(server.select_window(shared->id));
+    ASSERT_TRUE(server.set_hook(SessionHooks{source->id}, "after-resize-pane",
+                                "display-message -p wrong-owner"));
+    ASSERT_TRUE(
+        server.set_hook(SessionHooks{recent->id}, "after-resize-pane",
+                        "display-message -p '#{hook} #{session_name}:#{window_index}.#{pane_index} "
+                        "arg=#{hook_argument_0} R=#{hook_flag_R} Z=#{hook_flag_Z} "
+                        "x=#{hook_flag_x} xs=#{hook_flag_x_0},#{hook_flag_x_1}'"));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const commands::CommandContext context{
+        std::nullopt,
+        commands::CommandTarget{source->id, source->link, source->window, source->pane}};
+    /** @brief Pair each resize form with its independently expected retained hook arguments. */
+    struct Case {
+        std::string_view flags; ///< Supported adjustment, including repeated occurrences.
+        std::string_view facts; ///< Hook-visible values after parsing once.
+    };
+    const std::array cases{Case{"-RR 2", "arg=2 R=1 Z= x= xs=,\n"},
+                           Case{"-x1 -x25", "arg= R= Z= x=25 xs=1,25\n"},
+                           Case{"-ZZ", "arg= R= Z=1 x= xs=,\n"}};
+    for (const auto &sample : cases) {
+        SCOPED_TRACE(sample.flags);
+        const auto list = commands::CommandList::from_control_text(
+            catalog, "resizep -tignored -t%" + std::to_string(source->pane.value) + " " +
+                         std::string(sample.flags) +
+                         "; display-message -p 'tail:#{session_name}:#{window_index}'");
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*list, context, commands::CommandSource::submitted));
+        const auto initial = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(initial && initial->outcome);
+        const auto hook = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(hook && hook->outcome);
+        EXPECT_EQ(hook->outcome->output,
+                  "after-resize-pane recent:9.0 " + std::string(sample.facts));
+        const auto tail = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(tail && tail->outcome);
+        EXPECT_EQ(tail->outcome->output, "tail:source:0\n");
+        EXPECT_TRUE(queue.empty());
+    }
+    EXPECT_EQ(server.window_zoom(source->window)->pane, source->pane);
+}
+
+/** @brief Layout hooks keep explicit memberships and pre-command pane context independently of the
+ * caller and later selection. */
+TEST(CommandAfterHooks, LayoutRetainsMembershipAndPane) {
+    Server server;
+    const auto source = server.create_session("source", "/bin/cat");
+    const auto recent = server.create_session("recent", "/bin/cat");
+    ASSERT_TRUE(source && recent);
+    const auto active =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    ASSERT_TRUE(active);
+    ASSERT_TRUE(server.link_window(source->window, recent->id, 7));
+    for (const auto &session : {*source, *recent}) {
+        ASSERT_TRUE(server.set_hook(
+            SessionHooks{session.id}, "after-select-layout",
+            "display-message -p 'owner=" + session.name +
+                " #{session_name}:#{window_index}.#{pane_index} arg=#{hook_argument_0} "
+                "n=#{hook_flag_n} p=#{hook_flag_p} t=#{hook_flag_t_0},#{hook_flag_t_1}'"));
+    }
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const commands::CommandContext context{
+        std::nullopt,
+        commands::CommandTarget{source->id, source->link, source->window, source->pane}};
+    /** @brief Pair exact and omitted layout targets with their retained hook context. */
+    struct Case {
+        std::string_view command; ///< Parsed preset or cycle, with optional target.
+        std::string_view output;  ///< Expected assignment owner, pane, and retained flags.
+    };
+    const std::array cases{
+        Case{"selectl -tignored -trecent:7 even-vertical",
+             "owner=recent recent:7.1 arg=even-vertical n= p= t=ignored,recent:7\n"},
+        Case{"select-layout -trecent:7 -nn", "owner=recent recent:7.1 arg= n=1 p= t=recent:7,\n"},
+        Case{"select-layout -trecent:7 -pp", "owner=recent recent:7.1 arg= n= p=1 t=recent:7,\n"},
+        Case{"select-layout -n", "owner=source source:0.0 arg= n=1 p= t=,\n"}};
+    for (const auto &sample : cases) {
+        SCOPED_TRACE(sample.command);
+        ASSERT_TRUE(server.select_pane(active->id));
+        const auto list = commands::CommandList::from_control_text(
+            catalog,
+            std::string(sample.command) +
+                "; display-message -p 'tail:#{session_name}:#{window_index}.#{pane_index}'");
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*list, context, commands::CommandSource::submitted));
+        const auto initial = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(initial && initial->outcome);
+        ASSERT_TRUE(server.select_pane(source->pane));
+        const auto hook = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(hook && hook->outcome);
+        EXPECT_EQ(hook->outcome->output, sample.output);
+        const auto tail = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(tail && tail->outcome);
+        EXPECT_EQ(tail->outcome->output, "tail:source:0.0\n");
+        EXPECT_TRUE(queue.empty());
+    }
+}
+
 /** @brief Rename a shared noncurrent window using its target while keeping hook facts and caller
  * defaults independent. */
 TEST(CommandAfterHooks, WindowRenamePreservesMembershipAndCaller) {
