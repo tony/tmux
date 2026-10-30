@@ -111,6 +111,11 @@ Result<CommandList> CommandList::from_default(const CommandCatalog &catalog) {
     return CommandList{std::move(commands), *group};
 }
 
+Result<CommandList> CommandList::from_command(const CommandCatalog &catalog,
+                                              std::span<const std::string> arguments) {
+    return from_parsed(catalog, {std::vector<std::string>{arguments.begin(), arguments.end()}});
+}
+
 Result<CommandList> CommandList::from_arguments(const CommandCatalog &catalog,
                                                 std::span<const std::string> arguments) {
     if (arguments.empty() || arguments.size() > command_group_argument_limit)

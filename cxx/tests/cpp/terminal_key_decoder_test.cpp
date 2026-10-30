@@ -1,8 +1,6 @@
 #include "key_table/key_binding_registry.hpp"
-#include "protocol/native/operation_registry.hpp"
+#include "server/api_catalogs.hpp"
 #include "terminal/terminal_key_decoder.hpp"
-
-#include <tmux_cxx/client/operations/detach_client.hpp>
 
 #include <array>
 #include <chrono>
@@ -23,17 +21,10 @@ struct EncodedKey {
 
 /** @brief Register an arrow binding whose modifier participates in immutable catalog lookup. */
 template <KeyModifier Modifier> struct ArrowBinding {
-    static constexpr std::array operations{DetachClient::description.id};
-    ///< Shared native prerequisite for every modifier variant.
     static constexpr key_table::KeyBindingDescription description{
         "root",
         {key_table::up_key.value, Modifier},
-        "detach-client",
-        operations}; ///< Associate each key variant with a registered operation.
-    /** @brief Leave server state unchanged when the test-only binding is invoked. */
-    static Result<key_table::KeyBindingEffect> execute(key_table::KeyBindingInvocation &) {
-        return key_table::KeyBindingEffect::client_selection_unchanged;
-    }
+        "detach-client"}; ///< Associate each key variant with a canonical command.
 };
 } // namespace
 
@@ -175,15 +166,13 @@ TEST(TerminalKeyDecoder, InvalidInputMakesBoundedProgressBeforeControls) {
 
 /** @brief Catalog lookup distinguishes modified and unmodified bindings with the same key value. */
 TEST(KeyBindingRegistry, ModifiersRemainPartOfCatalogLookup) {
-    protocol::native::OperationRegistry operations;
-    ASSERT_TRUE(operations.add<DetachClient>());
-    auto operation_catalog = std::move(operations).freeze();
-    ASSERT_TRUE(operation_catalog);
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
     key_table::KeyBindingRegistry bindings;
     ASSERT_TRUE(bindings.add<ArrowBinding<KeyModifier::control>>());
     ASSERT_TRUE(bindings.add<ArrowBinding<KeyModifier::none>>());
     ASSERT_TRUE(bindings.add<ArrowBinding<KeyModifier::meta>>());
-    auto tables = std::move(bindings).freeze(*operation_catalog);
+    auto tables = std::move(bindings).freeze(catalogs->stock_commands);
     ASSERT_TRUE(tables);
     EXPECT_TRUE(tables->contains("root", key_table::up_key));
     EXPECT_TRUE(tables->contains("root", {key_table::up_key.value, KeyModifier::meta}));

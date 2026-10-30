@@ -1,4 +1,5 @@
 #include "key_table/key_table_catalog.hpp"
+#include "client/client_command_queue.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -38,7 +39,7 @@ KeyTableCatalog::invoke(std::string_view table_name, KeyCode key,
     if (!binding) {
         return std::optional<KeyBindingEffect>{};
     }
-    auto effect = binding->adapter(invocation);
+    auto effect = ClientCommandQueue::admit_key_commands(invocation, binding->commands);
     if (!effect) {
         effect.error().operation = binding->description.command;
         return std::unexpected(effect.error());

@@ -9,28 +9,20 @@
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_registry.hpp"
 #include "key_table/key_binding_registry.hpp"
-#include "pane/operations/copy_mode_key_bindings.hpp"
-#include "pane/operations/select_next_pane_key_binding.hpp"
 #include "pane/pane.hpp"
-#include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
 #include "support/client_commands.hpp"
+#include "support/control_client.hpp"
 #include "support/pane_output.hpp"
-#include "window/register_key_bindings.hpp"
 #include "window_link/operations/next_window_command.hpp"
 #include "window_link/operations/previous_window_command.hpp"
 #include "window_link/operations/select_window_command.hpp"
-#include "window_link/operations/select_window_key_binding.hpp"
 #include "window_link/register_key_bindings.hpp"
-#include <tmux_cxx/window_link/operations/next_window.hpp>
-#include <tmux_cxx/window_link/operations/previous_window.hpp>
-#include <tmux_cxx/window_link/operations/select_window.hpp>
 
-#include <tmux_cxx/client/operations/detach_client.hpp>
+#include <tmux_cxx/paste_buffer/operations/set_paste_buffer.hpp>
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/window/operations/create_window.hpp>
-#include <tmux_cxx/window/operations/next_layout.hpp>
 
 #include <algorithm>
 #include <array>
@@ -39,9 +31,13 @@
 #include <gtest/gtest.h>
 #include <poll.h>
 #include <pty.h>
+#include <span>
+#include <string>
+#include <string_view>
 #include <termios.h>
 #include <unistd.h>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace tmux_cxx::key_table {
@@ -50,346 +46,370 @@ namespace {
 constexpr SessionPrefixKeys default_prefixes{
     control_key('b'), std::nullopt}; ///< Tmux defaults used by isolated input-routing tests.
 
-/** @brief Provide a binding whose undeclared operation must prevent catalog construction. */
-struct UnknownOperationBinding {
-    static constexpr std::array operations{protocol::native::OperationId{999}};
-    ///< Prerequisite deliberately absent from the operation catalog.
-    /** @brief Reference an operation identity absent from the test catalog. */
-    static constexpr KeyBindingDescription description{"prefix", KeyCode{'x'}, "unknown-operation",
-                                                       operations};
-    /** @brief Remain unreachable because startup rejects the operation reference first. */
-    static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
-        return KeyBindingEffect::client_selection_unchanged;
-    }
+/** @brief Reference a command absent from the frozen command catalog. */
+struct UnknownCommandBinding {
+    static constexpr KeyBindingDescription description{"prefix", KeyCode{'x'}, "unknown-command"};
+    ///< Missing command must reject startup before key lookup becomes available.
 };
 
-/** @brief Expose malformed prerequisites without reserving a real binding's key. */
-template <protocol::native::OperationId... Prerequisites> struct InvalidPrerequisitesBinding {
-    static constexpr std::array<protocol::native::OperationId, sizeof...(Prerequisites)> operations{
-        Prerequisites...}; ///< Malformed identities retained for admission checks.
-    /** @brief Declare malformed prerequisites on the default detach key. */
-    static constexpr KeyBindingDescription description{"prefix", KeyCode{'d'}, "invalid-operation",
-                                                       operations};
-    /** @brief Stay unreachable because invalid prerequisites must fail during registration. */
-    static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
-        return KeyBindingEffect::client_selection_unchanged;
-    }
+/** @brief Exercise canonical lookup without accepting a command's registered alias. */
+template <bool Alias> struct CommandSpellingBinding {
+    static constexpr KeyBindingDescription description{"prefix", KeyCode{':'},
+                                                       Alias ? "ls" : "list-sessions"};
+    ///< Alias and canonical fixtures share one otherwise valid key definition.
 };
 
-/** @brief Return a distinctive effect when prefix fallback reaches a root-table binding. */
+/** @brief Reject malformed command arguments while freezing the key catalog. */
+struct InvalidArgumentsBinding {
+    static constexpr std::array arguments{std::string_view{"-unsupported"}};
+    ///< Deliberately unsupported list-sessions option.
+    static constexpr KeyBindingDescription description{"prefix", KeyCode{'x'}, "list-sessions",
+                                                       arguments};
+    ///< Command identity is valid; its argument parser must reject this binding.
+};
+
+/** @brief Record fallback through a real queued buffer mutation. */
 struct RootFallbackBinding {
-    static constexpr std::array operations{DetachClient::description.id};
-    ///< Shared operation admitted by the isolated test catalog.
+    static constexpr std::array arguments{std::string_view{"-b"}, std::string_view{"root-fallback"},
+                                          std::string_view{"visited"}};
+    ///< Literal arguments prepared before the key catalog becomes available.
     static constexpr std::array notes{std::string_view{"root fallback support note"}};
-    ///< Borrowed discovery metadata independent of adapter execution.
-    /** @brief Declare a synthetic root binding backed by a registered test operation. */
-    static constexpr KeyBindingDescription description{"root", KeyCode{'x'}, "detach-client",
-                                                       operations, notes};
-    /** @brief Mark root fallback without mutating the otherwise empty test server. */
-    static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
-        return KeyBindingEffect::client_selection_changed;
-    }
+    ///< Borrowed discovery metadata independent of command execution.
+    static constexpr KeyBindingDescription description{"root", KeyCode{'x'}, "set-buffer",
+                                                       arguments, notes};
+    ///< Root-table command reached by an unmatched prefix key.
 };
 
-/** @brief Exercise canonical command prerequisites without substituting native wire identities. */
-template <bool Alias> struct CommandDependencyBinding : RootFallbackBinding {
-    static constexpr std::array commands{Alias ? std::string_view{"ls"}
-                                               : std::string_view{"list-sessions"}};
-    ///< Registration fixture referencing a command or its deliberately rejected alias.
-    static constexpr KeyBindingDescription description{.table = "prefix",
-                                                       .key = KeyCode{':'},
-                                                       .command = "dependency-probe",
-                                                       .operations = {},
-                                                       .commands = commands};
-    ///< Metadata-only fixture; inherited execution is not exercised here.
-};
-
-/** @brief Reject an empty support note before the valid root binding reserves its key. */
-struct EmptyNoteBinding : RootFallbackBinding {
+/** @brief Reject an empty note without reserving the valid root binding's key. */
+struct EmptyNoteBinding {
     static constexpr std::array notes{std::string_view{}};
     ///< Explicitly malformed text, distinct from an absent note list.
-    static constexpr KeyBindingDescription description{"root", KeyCode{'x'}, "detach-client",
-                                                       operations, notes};
-    ///< Valid execution metadata with one invalid support note.
+    static constexpr KeyBindingDescription description{"root", KeyCode{'x'}, "set-buffer",
+                                                       RootFallbackBinding::arguments, notes};
+    ///< Valid command metadata with one invalid support note.
 };
 
-int retryable_binding_calls = 0; ///< Count synthetic binding attempts within the owning test.
-int failed_binding_calls = 0;    ///< Count permanent failures without hiding a repeated failed key.
-std::uint32_t post_creation_binding_calls = 0; ///< Count real creations across unsafe retries.
+/** @brief Consume owned parsed strings so repeated keys require fresh command executions. */
+struct StoreProbeCommand {
+    /** @brief Own parsed buffer arguments independently of the key description. */
+    struct Request {
+        std::string name;  ///< Buffer receiving the prepared value.
+        std::string bytes; ///< Value moved into each independent execution.
+    };
+    static inline unsigned reads = 0; ///< Preparations performed by the current test.
+    static constexpr std::array<std::string_view, 0> aliases{}; ///< Canonical spelling only.
+    static constexpr std::array operations{SetPasteBuffer::description.id}; ///< Real mutation.
+    static constexpr commands::CommandDescription description{"key-store", "key-store buffer data",
+                                                              aliases, operations};
+    ///< Registered command whose requests are consumed by execution.
+    /** @brief Copy both literal arguments exactly once during catalog preparation. */
+    static Result<Request> read(std::span<const std::string> arguments) {
+        ++reads;
+        if (arguments.size() != 2)
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "two arguments required"});
+        return Request{arguments[0], arguments[1]};
+    }
+    /** @brief Move one execution's strings into the server-owned buffer store. */
+    static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
+                                                    Request request) {
+        const auto stored =
+            invocation.server.set_paste_buffer(std::move(request.name), std::move(request.bytes));
+        if (!stored)
+            return std::unexpected(stored.error());
+        return commands::CommandOutcome{};
+    }
+};
 
-/** @brief Return a permanent operation error while leaving the pane's frozen mode unchanged. */
-struct FailingCopyBinding {
-    static constexpr std::array operations{DetachClient::description.id};
-    ///< Shared operation admitted by the isolated test catalog.
-    static constexpr KeyBindingDescription description{"copy-mode", control_key('w'),
-                                                       "copy-selection", operations};
-    ///< Isolate interactive error recovery behind validated operation-backed registration.
-    /** @brief Reject before effects so recovery must consume the failed key and retain mode. */
-    static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
-        ++failed_binding_calls;
+/** @brief Reuse one parsed command definition across independent key invocations. */
+struct StoreProbeBinding {
+    static constexpr std::array arguments{std::string_view{"prepared"},
+                                          std::string_view{"retained-value;"}};
+    ///< Owned command requests must preserve these values across repeated invocation.
+    static constexpr KeyBindingDescription description{"prefix", KeyCode{'s'}, "key-store",
+                                                       arguments};
+    ///< Command parser runs only while freezing this definition.
+};
+
+/** @brief Supply a permanent command failure without changing the pane's copy mode. */
+struct FailProbeCommand {
+    using Request = std::monostate;   ///< No argument state is required.
+    static inline unsigned calls = 0; ///< Execution attempts performed by the current test.
+    static constexpr std::array<std::string_view, 0> aliases{}; ///< Canonical spelling only.
+    static constexpr std::array operations{SetPasteBuffer::description.id}; ///< Valid dependency.
+    static constexpr commands::CommandDescription description{"key-fail", "key-fail", aliases,
+                                                              operations};
+    ///< Recoverable execution failure following successful command preparation.
+    /** @brief Reject arguments before admitting this argument-free command. */
+    static Result<Request> read(std::span<const std::string> arguments) {
+        if (!arguments.empty())
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "no arguments required"});
+        return Request{};
+    }
+    /** @brief Record one execution and report a permanent operation error. */
+    static Result<commands::CommandOutcome> execute(commands::CommandInvocation &, Request) {
+        ++calls;
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "selection exceeds the buffer limit"});
     }
 };
 
-/** @brief Return backpressure once so input routing must preserve the selected prefix table. */
-struct RetryablePrefixBinding {
-    static constexpr std::array operations{DetachClient::description.id};
-    ///< Shared operation admitted by the isolated test catalog.
-    /** @brief Declare a synthetic prefix binding backed by a registered test operation. */
-    static constexpr KeyBindingDescription description{"prefix", KeyCode{'r'}, "detach-client",
-                                                       operations};
-    /** @brief Reject the first attempt before effects and accept the retried binding. */
-    static Result<KeyBindingEffect> execute(KeyBindingInvocation &) {
-        ++retryable_binding_calls;
-        if (retryable_binding_calls == 1) {
-            return std::unexpected(
-                TmuxError{TmuxErrorCode::backpressure, "synthetic key binding backpressure"});
-        }
-        return KeyBindingEffect::client_selection_unchanged;
-    }
+/** @brief Admit a failing command from the persistent copy table. */
+struct FailingCopyBinding {
+    static constexpr KeyBindingDescription description{"copy-mode", control_key('w'), "key-fail"};
+    ///< Failure belongs to the queued command, after the matched key is consumed.
 };
 
-/** @brief Create a real window before reporting an error that must consume its command key. */
-struct PostCreationBackpressureBinding {
-    static constexpr std::array operations{CreateWindow::description.id};
-    ///< Real creation dependency exercised before synthetic backpressure.
-    static constexpr KeyBindingDescription description{"prefix", KeyCode{'c'}, "new-window",
-                                                       operations};
-    ///< Prefix binding whose completed mutation forbids retrying the same key.
-    /** @brief Preserve completed creation while reporting the original backpressure failure. */
-    static Result<KeyBindingEffect> execute(KeyBindingInvocation &invocation) {
-        const auto index = ++post_creation_binding_calls;
+/** @brief Record successful prefix retry through a queued stock command. */
+struct RetryablePrefixBinding {
+    static constexpr KeyBindingDescription description{"prefix", KeyCode{'r'}, "set-buffer",
+                                                       RootFallbackBinding::arguments};
+    ///< Queue capacity controls admission without a synthetic binding callback.
+};
+
+/** @brief Commit window creation before a command failure that must never repeat its effect. */
+struct PostCreationFailureCommand {
+    using Request = std::monostate;        ///< Creation uses the queued membership.
+    static inline std::uint32_t calls = 0; ///< Creations performed by the current test.
+    static constexpr std::array<std::string_view, 0> aliases{}; ///< Canonical spelling only.
+    static constexpr std::array operations{CreateWindow::description.id}; ///< Real creation.
+    static constexpr commands::CommandDescription description{"key-create-fail", "key-create-fail",
+                                                              aliases, operations};
+    ///< Registered command preserving completed effects on recoverable failure.
+    /** @brief Validate an argument-free command before queue admission. */
+    static Result<Request> read(std::span<const std::string> arguments) {
+        if (!arguments.empty())
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "no arguments required"});
+        return Request{};
+    }
+    /** @brief Preserve the created window while reporting the original backpressure error. */
+    static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
+                                                    Request) {
+        if (!invocation.context.current)
+            return std::unexpected(
+                TmuxError{TmuxErrorCode::invalid_argument, "queued membership is absent"});
+        const auto index = ++calls;
         const auto created = CreateWindow::execute(
-            invocation.server,
-            {invocation.selection.session, index, "created-" + std::to_string(index), "/bin/cat"});
+            invocation.server, {invocation.context.current->session, index,
+                                "created-" + std::to_string(index), "/bin/cat"});
         if (!created)
             return std::unexpected(created.error());
-        invocation.retry_key_on_backpressure = false;
         return std::unexpected(TmuxError{
             TmuxErrorCode::backpressure, "post-creation backpressure", {}, "original-server"});
     }
 };
+
+/** @brief Admit the mutation-and-failure fixture through the normal key command path. */
+struct PostCreationFailureBinding {
+    static constexpr KeyBindingDescription description{"prefix", KeyCode{'c'}, "key-create-fail"};
+    ///< The key is consumed before the queued command produces its effect.
+};
 } // namespace
 
-/** @brief Duplicate, late, and undeclared-operation bindings fail before runtime lookup. */
+/** @brief Duplicate, late, and unknown-command bindings fail before runtime lookup. */
 TEST(KeyBindingRegistry, StartupValidationPrecedesImmutableLookup) {
-    protocol::native::OperationRegistry operations;
-    ASSERT_TRUE(operations.add<DetachClient>());
-    auto operation_catalog = std::move(operations).freeze();
-    ASSERT_TRUE(operation_catalog);
-
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
     KeyBindingRegistry registry;
     ASSERT_TRUE(registry.add<DetachClientKeyBinding>());
     EXPECT_FALSE(registry.add<DetachClientKeyBinding>());
-    auto key_tables = std::move(registry).freeze(*operation_catalog);
+    const auto key_tables = std::move(registry).freeze(catalogs->stock_commands);
     ASSERT_TRUE(key_tables);
     EXPECT_FALSE(registry.add<DetachClientKeyBinding>());
 
     KeyBindingRegistry invalid;
-    ASSERT_TRUE(invalid.add<UnknownOperationBinding>());
-    const auto rejected = std::move(invalid).freeze(*operation_catalog);
+    ASSERT_TRUE(invalid.add<UnknownCommandBinding>());
+    const auto rejected = std::move(invalid).freeze(catalogs->stock_commands);
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
 }
 
-/** @brief Reject missing or alias-only dependencies while retaining the actual canonical command.
- */
-TEST(KeyBindingRegistry, ValidatesCanonicalCommandDependencies) {
+/** @brief Freeze accepts canonical commands and rejects aliases or malformed literal arguments. */
+TEST(KeyBindingRegistry, ValidatesCanonicalCommandsAndArguments) {
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
-    KeyBindingRegistry missing;
-    ASSERT_TRUE(missing.add<CommandDependencyBinding<false>>());
-    const auto unavailable = std::move(missing).freeze(catalogs->native_operations);
-    ASSERT_FALSE(unavailable);
-    EXPECT_EQ(unavailable.error().code, TmuxErrorCode::invalid_argument);
     KeyBindingRegistry alias;
-    ASSERT_TRUE(alias.add<CommandDependencyBinding<true>>());
-    const auto noncanonical =
-        std::move(alias).freeze(catalogs->native_operations, &catalogs->stock_commands);
+    ASSERT_TRUE(alias.add<CommandSpellingBinding<true>>());
+    const auto noncanonical = std::move(alias).freeze(catalogs->stock_commands);
     ASSERT_FALSE(noncanonical);
     EXPECT_EQ(noncanonical.error().code, TmuxErrorCode::invalid_argument);
+    KeyBindingRegistry invalid;
+    ASSERT_TRUE(invalid.add<InvalidArgumentsBinding>());
+    const auto unparseable = std::move(invalid).freeze(catalogs->stock_commands);
+    ASSERT_FALSE(unparseable);
+    EXPECT_EQ(unparseable.error().code, TmuxErrorCode::invalid_argument);
     KeyBindingRegistry valid;
-    ASSERT_TRUE(valid.add<CommandDependencyBinding<false>>());
-    const auto frozen =
-        std::move(valid).freeze(catalogs->native_operations, &catalogs->stock_commands);
+    ASSERT_TRUE(valid.add<CommandSpellingBinding<false>>());
+    const auto frozen = std::move(valid).freeze(catalogs->stock_commands);
     ASSERT_TRUE(frozen);
     EXPECT_TRUE(frozen->contains("prefix", KeyCode{':'}));
-    frozen->for_each_binding(
-        /** @brief Check that discovery retains command prerequisites without fabricated wire IDs.
-         */
-        [](const KeyBindingDescription &description) {
-            EXPECT_TRUE(description.operations.empty());
-            ASSERT_EQ(description.commands.size(), 1U);
-            EXPECT_EQ(description.commands.front(), "list-sessions");
-        });
 }
 
-/** @brief Discovery retains borrowed descriptions in table/key order after rejecting an empty
- * note atomically. */
+/** @brief Discovery retains argument and note metadata after rejecting an empty note atomically. */
 TEST(KeyBindingRegistry, DiscoveryPreservesDescriptionsAndRejectsEmptyNotes) {
-    protocol::native::OperationRegistry operations;
-    ASSERT_TRUE(operations.add<DetachClient>());
-    const auto operation_catalog = std::move(operations).freeze();
-    ASSERT_TRUE(operation_catalog);
+    const auto catalogs = build_server_api_catalogs();
+    ASSERT_TRUE(catalogs);
     KeyBindingRegistry registry;
     const auto rejected = registry.add<EmptyNoteBinding>();
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
     ASSERT_TRUE(registry.add<RootFallbackBinding>());
     ASSERT_TRUE(registry.add<DetachClientKeyBinding>());
-    const auto catalog = std::move(registry).freeze(*operation_catalog);
+    const auto catalog = std::move(registry).freeze(catalogs->stock_commands);
     ASSERT_TRUE(catalog);
     std::vector<const KeyBindingDescription *> descriptions;
-
     catalog->for_each_binding(
-        /** @brief Retain immutable catalog borrows without invoking a key adapter. */
+        /** @brief Retain immutable catalog descriptions without running commands. */
         [&](const KeyBindingDescription &description) { descriptions.push_back(&description); });
-
     ASSERT_EQ(descriptions.size(), 2U);
     EXPECT_EQ(descriptions[0]->table, "prefix");
     EXPECT_EQ(descriptions[0]->key, KeyCode{'d'});
     EXPECT_EQ(descriptions[1]->table, "root");
     EXPECT_EQ(descriptions[1]->key, KeyCode{'x'});
-    EXPECT_EQ(descriptions[1]->command, "detach-client");
+    EXPECT_EQ(descriptions[1]->command, "set-buffer");
+    ASSERT_EQ(descriptions[1]->arguments.size(), 3U);
+    EXPECT_EQ(descriptions[1]->arguments.data(), RootFallbackBinding::arguments.data());
+    EXPECT_EQ(descriptions[1]->arguments.back(), "visited");
     ASSERT_EQ(descriptions[1]->notes.size(), 1U);
     EXPECT_EQ(descriptions[1]->notes.data(), RootFallbackBinding::notes.data());
     EXPECT_EQ(descriptions[1]->notes.front(), "root fallback support note");
 }
 
-/** @brief Reject zero prerequisites before an invalid declaration can reserve a valid binding's
- * key. */
-TEST(KeyBindingRegistry, ZeroPrerequisiteDoesNotReserveBindingKey) {
-    protocol::native::OperationRegistry operations;
-    ASSERT_TRUE(operations.add<DetachClient>());
-    const auto operation_catalog = std::move(operations).freeze();
-    ASSERT_TRUE(operation_catalog);
+/** @brief Frozen bindings parse once and create fresh execution state for every admitted key. */
+TEST(KeyBindingRegistry, PreparedArgumentsSurviveRepeatedExecution) {
+    Server server;
+    const auto session = server.create_session("prepared-key", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
+    commands::CommandRegistry commands;
+    ASSERT_TRUE(commands.add<StoreProbeCommand>());
+    const auto command_catalog =
+        std::move(commands).freeze(ServerApiCatalogs::borrow(server).native_operations);
+    ASSERT_TRUE(command_catalog);
     KeyBindingRegistry registry;
-
-    const auto rejected =
-        registry.add<InvalidPrerequisitesBinding<protocol::native::OperationId{0}>>();
-
-    EXPECT_FALSE(rejected);
-    if (!rejected)
-        EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
-    ASSERT_TRUE(registry.add<DetachClientKeyBinding>());
-    const auto catalog = std::move(registry).freeze(*operation_catalog);
+    ASSERT_TRUE(registry.add<StoreProbeBinding>());
+    StoreProbeCommand::reads = 0;
+    const auto catalog = std::move(registry).freeze(*command_catalog);
     ASSERT_TRUE(catalog);
-    EXPECT_TRUE(catalog->contains("prefix", KeyCode{'d'}));
+    EXPECT_EQ(StoreProbeCommand::reads, 1U);
+    KeyBindingInvocation invocation{
+        server, *client, {session->id, session->link, session->window, session->pane}};
+    for (unsigned execution = 0; execution < 2; ++execution) {
+        const auto admitted = catalog->invoke("prefix", KeyCode{'s'}, invocation);
+        ASSERT_TRUE(admitted && *admitted);
+        EXPECT_EQ(**admitted, KeyBindingEffect::client_commands_admitted);
+        EXPECT_FALSE(server.read_paste_buffer("prepared"));
+        ASSERT_TRUE(test::advance_client_commands(server, *client));
+        const auto stored = server.read_paste_buffer("prepared");
+        ASSERT_TRUE(stored);
+        EXPECT_EQ(*stored, "retained-value;");
+        ASSERT_TRUE(server.delete_paste_buffer("prepared"));
+    }
+    EXPECT_EQ(StoreProbeCommand::reads, 1U);
 }
 
-/** @brief Empty and duplicate prerequisites cannot reserve the otherwise valid detach key. */
-TEST(KeyBindingRegistry, MalformedPrerequisitesDoNotReserveBindingKey) {
-    KeyBindingRegistry registry;
-    const auto empty = registry.add<InvalidPrerequisitesBinding<>>();
-    EXPECT_FALSE(empty);
-    if (!empty)
-        EXPECT_EQ(empty.error().code, TmuxErrorCode::invalid_argument);
-    const auto duplicate = registry.add<
-        InvalidPrerequisitesBinding<DetachClient::description.id, DetachClient::description.id>>();
-    EXPECT_FALSE(duplicate);
-    if (!duplicate)
-        EXPECT_EQ(duplicate.error().code, TmuxErrorCode::invalid_argument);
-    EXPECT_TRUE(registry.add<DetachClientKeyBinding>());
-}
-
-/** @brief Window creation bindings require selection as well as the creation operation. */
-TEST(KeyBindingRegistry, NewWindowRequiresSelectionOperation) {
-    protocol::native::OperationRegistry operations;
-    ASSERT_TRUE(operations.add<CreateWindow>());
-    ASSERT_TRUE(operations.add<NextLayout>());
-    const auto operation_catalog = std::move(operations).freeze();
-    ASSERT_TRUE(operation_catalog);
-    KeyBindingRegistry registry;
-    ASSERT_TRUE(register_window_key_bindings(registry));
-
-    const auto rejected = std::move(registry).freeze(*operation_catalog);
-
-    ASSERT_FALSE(rejected);
-    EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
-    EXPECT_EQ(rejected.error().operation, "new-window");
-}
-
-/** @brief An unbound prefix key retries a matching root binding before consuming the key. */
+/** @brief An unbound prefix key admits a matching root command before consuming the key. */
 TEST(ClientKeyInput, UnmatchedPrefixBindingRetriesRootTable) {
-    protocol::native::OperationRegistry operations;
-    ASSERT_TRUE(operations.add<DetachClient>());
-    auto operation_catalog = std::move(operations).freeze();
-    ASSERT_TRUE(operation_catalog);
+    Server server;
+    const auto session = server.create_session("root-fallback", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
     KeyBindingRegistry registry;
     ASSERT_TRUE(registry.add<RootFallbackBinding>());
-    auto key_tables = std::move(registry).freeze(*operation_catalog);
+    const auto key_tables =
+        std::move(registry).freeze(ServerApiCatalogs::borrow(server).stock_commands);
     ASSERT_TRUE(key_tables);
-
     ClientKeyInput input;
     ASSERT_TRUE(input.append("\x02x"));
-    Server server;
-    const auto effect = input.route_pending(server, ClientId{1},
-                                            {SessionId{1}, WindowLinkId{1}, WindowId{1}, PaneId{1}},
-                                            default_prefixes, 0, *key_tables);
+    const auto effect = input.route_pending(
+        server, *client, {session->id, session->link, session->window, session->pane},
+        default_prefixes, 0, *key_tables);
     ASSERT_TRUE(effect);
-    EXPECT_EQ(*effect, KeyBindingEffect::client_selection_changed);
+    EXPECT_EQ(*effect, KeyBindingEffect::client_commands_admitted);
+    EXPECT_FALSE(server.read_paste_buffer("root-fallback"));
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
+    EXPECT_EQ(*server.read_paste_buffer("root-fallback"), "visited");
 }
 
-/** @brief Selecting next in a one-pane window reports that the selected pane stayed unchanged. */
-TEST(ClientKeyInput, NextPaneBindingReportsUnchangedForSinglePane) {
+/** @brief Queued next-pane selection preserves the only pane in its window. */
+TEST(ClientKeyInput, NextPaneBindingPreservesSinglePane) {
     Server server;
     const auto session = server.create_session("one-pane", "/bin/cat");
     ASSERT_TRUE(session);
-    KeyBindingInvocation invocation{server,
-                                    ClientId{1},
-                                    {session->id, session->link, session->window, session->pane},
-                                    default_prefixes.prefix};
-
-    const auto effect = SelectNextPaneKeyBinding::execute(invocation);
-
-    ASSERT_TRUE(effect);
-    EXPECT_EQ(*effect, KeyBindingEffect::client_selection_unchanged);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
+    KeyBindingInvocation invocation{
+        server, *client, {session->id, session->link, session->window, session->pane}};
+    const auto effect =
+        ServerApiCatalogs::borrow(server).key_tables.invoke("prefix", KeyCode{'o'}, invocation);
+    ASSERT_TRUE(effect && *effect);
+    EXPECT_EQ(**effect, KeyBindingEffect::client_commands_admitted);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
+    EXPECT_EQ(server.sessions().front().pane, session->pane);
+    EXPECT_EQ(server.panes(session->window)->size(), 1U);
 }
 
-/** @brief Binding backpressure leaves the command key and prefix-table selection retryable. */
+/** @brief Queue backpressure preserves the command key and prefix table until admission succeeds.
+ */
 TEST(ClientKeyInput, BindingBackpressurePreservesPrefixTable) {
-    protocol::native::OperationRegistry operations;
-    ASSERT_TRUE(operations.add<DetachClient>());
-    auto operation_catalog = std::move(operations).freeze();
-    ASSERT_TRUE(operation_catalog);
+    Server server;
+    const auto session = server.create_session("prefix-capacity", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
     KeyBindingRegistry registry;
     ASSERT_TRUE(registry.add<RetryablePrefixBinding>());
-    auto key_tables = std::move(registry).freeze(*operation_catalog);
+    const auto key_tables = std::move(registry).freeze(catalog);
     ASSERT_TRUE(key_tables);
+    const auto queue = ClientCommandQueue::borrow(server, *client);
+    ASSERT_TRUE(queue);
+    const auto filler =
+        commands::CommandList::from_control_text(catalog, "has-session -t prefix-capacity");
+    ASSERT_TRUE(filler);
+    for (std::size_t index = 0; index < commands::command_queue_item_limit; ++index)
+        ASSERT_TRUE(queue->get().enqueue(*filler, {*client}, commands::CommandSource::submitted));
     ClientKeyInput input;
+    const auto empty_capacity = input.read_capacity();
     ASSERT_TRUE(input.append("\x02r"));
-    Server server;
-    retryable_binding_calls = 0;
-
-    const auto deferred = input.route_pending(
-        server, ClientId{1}, {SessionId{1}, WindowLinkId{1}, WindowId{1}, PaneId{1}},
-        default_prefixes, 0, *key_tables);
+    const ClientSelection selection{session->id, session->link, session->window, session->pane};
+    const auto deferred =
+        input.route_pending(server, *client, selection, default_prefixes, 0, *key_tables);
     ASSERT_TRUE(deferred);
     EXPECT_EQ(*deferred, KeyBindingEffect::client_selection_unchanged);
-    EXPECT_EQ(retryable_binding_calls, 1);
+    EXPECT_EQ(input.read_capacity(), empty_capacity - 1);
     EXPECT_FALSE(input.routing_deferred());
-
-    const auto retried = input.route_pending(
-        server, ClientId{1}, {SessionId{1}, WindowLinkId{1}, WindowId{1}, PaneId{1}},
-        default_prefixes, 0, *key_tables);
+    EXPECT_FALSE(server.read_paste_buffer("root-fallback"));
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
+    const auto retried =
+        input.route_pending(server, *client, selection, default_prefixes, 0, *key_tables);
     ASSERT_TRUE(retried);
-    EXPECT_EQ(*retried, KeyBindingEffect::client_selection_unchanged);
-    EXPECT_EQ(retryable_binding_calls, 2);
+    EXPECT_EQ(*retried, KeyBindingEffect::client_commands_admitted);
+    EXPECT_EQ(input.read_capacity(), empty_capacity);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
+    EXPECT_EQ(*server.read_paste_buffer("root-fallback"), "visited");
 }
 
-/** @brief Backpressure after creation consumes only the failed key and never repeats the effect. */
-TEST(ClientKeyInput, PostCreationBackpressureConsumesKeyAndPreservesSuffix) {
+/** @brief A queued failure after creation preserves the suffix and never repeats the completed
+ * effect. */
+TEST(ClientKeyInput, PostCreationFailurePreservesSuffixAndRunsOnce) {
     Server server;
     const auto session = server.create_session("partial-window-key", "/bin/cat");
     ASSERT_TRUE(session);
-    protocol::native::OperationRegistry operations;
-    ASSERT_TRUE(operations.add<CreateWindow>());
-    const auto operation_catalog = std::move(operations).freeze();
-    ASSERT_TRUE(operation_catalog);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
+    commands::CommandRegistry commands;
+    ASSERT_TRUE(commands.add<PostCreationFailureCommand>());
+    const auto command_catalog =
+        std::move(commands).freeze(ServerApiCatalogs::borrow(server).native_operations);
+    ASSERT_TRUE(command_catalog);
     KeyBindingRegistry registry;
-    ASSERT_TRUE(registry.add<PostCreationBackpressureBinding>());
-    const auto key_tables = std::move(registry).freeze(*operation_catalog);
+    ASSERT_TRUE(registry.add<PostCreationFailureBinding>());
+    const auto key_tables = std::move(registry).freeze(*command_catalog);
     ASSERT_TRUE(key_tables);
     ClientKeyInput input;
     const auto empty_capacity = input.read_capacity();
@@ -398,84 +418,86 @@ TEST(ClientKeyInput, PostCreationBackpressureConsumesKeyAndPreservesSuffix) {
                       "c"};
     burst.append(suffix);
     ASSERT_TRUE(input.append(burst));
-    post_creation_binding_calls = 0;
+    PostCreationFailureCommand::calls = 0;
     const ClientSelection selection{session->id, session->link, session->window, session->pane};
-
-    const auto failed =
-        input.route_pending(server, ClientId{1}, selection, default_prefixes, 262144, *key_tables);
-
-    EXPECT_FALSE(failed);
-    if (!failed) {
-        EXPECT_EQ(failed.error().code, TmuxErrorCode::backpressure);
-        EXPECT_EQ(failed.error().message, "post-creation backpressure");
-        EXPECT_EQ(failed.error().operation, "new-window");
-        EXPECT_EQ(failed.error().server_instance, "original-server");
-    }
-    EXPECT_TRUE(input.failed_action_consumed());
-    EXPECT_EQ(input.read_capacity(), empty_capacity - suffix.size());
-    EXPECT_EQ(post_creation_binding_calls, 1U);
-    const auto created = server.window_links(session->id);
-    ASSERT_TRUE(created);
-    ASSERT_EQ(created->size(), 2U);
-    const auto sessions = server.sessions();
-    ASSERT_EQ(sessions.size(), 1U);
-    EXPECT_EQ(sessions.front().link, session->link);
-    EXPECT_EQ(sessions.front().pane, session->pane);
-
     const auto admitted =
-        input.route_pending(server, ClientId{1}, selection, default_prefixes, 262144, *key_tables);
-
+        input.route_pending(server, *client, selection, default_prefixes, 262144, *key_tables);
     ASSERT_TRUE(admitted);
-    EXPECT_EQ(*admitted, KeyBindingEffect::pane_program_input_changed);
+    EXPECT_EQ(*admitted, KeyBindingEffect::client_commands_admitted);
+    EXPECT_EQ(PostCreationFailureCommand::calls, 0U);
+    EXPECT_EQ(input.read_capacity(), empty_capacity - suffix.size());
+    const auto queue = ClientCommandQueue::borrow(server, *client);
+    ASSERT_TRUE(queue);
+    const auto failed = queue->get().advance_one(server, &*command_catalog);
+    ASSERT_TRUE(failed);
+    ASSERT_FALSE(failed->outcome);
+    EXPECT_EQ(failed->outcome.error().code, TmuxErrorCode::backpressure);
+    EXPECT_EQ(failed->outcome.error().message, "post-creation backpressure");
+    EXPECT_EQ(failed->outcome.error().operation, "key-create-fail");
+    EXPECT_EQ(failed->outcome.error().server_instance, "original-server");
+    EXPECT_TRUE(queue->get().empty());
+    EXPECT_EQ(PostCreationFailureCommand::calls, 1U);
+    EXPECT_EQ(server.window_links(session->id)->size(), 2U);
+    EXPECT_EQ(server.sessions().front().link, session->link);
+    EXPECT_EQ(server.sessions().front().pane, session->pane);
+    const auto resumed =
+        input.route_pending(server, *client, selection, default_prefixes, 262144, *key_tables);
+    ASSERT_TRUE(resumed);
+    EXPECT_EQ(*resumed, KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(input.read_capacity(), empty_capacity);
     EXPECT_TRUE(server.pane_pty_write_pending(session->pane));
-    EXPECT_EQ(post_creation_binding_calls, 1U);
-    const auto after = server.window_links(session->id);
-    ASSERT_TRUE(after);
-    EXPECT_EQ(after->size(), 2U);
+    EXPECT_EQ(PostCreationFailureCommand::calls, 1U);
+    EXPECT_EQ(server.window_links(session->id)->size(), 2U);
 }
 
-/** @brief A permanent matched failure consumes only its key and preserves mode plus retained
- * suffix. */
+/** @brief A failed queued copy action consumes only its key and retains the frozen mode and suffix.
+ */
 TEST(ClientKeyInput, PermanentActionFailureConsumesOnlyFailedKey) {
     Server server;
     const auto session = server.create_session("failed-copy-key", "/bin/cat");
     ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
     ASSERT_TRUE(server.enter_copy_mode(session->pane));
     const auto before = server.copy_mode(session->pane);
-    ASSERT_TRUE(before);
-    ASSERT_TRUE(before->mode);
-    protocol::native::OperationRegistry operations;
-    ASSERT_TRUE(operations.add<DetachClient>());
-    auto operation_catalog = std::move(operations).freeze();
-    ASSERT_TRUE(operation_catalog);
+    ASSERT_TRUE(before && before->mode);
+    commands::CommandRegistry commands;
+    ASSERT_TRUE(commands.add<FailProbeCommand>());
+    const auto command_catalog =
+        std::move(commands).freeze(ServerApiCatalogs::borrow(server).native_operations);
+    ASSERT_TRUE(command_catalog);
     KeyBindingRegistry registry;
     ASSERT_TRUE(registry.add<FailingCopyBinding>());
-    auto key_tables = std::move(registry).freeze(*operation_catalog);
+    const auto key_tables = std::move(registry).freeze(*command_catalog);
     ASSERT_TRUE(key_tables);
     ClientKeyInput input;
     const auto empty_capacity = input.read_capacity();
     ASSERT_TRUE(input.append("\x17\x1b[B"));
-    failed_binding_calls = 0;
+    FailProbeCommand::calls = 0;
     const ClientSelection selection{session->id, session->link, session->window, session->pane};
-
-    const auto failed = input.route_pending(server, ClientId{1}, selection, default_prefixes, 0,
-                                            *key_tables, "copy-mode");
-
-    ASSERT_FALSE(failed);
-    EXPECT_EQ(failed.error().code, TmuxErrorCode::invalid_argument);
-    EXPECT_EQ(failed.error().operation, "copy-selection");
+    const auto admitted = input.route_pending(server, *client, selection, default_prefixes, 0,
+                                              *key_tables, "copy-mode");
+    ASSERT_TRUE(admitted);
+    EXPECT_EQ(*admitted, KeyBindingEffect::client_commands_admitted);
     EXPECT_EQ(input.read_capacity(), empty_capacity - 3);
-    EXPECT_EQ(failed_binding_calls, 1);
+    EXPECT_EQ(FailProbeCommand::calls, 0U);
+    const auto queue = ClientCommandQueue::borrow(server, *client);
+    ASSERT_TRUE(queue);
+    const auto failed = queue->get().advance_one(server, &*command_catalog);
+    ASSERT_TRUE(failed);
+    ASSERT_FALSE(failed->outcome);
+    EXPECT_EQ(failed->outcome.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_EQ(failed->outcome.error().operation, "key-fail");
+    EXPECT_EQ(FailProbeCommand::calls, 1U);
+    EXPECT_TRUE(queue->get().empty());
     const auto retained = server.copy_mode(session->pane);
-    ASSERT_TRUE(retained);
-    ASSERT_TRUE(retained->mode);
+    ASSERT_TRUE(retained && retained->mode);
     EXPECT_EQ(retained->display_revision, before->display_revision);
     EXPECT_EQ(retained->mode->lines, before->mode->lines);
-    const auto suffix = input.route_pending(server, ClientId{1}, selection, default_prefixes, 0,
+    const auto suffix = input.route_pending(server, *client, selection, default_prefixes, 0,
                                             *key_tables, "copy-mode");
     EXPECT_TRUE(suffix);
-    EXPECT_EQ(failed_binding_calls, 1);
+    EXPECT_EQ(FailProbeCommand::calls, 1U);
     EXPECT_EQ(input.read_capacity(), empty_capacity);
 }
 
@@ -702,6 +724,8 @@ TEST(ClientKeyInput, CopyTableKeepsArrowsAndEscapeDeadline) {
     Server server;
     const auto session = server.create_session("copy-key-spans", "/bin/cat");
     ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
     ASSERT_TRUE(server.enter_copy_mode(session->pane));
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
@@ -709,24 +733,29 @@ TEST(ClientKeyInput, CopyTableKeepsArrowsAndEscapeDeadline) {
     ClientKeyInput input;
     const auto empty_capacity = input.read_capacity();
     ASSERT_TRUE(input.append("\x1b["));
-    ASSERT_TRUE(input.route_pending(server, ClientId{1}, selection, default_prefixes, 0,
+    ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes, 0,
                                     catalogs->key_tables, "copy-mode", start));
     EXPECT_EQ(input.next_key_deadline(), start + 10ms);
     ASSERT_TRUE(input.append("Bx\x1b[B"));
-    ASSERT_TRUE(input.route_pending(server, ClientId{1}, selection, default_prefixes, 0,
+    ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes, 0,
                                     catalogs->key_tables, "copy-mode", start + 1ms));
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
+    ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes, 0,
+                                    catalogs->key_tables, "copy-mode", start + 1ms));
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_EQ(server.copy_mode(session->pane)->mode->cursor.row, 2U);
     EXPECT_EQ(input.read_capacity(), empty_capacity);
     EXPECT_FALSE(input.next_key_deadline());
     EXPECT_FALSE(server.pane_pty_write_pending(session->pane));
     ASSERT_TRUE(input.append("\x1b"));
-    ASSERT_TRUE(input.route_pending(server, ClientId{1}, selection, default_prefixes, 0,
+    ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes, 0,
                                     catalogs->key_tables, "copy-mode", start + 2ms));
     EXPECT_EQ(input.next_key_deadline(), start + 12ms);
-    const auto cancelled = input.route_pending(server, ClientId{1}, selection, default_prefixes, 0,
+    const auto cancelled = input.route_pending(server, *client, selection, default_prefixes, 0,
                                                catalogs->key_tables, "copy-mode", start + 12ms);
     ASSERT_TRUE(cancelled);
-    EXPECT_EQ(*cancelled, KeyBindingEffect::pane_mode_changed);
+    EXPECT_EQ(*cancelled, KeyBindingEffect::client_commands_admitted);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_FALSE(server.copy_mode(session->pane)->mode);
     EXPECT_FALSE(input.next_key_deadline());
     EXPECT_EQ(input.read_capacity(), empty_capacity);
@@ -748,22 +777,23 @@ TEST(ClientKeyInput, ProgramEofReleasesPassthroughBeforePrefix) {
     ASSERT_EQ(::tcsetattr(slave_owner.get(), TCSANOW, &mode), 0);
     ASSERT_TRUE(pane.admit_program_input(std::string(262144, 'a')));
 
-    protocol::native::OperationRegistry operations;
-    ASSERT_TRUE(operations.add<DetachClient>());
-    auto operation_catalog = std::move(operations).freeze();
-    ASSERT_TRUE(operation_catalog);
+    Server server;
+    const auto session = server.create_session("eof-prefix", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
     KeyBindingRegistry registry;
     ASSERT_TRUE(registry.add<RootFallbackBinding>());
-    const auto key_tables = std::move(registry).freeze(*operation_catalog);
+    const auto key_tables =
+        std::move(registry).freeze(ServerApiCatalogs::borrow(server).stock_commands);
     ASSERT_TRUE(key_tables);
-    Server server;
     ClientKeyInput input;
     const auto empty_capacity = input.read_capacity();
-    const ClientSelection selection{SessionId{1}, WindowLinkId{1}, WindowId{1}, PaneId{1}};
+    const ClientSelection selection{session->id, session->link, session->window, session->pane};
     ASSERT_TRUE(input.append("drop\x02xkeep"));
     const auto queued_capacity = input.read_capacity();
     const auto backpressured =
-        input.route_pending(server, ClientId{1}, selection, default_prefixes,
+        input.route_pending(server, *client, selection, default_prefixes,
                             pane.client_program_input_capacity(), *key_tables);
     ASSERT_TRUE(backpressured);
     EXPECT_EQ(*backpressured, KeyBindingEffect::client_selection_unchanged);
@@ -777,12 +807,14 @@ TEST(ClientKeyInput, ProgramEofReleasesPassthroughBeforePrefix) {
     ASSERT_FALSE(pane.program_input.accepting_input());
     ASSERT_EQ(pane.output.retained_bytes(), "retained");
 
-    const auto control = input.route_pending(server, ClientId{1}, selection, default_prefixes,
+    const auto control = input.route_pending(server, *client, selection, default_prefixes,
                                              pane.client_program_input_capacity(), *key_tables);
     ASSERT_TRUE(control);
-    EXPECT_EQ(*control, KeyBindingEffect::client_selection_changed);
+    EXPECT_EQ(*control, KeyBindingEffect::client_commands_admitted);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
+    EXPECT_EQ(*server.read_paste_buffer("root-fallback"), "visited");
     EXPECT_EQ(input.read_capacity(), empty_capacity - 4);
-    const auto suffix = input.route_pending(server, ClientId{1}, selection, default_prefixes,
+    const auto suffix = input.route_pending(server, *client, selection, default_prefixes,
                                             pane.client_program_input_capacity(), *key_tables);
     ASSERT_TRUE(suffix);
     EXPECT_EQ(*suffix, KeyBindingEffect::client_selection_unchanged);
@@ -795,14 +827,14 @@ TEST(ClientKeyInput, ProgramEofReleasesPassthroughBeforePrefix) {
     ASSERT_TRUE(input.append(burst));
     const auto buffered_capacity = input.read_capacity();
     input.begin_routing_turn();
-    ASSERT_TRUE(input.route_pending(server, ClientId{1}, selection, default_prefixes,
+    ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes,
                                     pane.client_program_input_capacity(), *key_tables));
     EXPECT_TRUE(input.routing_deferred());
     // 64 decisions consume 21 complete groups and the next passthrough.
     EXPECT_EQ(input.read_capacity(), buffered_capacity + 21 * 6 + 4);
     for (unsigned int turn = 0; turn < 3 && input.routing_deferred(); ++turn) {
         input.begin_routing_turn();
-        ASSERT_TRUE(input.route_pending(server, ClientId{1}, selection, default_prefixes,
+        ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes,
                                         pane.client_program_input_capacity(), *key_tables));
     }
     EXPECT_EQ(input.read_capacity(), empty_capacity);
@@ -817,6 +849,8 @@ TEST(ClientKeyInput, ProgramInputBindingsRetainSuffixAtCapacity) {
         Server server;
         const auto session = server.create_session("input-capacity", "/bin/cat");
         ASSERT_TRUE(session);
+        const auto client = test::attached_control_client(server, session->id);
+        ASSERT_TRUE(client);
         const auto catalogs = build_server_api_catalogs();
         ASSERT_TRUE(catalogs);
         const std::string retained(262143, 'x');
@@ -831,16 +865,17 @@ TEST(ClientKeyInput, ProgramInputBindingsRetainSuffixAtCapacity) {
         ASSERT_TRUE(input.append(paste ? "\x02]xx" : "\x02\x02xx"));
         const ClientSelection selection{session->id, session->link, session->window, session->pane};
 
-        const auto admitted = input.route_pending(server, ClientId{1}, selection, default_prefixes,
+        const auto admitted = input.route_pending(server, *client, selection, default_prefixes,
                                                   paste ? 262144 : 1, catalogs->key_tables);
 
         EXPECT_TRUE(admitted);
         if (!admitted) {
             continue;
         }
-        EXPECT_EQ(*admitted, KeyBindingEffect::pane_program_input_changed);
+        EXPECT_EQ(*admitted, KeyBindingEffect::client_commands_admitted);
+        ASSERT_TRUE(test::advance_client_commands(server, *client));
         EXPECT_EQ(input.read_capacity(), empty_capacity - 2);
-        const auto resumed = input.route_pending(server, ClientId{1}, selection, default_prefixes,
+        const auto resumed = input.route_pending(server, *client, selection, default_prefixes,
                                                  paste ? 1 : 0, catalogs->key_tables);
         ASSERT_TRUE(resumed);
         EXPECT_EQ(input.read_capacity(), empty_capacity - (paste ? 1 : 2));
@@ -855,6 +890,8 @@ TEST(ClientKeyInput, ProgramInputBindingsShareRoutingAllowance) {
     Server server;
     const auto session = server.create_session("input-fairness", "/bin/cat");
     ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
     ASSERT_TRUE(server.add_paste_buffer("x"));
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
@@ -868,33 +905,38 @@ TEST(ClientKeyInput, ProgramInputBindingsShareRoutingAllowance) {
     const ClientSelection selection{session->id, session->link, session->window, session->pane};
 
     for (unsigned int index = 0; index < 32; ++index) {
-        const auto effect = input.route_pending(server, ClientId{1}, selection, default_prefixes,
+        const auto effect = input.route_pending(server, *client, selection, default_prefixes,
                                                 262144 - index, catalogs->key_tables);
         ASSERT_TRUE(effect);
-        EXPECT_EQ(*effect, KeyBindingEffect::pane_program_input_changed);
+        EXPECT_EQ(*effect, KeyBindingEffect::client_commands_admitted);
+        ASSERT_TRUE(test::advance_client_commands(server, *client));
     }
 
     EXPECT_EQ(input.read_capacity(), empty_capacity - 64);
     EXPECT_TRUE(input.routing_deferred());
-    const auto exhausted = input.route_pending(server, ClientId{1}, selection, default_prefixes,
-                                               262112, catalogs->key_tables);
+    const auto exhausted = input.route_pending(server, *client, selection, default_prefixes, 262112,
+                                               catalogs->key_tables);
     ASSERT_TRUE(exhausted);
     EXPECT_EQ(*exhausted, KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), empty_capacity - 64);
     input.begin_routing_turn();
-    const auto resumed = input.route_pending(server, ClientId{1}, selection, default_prefixes,
-                                             262112, catalogs->key_tables);
+    const auto resumed = input.route_pending(server, *client, selection, default_prefixes, 262112,
+                                             catalogs->key_tables);
     ASSERT_TRUE(resumed);
-    EXPECT_EQ(*resumed, KeyBindingEffect::pane_program_input_changed);
+    EXPECT_EQ(*resumed, KeyBindingEffect::client_commands_admitted);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_EQ(input.read_capacity(), empty_capacity - 62);
     EXPECT_FALSE(input.routing_deferred());
 }
 
-/** @brief Default percent and quote bindings split the selected pane through `SplitPane`. */
-TEST(ClientKeyInput, DefaultSplitBindingsUseTypedPaneOperation) {
+/** @brief Default split commands resolve their queued pane and select each new pane exactly once.
+ */
+TEST(ClientKeyInput, DefaultSplitBindingsQueueCanonicalCommands) {
     Server server;
     const auto session = server.create_session("key-splits", "/bin/cat");
     ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
     auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
     ClientKeyInput input;
@@ -902,11 +944,13 @@ TEST(ClientKeyInput, DefaultSplitBindingsUseTypedPaneOperation) {
     ASSERT_TRUE(input.append({left_right.data(), left_right.size()}));
 
     const auto first_split = input.route_pending(
-        server, ClientId{1}, {session->id, session->link, session->window, session->pane},
+        server, *client, {session->id, session->link, session->window, session->pane},
         default_prefixes, 262144, catalogs->key_tables);
 
     ASSERT_TRUE(first_split);
-    EXPECT_EQ(*first_split, KeyBindingEffect::client_selection_changed);
+    EXPECT_EQ(*first_split, KeyBindingEffect::client_commands_admitted);
+    EXPECT_EQ(server.panes(session->window)->size(), 1U);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     auto panes = server.panes(session->window);
     ASSERT_TRUE(panes);
     ASSERT_EQ(panes->size(), 2U);
@@ -917,11 +961,13 @@ TEST(ClientKeyInput, DefaultSplitBindingsUseTypedPaneOperation) {
     ASSERT_TRUE(input.append({top_bottom.data(), top_bottom.size()}));
 
     const auto second_split = input.route_pending(
-        server, ClientId{1}, {session->id, session->link, session->window, active_after_first->id},
+        server, *client, {session->id, session->link, session->window, active_after_first->id},
         default_prefixes, 262144, catalogs->key_tables);
 
     ASSERT_TRUE(second_split);
-    EXPECT_EQ(*second_split, KeyBindingEffect::client_selection_changed);
+    EXPECT_EQ(*second_split, KeyBindingEffect::client_commands_admitted);
+    EXPECT_EQ(server.panes(session->window)->size(), 2U);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     panes = server.panes(session->window);
     ASSERT_TRUE(panes);
     EXPECT_EQ(panes->size(), 3U);
@@ -942,14 +988,8 @@ TEST(ClientKeyInput, NewWindowRetainsSuffixUntilSelectionIsResolved) {
     const auto reserved_pane = reserved_panes->front().id;
     const auto other = server.create_session("other-window-key", "/bin/cat");
     ASSERT_TRUE(other);
-    const auto client = StockClientLifecycle::accept(server);
+    const auto client = test::attached_control_client(server, original->id);
     ASSERT_TRUE(client);
-    auto compatibility = protocol::tmux::TmuxCompatibilityPolicy{}.assess(
-        protocol::tmux::legacy_profile,
-        protocol::tmux::ProtocolDirection::stock_client_to_cxx_server,
-        protocol::tmux::ConnectionMode::control);
-    ASSERT_TRUE(StockClientLifecycle::identify_command(server, *client, std::move(compatibility)));
-    ASSERT_TRUE(server.attach_client(*client, original->id));
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
     ASSERT_TRUE(catalogs->key_tables.contains("prefix", KeyCode{'c'}));
@@ -968,7 +1008,9 @@ TEST(ClientKeyInput, NewWindowRetainsSuffixUntilSelectionIsResolved) {
                                              262144, catalogs->key_tables);
 
     ASSERT_TRUE(created);
-    ASSERT_EQ(*created, KeyBindingEffect::client_selection_changed);
+    ASSERT_EQ(*created, KeyBindingEffect::client_commands_admitted);
+    EXPECT_EQ(server.window_links(original->id)->size(), 2U);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_EQ(input.read_capacity(), empty_capacity - suffix.size());
     const auto links = server.window_links(original->id);
     ASSERT_TRUE(links);
@@ -1027,42 +1069,47 @@ TEST(ClientKeyInput, NewWindowRetainsSuffixUntilSelectionIsResolved) {
     EXPECT_FALSE(server.pane_pty_write_pending(original->pane));
 }
 
-/** @brief A large batch of unchanged pane selections leaves ordered input for another routing turn.
- */
+/** @brief Repeated queued selections share the routing budget and retain input for later turns. */
 TEST(ClientKeyInput, LargeKeyBatchYieldsBeforeInputIsExhausted) {
     Server server;
     const auto session = server.create_session("key-burst", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto catalogs = build_server_api_catalogs();
-    ASSERT_TRUE(catalogs);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
+    const auto &key_tables = ServerApiCatalogs::borrow(server).key_tables;
     ClientKeyInput input;
     const auto empty_capacity = input.read_capacity();
     std::string burst;
-    for (unsigned int index = 0; index < 200; ++index) {
+    for (unsigned int index = 0; index < 200; ++index)
         burst.append("\x02"
                      "o");
-    }
     ASSERT_TRUE(input.append(burst));
-    const auto buffered_capacity = input.read_capacity();
-
-    const auto effect = input.route_pending(
-        server, ClientId{1}, {session->id, session->link, session->window, session->pane},
-        default_prefixes, 262144, catalogs->key_tables);
-
-    ASSERT_TRUE(effect);
-    EXPECT_EQ(*effect, KeyBindingEffect::client_selection_unchanged);
-    EXPECT_GT(input.read_capacity(), buffered_capacity);
-    EXPECT_LT(input.read_capacity(), empty_capacity);
-    EXPECT_TRUE(input.routing_deferred());
-    for (unsigned int turn = 0; turn < 16 && input.routing_deferred(); ++turn) {
+    const ClientSelection selection{session->id, session->link, session->window, session->pane};
+    for (unsigned int turn = 0; turn < 7 && input.read_capacity() != empty_capacity; ++turn) {
         input.begin_routing_turn();
-        ASSERT_TRUE(input.route_pending(
-            server, ClientId{1}, {session->id, session->link, session->window, session->pane},
-            default_prefixes, 262144, catalogs->key_tables));
+        const auto before = input.read_capacity();
+        for (unsigned int key = 0; key < 32 && input.read_capacity() != empty_capacity; ++key) {
+            const auto admitted = input.route_pending(server, *client, selection, default_prefixes,
+                                                      262144, key_tables);
+            ASSERT_TRUE(admitted);
+            EXPECT_EQ(*admitted, KeyBindingEffect::client_commands_admitted);
+            ASSERT_TRUE(test::advance_client_commands(server, *client));
+        }
+        EXPECT_GT(input.read_capacity(), before);
+        if (input.read_capacity() != empty_capacity) {
+            EXPECT_TRUE(input.routing_deferred());
+            const auto capacity = input.read_capacity();
+            const auto exhausted = input.route_pending(server, *client, selection, default_prefixes,
+                                                       262144, key_tables);
+            ASSERT_TRUE(exhausted);
+            EXPECT_EQ(*exhausted, KeyBindingEffect::client_selection_unchanged);
+            EXPECT_EQ(input.read_capacity(), capacity);
+        }
     }
     EXPECT_EQ(input.read_capacity(), empty_capacity);
     EXPECT_FALSE(input.routing_deferred());
     EXPECT_FALSE(server.pane_pty_write_pending(session->pane));
+    EXPECT_EQ(server.sessions().front().pane, session->pane);
 }
 
 /** @brief Each navigation binding requires its canonical command before catalog publication.
@@ -1082,8 +1129,7 @@ TEST(KeyBindingRegistry, WindowKeysRequireRegisteredCommands) {
         ASSERT_TRUE(command_catalog);
         KeyBindingRegistry registry;
         ASSERT_TRUE(register_window_link_key_bindings(registry));
-        const auto rejected =
-            std::move(registry).freeze(catalogs->native_operations, &*command_catalog);
+        const auto rejected = std::move(registry).freeze(*command_catalog);
         ASSERT_FALSE(rejected);
         EXPECT_EQ(rejected.error().code, TmuxErrorCode::invalid_argument);
         EXPECT_EQ(rejected.error().operation, omit_next ? "next-window" : "previous-window");
@@ -1094,10 +1140,10 @@ TEST(KeyBindingRegistry, WindowKeysRequireRegisteredCommands) {
  * selections. */
 TEST(ClientKeyInput, WindowKeysResolveSessionMemberships) {
     Server server;
-    const auto client = StockClientLifecycle::accept(server);
-    ASSERT_TRUE(client);
     const auto first = server.create_session("first", "/bin/cat");
     ASSERT_TRUE(first);
+    const auto client = test::attached_control_client(server, first->id);
+    ASSERT_TRUE(client);
     const auto shared = server.create_window(first->id, 7, "shared", "/bin/cat");
     ASSERT_TRUE(shared);
     const auto second = server.create_session("second", "/bin/cat");
@@ -1117,12 +1163,11 @@ TEST(ClientKeyInput, WindowKeysResolveSessionMemberships) {
         if (session == sessions.end()) {
             return std::unexpected(TmuxError{TmuxErrorCode::not_found, "test session is absent"});
         }
+        const auto attached = server.attach_client(*client, session_id);
+        if (!attached)
+            return std::unexpected(attached.error());
         KeyBindingInvocation invocation{
-            server,
-            *client,
-            {session->id, session->link, session->window, session->pane},
-            default_prefixes.prefix};
-        invocation.command_catalog = &catalogs->stock_commands;
+            server, *client, {session->id, session->link, session->window, session->pane}};
         const auto admitted = catalogs->key_tables.invoke(
             "prefix", KeyCode{static_cast<std::uint32_t>(key)}, invocation);
         if (!admitted)
@@ -1165,13 +1210,9 @@ TEST(ClientKeyInput, WindowKeysResolveSessionMemberships) {
     EXPECT_EQ(absent.error().code, TmuxErrorCode::not_found);
     EXPECT_EQ(server.sessions()[1].revision, unchanged_revision);
 
-    KeyBindingInvocation invocation{server,
-                                    ClientId{1},
-                                    {first->id, first->link, first->window, first->pane},
-                                    default_prefixes.prefix};
-    const auto foreign = select_window_link_for_key(invocation, *second_link);
+    const auto foreign = invoke_key(first->id, '3');
     ASSERT_FALSE(foreign);
-    EXPECT_EQ(foreign.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_EQ(foreign.error().code, TmuxErrorCode::not_found);
     EXPECT_EQ(server.sessions()[0].link, first->link);
     EXPECT_EQ(server.sessions()[1].link, second->link);
 

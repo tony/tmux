@@ -117,11 +117,11 @@ preserves scalar boundaries; it does not promise grapheme-cluster editing.
 
 `ClientActionCatalog` borrows static descriptions from typed client actions and
 validates their identities and effects during construction. Command prerequisites
-may reference these actions or native operations; key bindings may reference
-native operations or canonical registered commands. Startup rejects missing,
-empty, or duplicate dependencies. Alias spellings remain invocation syntax and
-cannot stand in for a canonical command prerequisite. Execution stays in each
-typed action, command, or binding.
+may reference these actions or native operations. Default key bindings declare
+a canonical registered command and literal arguments. Startup rejects missing
+commands, alias spellings, malformed arguments, and duplicate table/key pairs.
+It retains each parsed definition for fresh queue executions; command-owned
+prerequisites remain authoritative.
 
 `ClientView` overlays status on the last physical row without resizing panes.
 Ordinary pane presentation freezes while status is active; window or viewport
@@ -134,7 +134,28 @@ key to become visible. Printed results reach the selected pane's view; errors
 use client status. External command clients retain ordinary stdout/stderr for
 submitted command results while parse feedback goes to the editing terminal.
 
-`ClientKeyInput` owns one attached client's pending prefix state and at most 64 KiB of terminal bytes awaiting a routing decision. A prefix can therefore cross descriptor-read boundaries without leaking to the pane. The immutable `KeyTableCatalog` resolves normalized keys to operation-backed bindings; the mutable `KeyBindingRegistry` exists only during startup validation. `OptionCatalog` separately owns immutable option definitions; runtime `OptionTable` values remain with their server, session, or shared-window owner. The initial key parser accepts `None`, one ASCII byte, and `C-a` through `C-z` for `prefix` and `prefix2`. Either effective prefix takes precedence in the currently selected pane table. An unmatched prefix-table key retries `root`, then is consumed when lookup began outside `root`, matching tmux's table transition. In the prefix table, `C-b` admits the configured primary prefix through `SendPaneInput`; `"` and `%` split the selected pane; `d` detaches the client; `o` resolves the next pane in logical pane order; `c` creates and selects a window; and `]` pastes the newest automatic buffer. Each binding declares every required native operation before the key catalog freezes. Effect-free backpressure preserves the command key and prefix state for a later event-loop turn. After a completed mutation, the adapter clears `retry_key_on_backpressure`; a later error preserves its classification while consuming the key exactly once. `KeyBindingEffect::client_selection_changed` makes `ClientTerminalRouting` resolve the current session, window membership, window, and pane again before later bytes from the same read. `pane_program_input_changed` resolves input capacity again after send-prefix or paste before admitting the retained suffix; a one-pane `o` reports `client_selection_unchanged`. Complete tmux key decoding, configurable key tables and bindings, repeat timers, `Any` bindings, additional modes, and user-defined command lists remain open.
+`ClientKeyInput` owns one attached client's pending prefix state and at most
+64 KiB of undecided terminal input. Prefixes can cross descriptor reads without
+leaking into pane input. The construction-only `KeyBindingRegistry` validates
+default declarations and freezes their retained command definitions into
+`KeyTableCatalog`. Each normalized table/key lookup admits that immutable list
+through `ClientCommandQueue`; operation behavior remains in the registered
+command and native operation. Arguments are literal and do not fabricate
+explicit targets. Commands resolve omitted targets from their queued context.
+
+The effective `prefix` and `prefix2` take precedence in the selected pane table.
+An unmatched prefix-table key retries `root`, then is consumed. A matched key
+holds suffix input until its command root, inserted mode commands, and waiting
+after-hooks finish. Copy-mode send-prefix inserts the matched `send-keys -X`
+action into the same queue. Default detach requests departure and preserves
+ready command tails through the normal lifecycle handshake.
+
+Effect-free admission pressure preserves the key and prefix state. Ordered
+insertion failure consumes the key because its own waiting head would prevent
+capacity recovery. Accepted commands own their continuations, so waiting does
+not repeat creation or delivered input. After root completion, routing resolves
+current membership, pane mode, and input capacity before consuming suffix bytes.
+Configurable tables, repeat timers, `Any`, and additional modes remain open.
 
 Each `ClientKeyInput` retains a 64-decision allowance for one daemon turn, shared across selection and input-capacity changes. Prefix transitions, matched bindings, and passthrough segments consume it. Exhaustion preserves bytes and table state; `ClientTerminalRoute::key_routing_deferred` schedules another turn without descriptor readiness. A rejected admission consumes no decision and does not request that continuation. Program backpressure instead waits for queue capacity from PTY progress.
 
@@ -246,9 +267,9 @@ selection remains session-owned, while layout, zoom, and pane selection
 remain shared-window facts. Registered stock read commands declare all nine
 queries they use; transports contain no read-command branches.
 
-`NextWindow` and `PreviousWindow` own session-local index traversal and wrapping. Both resolve current membership at execution and reuse `SelectWindow` for mutation and sizing. Stock aliases, prefix keys, and language methods reach those registered operations; key adapters only map copied selection results into routing effects. The core uses indexed membership lookup without materializing the session's complete window list. Stock window navigation and direct selection declare `after-select-window` beside their adapters. Assignment lookup and hook execution context remain separate, preserving selection no-ops. Alert filters, implicit command targets, the last-window command, and selection notifications remain unsupported.
+`NextWindow` and `PreviousWindow` own session-local index traversal and wrapping. Both resolve current membership at execution and reuse `SelectWindow` for mutation and sizing. Stock aliases and prefix keys reach those registered operations through the command queue; language methods invoke the same operations. The core uses indexed membership lookup without materializing the session's complete window list. Stock window navigation and direct selection declare `after-select-window` beside their adapters. Assignment lookup and hook execution context remain separate, preserving selection no-ops. Alert filters, implicit command targets, the last-window command, and selection notifications remain unsupported.
 
-Key bindings use the same construction boundary without sharing the stock-command parser. Each typed binding lives beside its entity operation and declares a table, normalized key, tmux command name, and required native operation. `KeyBindingRegistry` rejects incomplete descriptions, duplicate table-key pairs, missing operation dependencies, and registration after catalog construction. Runtime input receives only `KeyTableCatalog`; no operation-specific branch exists in the terminal routing loop. A binding may request retry through `TmuxErrorCode::backpressure` only before effects.
+Each typed default binding lives beside its entity operation and declares a table, normalized key, canonical command, and arguments. `KeyBindingRegistry` prepares each definition through the stock-command catalog before publishing `KeyTableCatalog`. Runtime lookup admits the retained list; the terminal routing loop contains no operation-specific branches. A rejected admission may preserve a key only before effects.
 
 Process CLI actions use a smaller startup registry and immutable `ActionCatalog` at the executable boundary. `CreateSessionCliAction` and `ListSessionsCliAction` live beside their session operations, own argument decoding and output, and call `ServerConnection`. Their descriptions also own the usage synopsis. `main.cpp` retains daemon-startup parsing and process-role selection without naming individual tmux operations. Duplicate, late, empty, and unknown action registrations fail before a server request.
 

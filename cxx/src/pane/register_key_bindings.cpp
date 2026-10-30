@@ -37,10 +37,10 @@ using PageUp =
 using PageDown =
     CopyScrollCommand<CopyScrollMotion::page_down>; ///< @copybrief tmux_cxx::CopyScrollCommand
 
-/** @brief Bind one key in the persistent emacs copy table to its typed native action. */
+/** @brief Bind one key in the persistent emacs copy table to its canonical copy action. */
 template <key_table::KeyCode Key, class Command>
 using EmacsCopyKey = CopyModeKeyBinding<WindowModeKeys::emacs, Key, Command>;
-/** @brief Bind one key in the persistent vi copy table to its typed native action. */
+/** @brief Bind one key in the persistent vi copy table to its canonical copy action. */
 template <key_table::KeyCode Key, class Command>
 using ViCopyKey = CopyModeKeyBinding<WindowModeKeys::vi, Key, Command>;
 

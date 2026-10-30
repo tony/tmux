@@ -10,6 +10,8 @@
 #include "pane/operations/toggle_pane_zoom_key_binding.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
+#include "support/client_commands.hpp"
+#include "support/control_client.hpp"
 #include "support/descriptor_limit_guard.hpp"
 
 #include <tmux_cxx/client/operations/list_clients.hpp>
@@ -31,8 +33,7 @@
 #include <vector>
 
 namespace tmux_cxx {
-/** @brief Stock resize requires each mutation and target query; prefix-z requires only its native
- * zoom operation.
+/** @brief Stock resize and prefix-z require the same mutations and target queries.
  */
 TEST(WindowZoomCommands, DependenciesRequireEveryResizeOperation) {
     const std::array<std::optional<protocol::native::OperationId>, 8> omissions{
@@ -71,11 +72,13 @@ TEST(WindowZoomCommands, DependenciesRequireEveryResizeOperation) {
         ASSERT_TRUE(native);
         commands::CommandRegistry commands;
         ASSERT_TRUE(commands.add<ResizePaneCommand>());
-        EXPECT_EQ(std::move(commands).freeze(*native).has_value(), !omitted);
+        const auto command_catalog = std::move(commands).freeze(*native);
+        EXPECT_EQ(command_catalog.has_value(), !omitted);
         key_table::KeyBindingRegistry keys;
         ASSERT_TRUE(keys.add<TogglePaneZoomKeyBinding>());
-        const auto key_catalog = std::move(keys).freeze(*native);
-        EXPECT_EQ(key_catalog.has_value(), omitted != TogglePaneZoom::description.id);
+        if (command_catalog) {
+            EXPECT_TRUE(std::move(keys).freeze(*command_catalog));
+        }
     }
     namespace stock = protocol::tmux;
     for (const auto mode : {stock::ConnectionMode::command, stock::ConnectionMode::control,
@@ -236,7 +239,7 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
     EXPECT_TRUE(parsed_split->zoom_new_pane);
 }
 
-/** @brief Prefix-z toggles the selected window before retaining and retrying its program suffix.
+/** @brief Prefix-z queues a zoom toggle before retaining and retrying its program suffix.
  */
 TEST(WindowZoomCommands, PrefixZoomYieldsBeforeBackpressuredSuffix) {
     Server server;
@@ -244,6 +247,8 @@ TEST(WindowZoomCommands, PrefixZoomYieldsBeforeBackpressuredSuffix) {
     ASSERT_TRUE(session);
     ASSERT_TRUE(server.split_pane(session->pane, PaneSplitOrientation::left_right, "/bin/cat"));
     ASSERT_TRUE(server.select_pane(session->pane));
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
     EXPECT_TRUE(catalogs->key_tables.contains("prefix", key_table::KeyCode{'z'}));
@@ -253,26 +258,30 @@ TEST(WindowZoomCommands, PrefixZoomYieldsBeforeBackpressuredSuffix) {
     const ClientSelection selection{session->id, session->link, session->window, session->pane};
     ASSERT_TRUE(input.append("\x02zxy"));
     const auto zoomed =
-        input.route_pending(server, ClientId{1}, selection, prefixes, 0, catalogs->key_tables);
+        input.route_pending(server, *client, selection, prefixes, 0, catalogs->key_tables);
     ASSERT_TRUE(zoomed);
-    EXPECT_EQ(*zoomed, key_table::KeyBindingEffect::window_layout_changed);
-    EXPECT_EQ(server.window_zoom(session->window)->pane, session->pane);
+    EXPECT_EQ(*zoomed, key_table::KeyBindingEffect::client_commands_admitted);
+    EXPECT_FALSE(server.window_zoom(session->window)->pane);
     EXPECT_EQ(input.read_capacity(), capacity - 2);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
+    EXPECT_EQ(server.window_zoom(session->window)->pane, session->pane);
     const auto blocked =
-        input.route_pending(server, ClientId{1}, selection, prefixes, 0, catalogs->key_tables);
+        input.route_pending(server, *client, selection, prefixes, 0, catalogs->key_tables);
     ASSERT_TRUE(blocked);
     EXPECT_EQ(*blocked, key_table::KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), capacity - 2);
     const auto admitted =
-        input.route_pending(server, ClientId{1}, selection, prefixes, 2, catalogs->key_tables);
+        input.route_pending(server, *client, selection, prefixes, 2, catalogs->key_tables);
     ASSERT_TRUE(admitted);
     EXPECT_EQ(*admitted, key_table::KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(input.read_capacity(), capacity);
     ASSERT_TRUE(input.append("\x02z"));
     const auto restored =
-        input.route_pending(server, ClientId{1}, selection, prefixes, 0, catalogs->key_tables);
+        input.route_pending(server, *client, selection, prefixes, 0, catalogs->key_tables);
     ASSERT_TRUE(restored);
-    EXPECT_EQ(*restored, key_table::KeyBindingEffect::window_layout_changed);
+    EXPECT_EQ(*restored, key_table::KeyBindingEffect::client_commands_admitted);
+    EXPECT_EQ(server.window_zoom(session->window)->pane, session->pane);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_FALSE(server.window_zoom(session->window)->pane);
 }
 } // namespace tmux_cxx

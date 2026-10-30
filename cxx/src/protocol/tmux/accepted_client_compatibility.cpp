@@ -2,6 +2,7 @@
 
 #include "client/client_view.hpp"
 #include "commands/command_catalog.hpp"
+#include "commands/command_display.hpp"
 #include "commands/command_list.hpp"
 #include "commands/command_text.hpp"
 #include "key_table/key_table_catalog.hpp"
@@ -133,9 +134,10 @@ assess_accepted_client_compatibility(const TmuxProtocolProfile &profile, Connect
             /** @brief Group complete key descriptions within native note bounds and retain shared
              * owner facts once. */
             [&report, &key_notes](const key_table::KeyBindingDescription &description) {
-                const auto binding = "key " + std::string(description.table) + " " +
-                                     key_name(description.key) + ": " +
-                                     std::string(description.command);
+                auto binding = "key " + std::string(description.table) + " " +
+                               key_name(description.key) + ": " + std::string(description.command);
+                for (const auto argument : description.arguments)
+                    binding += " " + commands::escape_argument(argument);
                 append_catalog_line(report, key_notes, binding);
                 for (const auto note : description.notes)
                     append_unique(report, note);

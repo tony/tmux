@@ -5,6 +5,8 @@
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
 #include "session/session_options.hpp"
+#include "support/client_commands.hpp"
+#include "support/control_client.hpp"
 #include "window/window_options.hpp"
 
 #include <tmux_cxx/server/server.hpp>
@@ -297,7 +299,7 @@ TEST(CommandRegistry, SetOptionChangesInteractivePrefixThroughTypedSessionOperat
     Server server;
     const auto session = server.create_session("prefix-options", "/bin/cat");
     ASSERT_TRUE(session);
-    const auto client = StockClientLifecycle::accept(server);
+    const auto client = test::attached_control_client(server, session->id);
     ASSERT_TRUE(client);
     commands::CommandContext command_context{*client};
     commands::CommandInvocation invocation{server, command_context};
@@ -326,6 +328,7 @@ TEST(CommandRegistry, SetOptionChangesInteractivePrefixThroughTypedSessionOperat
                                       {session->id, session->link, session->window, session->pane},
                                       *prefix_keys, 262144, catalogs->key_tables);
     ASSERT_TRUE(effect);
+    EXPECT_EQ(*effect, key_table::KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(server.panes(session->window)->size(), 1U);
 
     constexpr std::array<char, 2> primary_prefix{1, '%'};
@@ -334,7 +337,9 @@ TEST(CommandRegistry, SetOptionChangesInteractivePrefixThroughTypedSessionOperat
                                  {session->id, session->link, session->window, session->pane},
                                  *prefix_keys, 262144, catalogs->key_tables);
     ASSERT_TRUE(effect);
-    EXPECT_EQ(*effect, key_table::KeyBindingEffect::client_selection_changed);
+    EXPECT_EQ(*effect, key_table::KeyBindingEffect::client_commands_admitted);
+    EXPECT_EQ(server.panes(session->window)->size(), 1U);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     auto panes = server.panes(session->window);
     ASSERT_TRUE(panes);
     ASSERT_EQ(panes->size(), 2U);
@@ -347,7 +352,9 @@ TEST(CommandRegistry, SetOptionChangesInteractivePrefixThroughTypedSessionOperat
                                  {session->id, session->link, session->window, active->id},
                                  *prefix_keys, 262144, catalogs->key_tables);
     ASSERT_TRUE(effect);
-    EXPECT_EQ(*effect, key_table::KeyBindingEffect::client_selection_changed);
+    EXPECT_EQ(*effect, key_table::KeyBindingEffect::client_commands_admitted);
+    EXPECT_EQ(server.panes(session->window)->size(), 2U);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_EQ(server.panes(session->window)->size(), 3U);
 }
 

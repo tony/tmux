@@ -1,19 +1,12 @@
 #pragma once
 
 #include "key_table/key_binding.hpp"
-#include <tmux_cxx/client/operations/detach_client.hpp>
-
-#include <array>
 
 namespace tmux_cxx {
-/** @brief Bind the default prefix-table detach key to the typed client operation. */
+/** @brief Bind prefix-d to detachment through the invoking client's command queue. */
 struct DetachClientKeyBinding {
-    static constexpr std::array operations{DetachClient::description.id};
-    ///< Shared native prerequisites for this binding.
-    /** @brief Declare the tmux default prefix-d mapping and its operation dependency. */
     static constexpr key_table::KeyBindingDescription description{"prefix", key_table::KeyCode{'d'},
-                                                                  "detach-client", operations};
-    /** @brief Detach the invoking client while preserving its persistent session. */
-    static Result<key_table::KeyBindingEffect> execute(key_table::KeyBindingInvocation &invocation);
+                                                                  "detach-client"};
+    ///< Canonical default command preserves the persistent session.
 };
 } // namespace tmux_cxx

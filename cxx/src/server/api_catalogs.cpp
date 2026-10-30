@@ -139,7 +139,7 @@ Result<ServerApiCatalogs> build_server_api_catalogs() {
         !registration) {
         return std::unexpected(registration.error());
     }
-    auto key_tables = std::move(key_binding_registry).freeze(*native_operations, &*command_catalog);
+    auto key_tables = std::move(key_binding_registry).freeze(*command_catalog);
     if (!key_tables) {
         return std::unexpected(key_tables.error());
     }

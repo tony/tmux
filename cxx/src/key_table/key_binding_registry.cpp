@@ -5,105 +5,65 @@
 #include <utility>
 
 namespace tmux_cxx::key_table {
-Result<void> KeyBindingRegistry::add_registration(KeyBindingDescription description,
-                                                  KeyTable::KeyBindingAdapter adapter) {
-    if (registration_closed_) {
+Result<void> KeyBindingRegistry::add_registration(KeyBindingDescription description) {
+    if (registration_closed_)
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "key binding registration is closed"});
-    }
-    if (description.table.empty() || description.command.empty() || !adapter) {
+    if (description.table.empty() || description.command.empty())
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "key binding description is incomplete"});
-    }
-    if (description.operations.empty() && description.commands.empty()) {
-        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                         "key binding requires an operation or command",
-                                         std::string(description.command)});
-    }
     for (const auto note : description.notes) {
         if (note.empty())
             return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                              "key binding support note is empty",
                                              std::string(description.command)});
     }
-    for (std::size_t index = 0; index < description.operations.size(); ++index) {
-        const auto operation = description.operations[index];
-        if (operation.value == 0) {
-            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                             "key binding requires a nonzero operation identity",
-                                             std::string(description.command)});
-        }
-        const auto preceding = description.operations.first(index);
-        if (std::ranges::find(preceding, operation) != preceding.end()) {
-            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                             "key binding repeats an operation prerequisite",
-                                             std::string(description.command)});
-        }
-    }
-    for (std::size_t index = 0; index < description.commands.size(); ++index) {
-        const auto name = description.commands[index];
-        const auto preceding = description.commands.first(index);
-        if (name.empty() || std::ranges::find(preceding, name) != preceding.end())
-            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                             "empty or duplicate command prerequisite",
-                                             std::string(description.command)});
-    }
     const auto duplicate = std::ranges::find_if(
         registrations_,
-        /** @brief Match one existing registration by its tmux table and normalized key. */
-        [&](const Registration &candidate) {
-            return candidate.description.table == description.table &&
-                   candidate.description.key == description.key;
+        /** @brief Match a declaration by its tmux table and normalized key. */
+        [&](const KeyBindingDescription &candidate) {
+            return candidate.table == description.table && candidate.key == description.key;
         });
-    if (duplicate != registrations_.end()) {
+    if (duplicate != registrations_.end())
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "duplicate key-table binding"});
-    }
-    registrations_.push_back({description, adapter});
+    registrations_.push_back(description);
     return {};
 }
 
-Result<KeyTableCatalog>
-KeyBindingRegistry::freeze(const protocol::native::OperationCatalog &operations,
-                           const commands::CommandCatalog *command_catalog) && {
+Result<KeyTableCatalog> KeyBindingRegistry::freeze(const commands::CommandCatalog &catalog) && {
     registration_closed_ = true;
-    if (registrations_.empty()) {
+    if (registrations_.empty())
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument, "key binding registry is empty"});
-    }
-    for (const auto &registration : registrations_) {
-        for (const auto name : registration.description.commands) {
-            if (!command_catalog || std::ranges::find(command_catalog->descriptions(), name,
-                                                      &commands::CommandDescription::name) ==
-                                        command_catalog->descriptions().end())
-                return std::unexpected(
-                    TmuxError{TmuxErrorCode::invalid_argument,
-                              "key binding requires an unavailable canonical command",
-                              std::string(registration.description.command)});
-        }
-        for (const auto operation : registration.description.operations) {
-            if (!operations.contains(operation)) {
-                return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                                 "key binding requires an unregistered operation",
-                                                 std::string(registration.description.command)});
-            }
-        }
-    }
     std::ranges::sort(registrations_,
-                      /** @brief Order bindings by tmux table and then normalized key. */
-                      [](const Registration &left, const Registration &right) {
-                          if (left.description.table != right.description.table) {
-                              return left.description.table < right.description.table;
-                          }
-                          return left.description.key < right.description.key;
+                      /** @brief Order declarations by tmux table and then normalized key. */
+                      [](const KeyBindingDescription &left, const KeyBindingDescription &right) {
+                          if (left.table != right.table)
+                              return left.table < right.table;
+                          return left.key < right.key;
                       });
     std::vector<KeyTable> tables;
     for (std::size_t first = 0; first < registrations_.size();) {
-        const auto name = registrations_[first].description.table;
+        const auto name = registrations_[first].table;
         std::vector<KeyTable::Binding> bindings;
         std::size_t next = first;
-        while (next < registrations_.size() && registrations_[next].description.table == name) {
-            bindings.push_back({registrations_[next].description, registrations_[next].adapter});
+        while (next < registrations_.size() && registrations_[next].table == name) {
+            const auto &description = registrations_[next];
+            if (std::ranges::find(catalog.descriptions(), description.command,
+                                  &commands::CommandDescription::name) ==
+                catalog.descriptions().end())
+                return std::unexpected(
+                    TmuxError{TmuxErrorCode::invalid_argument,
+                              "key binding requires an available canonical command",
+                              std::string(description.command)});
+            std::vector<std::string> arguments{std::string(description.command)};
+            arguments.insert(arguments.end(), description.arguments.begin(),
+                             description.arguments.end());
+            auto list = commands::CommandList::from_command(catalog, arguments);
+            if (!list)
+                return std::unexpected(list.error());
+            bindings.push_back({description, std::move(*list)});
             ++next;
         }
         tables.push_back(KeyTable(name, std::move(bindings)));

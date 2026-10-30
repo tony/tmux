@@ -1,21 +1,31 @@
+/*
+ * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF MIND, USE, DATA OR PROFITS, WHETHER
+ * IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING
+ * OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+
 #pragma once
 
 #include "client/operations/command_prompt_command.hpp"
 #include "key_table/key_binding.hpp"
 
 namespace tmux_cxx {
-/** @brief Admit the canonical command-prompt from the default prefix-colon binding. */
+/** @brief Declare command-prompt for the default prefix-colon binding. */
 struct CommandPromptKeyBinding {
-    static constexpr std::array commands{CommandPromptCommand::description.name};
-    ///< Canonical command required from the immutable command catalog.
     static constexpr key_table::KeyBindingDescription description{
         .table = "prefix",
         .key = key_table::KeyCode{':'},
         .command = CommandPromptCommand::description.name,
-        .operations = {},
-        .notes = CommandPromptCommand::notes,
-        .commands = commands}; ///< Default key and command-owned support contract.
-    /** @brief Capture selection and hold suffix keys before the queued command opens its editor. */
-    static Result<key_table::KeyBindingEffect> execute(key_table::KeyBindingInvocation &invocation);
+        .notes = CommandPromptCommand::notes}; ///< Default key and command-owned support contract.
 };
 } // namespace tmux_cxx

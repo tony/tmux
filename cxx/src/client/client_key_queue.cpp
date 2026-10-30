@@ -14,6 +14,10 @@ Result<void> ClientKeyInput::admit_keys(Server &server, ClientId client,
     auto queue = ClientCommandQueue::borrow(server, client);
     if (!queue)
         return std::unexpected(queue.error());
+    if (!commands_pending()) {
+        command_completion_.reset();
+        command_progress_deferred_ = false;
+    }
     blocked_key_charge_.reset();
     const auto batch = next_key_identity_;
     while (admitted_bytes_ < pending_bytes_.size() && remaining_admission_steps_ != 0) {

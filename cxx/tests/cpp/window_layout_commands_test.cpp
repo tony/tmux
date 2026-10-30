@@ -8,6 +8,8 @@
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
 #include "support/client_commands.hpp"
+#include "support/control_client.hpp"
+#include "window/operations/new_window_command.hpp"
 #include "window/operations/next_layout_command.hpp"
 #include "window/operations/previous_layout_command.hpp"
 #include "window/operations/select_layout_command.hpp"
@@ -36,7 +38,7 @@ constexpr SessionPrefixKeys default_prefixes{
     key_table::control_key('b'), std::nullopt}; ///< Default prefix for isolated routing witnesses.
 }
 
-/** @brief Layout command catalogs require every declared lookup and selected operation. */
+/** @brief Layout commands and their default keys require every declared lookup and operation. */
 TEST(WindowLayoutCommands, DependenciesRejectIncompleteCatalogs) {
     const std::array<std::optional<protocol::native::OperationId>, 8> omissions{
         std::nullopt,
@@ -94,8 +96,15 @@ TEST(WindowLayoutCommands, DependenciesRejectIncompleteCatalogs) {
         verify.template operator()<SelectLayoutCommand>(omitted.has_value());
         key_table::KeyBindingRegistry keys;
         ASSERT_TRUE(register_window_key_bindings(keys));
-        const auto key_catalog = std::move(keys).freeze(*native);
-        EXPECT_EQ(key_catalog.has_value(), omitted != NextLayout::description.id);
+        commands::CommandRegistry key_commands;
+        ASSERT_TRUE(key_commands.add<NewWindowCommand>());
+        ASSERT_TRUE(key_commands.add<NextLayoutCommand>());
+        const auto command_catalog = std::move(key_commands).freeze(*native);
+        EXPECT_EQ(command_catalog.has_value(),
+                  !lookup_missing && omitted != NextLayout::description.id);
+        if (command_catalog) {
+            EXPECT_TRUE(std::move(keys).freeze(*command_catalog));
+        }
     }
 }
 
@@ -267,6 +276,8 @@ TEST(WindowLayoutCommands, PrefixSpaceSharesRoutingAllowance) {
     Server server;
     const auto session = server.create_session("layout-budget", "/bin/cat");
     ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
     EXPECT_TRUE(catalogs->key_tables.contains("prefix", key_table::KeyCode{' '}));
@@ -280,34 +291,42 @@ TEST(WindowLayoutCommands, PrefixSpaceSharesRoutingAllowance) {
     ASSERT_TRUE(input.append(burst));
     const ClientSelection selection{session->id, session->link, session->window, session->pane};
     for (unsigned int index = 0; index < 32; ++index) {
-        const auto effect = input.route_pending(server, ClientId{1}, selection, default_prefixes, 0,
+        const auto before = server.window(session->window);
+        ASSERT_TRUE(before);
+        const auto effect = input.route_pending(server, *client, selection, default_prefixes, 0,
                                                 catalogs->key_tables);
         ASSERT_TRUE(effect);
-        EXPECT_EQ(*effect, key_table::KeyBindingEffect::window_layout_changed);
+        EXPECT_EQ(*effect, key_table::KeyBindingEffect::client_commands_admitted);
+        EXPECT_EQ(server.window(session->window)->revision, before->revision);
         EXPECT_EQ(input.read_capacity(), capacity - (burst.size() - 2 * (index + 1)));
+        ASSERT_TRUE(test::advance_client_commands(server, *client));
+        EXPECT_GT(server.window(session->window)->revision, before->revision);
     }
     const auto window = server.window(session->window);
     ASSERT_TRUE(window);
     EXPECT_TRUE(input.routing_deferred());
-    const auto exhausted = input.route_pending(server, ClientId{1}, selection, default_prefixes, 0,
-                                               catalogs->key_tables);
+    const auto exhausted =
+        input.route_pending(server, *client, selection, default_prefixes, 0, catalogs->key_tables);
     ASSERT_TRUE(exhausted);
     EXPECT_EQ(*exhausted, key_table::KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), capacity - 3);
     EXPECT_EQ(server.window(session->window)->revision, window->revision);
     input.begin_routing_turn();
-    const auto resumed = input.route_pending(server, ClientId{1}, selection, default_prefixes, 0,
-                                             catalogs->key_tables);
+    const auto resumed =
+        input.route_pending(server, *client, selection, default_prefixes, 0, catalogs->key_tables);
     ASSERT_TRUE(resumed);
-    EXPECT_EQ(*resumed, key_table::KeyBindingEffect::window_layout_changed);
+    EXPECT_EQ(*resumed, key_table::KeyBindingEffect::client_commands_admitted);
+    EXPECT_EQ(server.window(session->window)->revision, window->revision);
     EXPECT_EQ(input.read_capacity(), capacity - 1);
-    const auto blocked = input.route_pending(server, ClientId{1}, selection, default_prefixes, 0,
-                                             catalogs->key_tables);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
+    EXPECT_GT(server.window(session->window)->revision, window->revision);
+    const auto blocked =
+        input.route_pending(server, *client, selection, default_prefixes, 0, catalogs->key_tables);
     ASSERT_TRUE(blocked);
     EXPECT_EQ(*blocked, key_table::KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), capacity - 1);
-    const auto admitted = input.route_pending(server, ClientId{1}, selection, default_prefixes, 1,
-                                              catalogs->key_tables);
+    const auto admitted =
+        input.route_pending(server, *client, selection, default_prefixes, 1, catalogs->key_tables);
     ASSERT_TRUE(admitted);
     EXPECT_EQ(*admitted, key_table::KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(input.read_capacity(), capacity);

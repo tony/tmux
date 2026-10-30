@@ -179,8 +179,7 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
         const bool was_prefix = prefix_pending_;
         const auto selected_table = was_prefix ? prefix_table : pane_table;
         prefix_pending_ = false;
-        key_table::KeyBindingInvocation invocation{server, client, selection, prefix_keys.prefix};
-        invocation.command_catalog = ordered_command ? ordered_command->command_catalog : nullptr;
+        key_table::KeyBindingInvocation invocation{server, client, selection};
         invocation.ordered_command = ordered_command;
         Result<std::optional<key_table::KeyBindingEffect>> binding =
             std::optional<key_table::KeyBindingEffect>{};
@@ -202,21 +201,9 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
             return std::unexpected(binding.error());
         }
         if (*binding) {
-            if (**binding == key_table::KeyBindingEffect::client_detached) {
-                clear();
-                return key_table::KeyBindingEffect::client_detached;
-            }
             --remaining_routing_steps_;
             consume_key(decoded.byte_count);
-            if (**binding == key_table::KeyBindingEffect::client_selection_changed ||
-                **binding == key_table::KeyBindingEffect::pane_program_input_changed ||
-                **binding == key_table::KeyBindingEffect::pane_mode_changed ||
-                **binding == key_table::KeyBindingEffect::window_layout_changed ||
-                **binding == key_table::KeyBindingEffect::client_prompt_changed ||
-                **binding == key_table::KeyBindingEffect::client_commands_admitted) {
-                return **binding;
-            }
-            continue;
+            return **binding;
         }
         if (was_prefix || pane_table != root_table) {
             --remaining_routing_steps_;

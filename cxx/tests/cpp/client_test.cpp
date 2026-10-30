@@ -571,6 +571,9 @@ TEST(ClientKeyInput, RootAndPrefixTablesRouteAcrossReadBoundaries) {
     ASSERT_EQ(::write(master_owner.get(), &detach, 1), 1);
     EXPECT_EQ(test::route_client_io(server, *client, POLLIN, 0),
               ClientTerminalRouteOutcome::routed);
+    EXPECT_TRUE(StockClientLifecycle::detach_requested(server, *client));
+    EXPECT_EQ(server.clients().front().session, session->id);
+    ASSERT_TRUE(StockClientLifecycle::complete_detach(server, *client));
     ASSERT_EQ(server.sessions().size(), 1U);
     ASSERT_EQ(server.clients().size(), 1U);
     EXPECT_FALSE(server.clients().front().session);

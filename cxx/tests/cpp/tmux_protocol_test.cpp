@@ -65,22 +65,14 @@ struct SupportProbeCommand {
     }
 };
 
-/** @brief Supply operation-backed keys whose support declarations central policy cannot know. */
+/** @brief Supply command-backed keys whose support declarations central policy cannot know. */
 template <key_table::KeyCode Key> struct SupportProbeBinding {
     static constexpr std::array<std::string_view, 2> notes{SupportProbeCommand::notes.front(),
                                                            "support-probe key observes sessions"};
     ///< Shared command fact and key-only fact used to prove report deduplication.
     static constexpr key_table::KeyBindingDescription description{
-        "prefix", Key, "support-probe", SupportProbeCommand::operations, notes};
+        "prefix", Key, "support-probe", {}, notes};
     ///< Unfamiliar normalized key whose identity must survive frozen discovery.
-    /** @brief Reach the binding's declared observation without changing client selection. */
-    static Result<key_table::KeyBindingEffect>
-    execute(key_table::KeyBindingInvocation &invocation) {
-        auto sessions = ListSessions::execute(invocation.server, {});
-        if (!sessions)
-            return std::unexpected(sessions.error());
-        return key_table::KeyBindingEffect::client_selection_unchanged;
-    }
 };
 } // namespace
 
@@ -112,6 +104,13 @@ TEST(TmuxProtocol, AcceptedFullCatalogFitsNativeReport) {
                 EXPECT_NE(notes.find("supported syntax: " + std::string(command.syntax) + '\n'),
                           std::string::npos)
                     << command.name;
+            if (mode == ConnectionMode::interactive) {
+                EXPECT_NE(notes.find("key prefix %: split-window -h"), std::string::npos);
+                EXPECT_NE(notes.find("key copy-mode Left: send-keys -X cursor-left"),
+                          std::string::npos);
+                EXPECT_NE(notes.find("key copy-mode Right: send-keys -X cursor-right"),
+                          std::string::npos);
+            }
         }
     }
 }
@@ -131,7 +130,7 @@ TEST(TmuxProtocol, AcceptedCompatibilityUsesFrozenEntityDescriptions) {
                      key_table::home_key.value, key_table::KeyModifier::meta_control}>>()));
     ASSERT_TRUE((keys.add<SupportProbeBinding<key_table::KeyCode{
                      0x110100, static_cast<key_table::KeyModifier>(0x80)}>>()));
-    const auto key_catalog = std::move(keys).freeze(catalogs->native_operations);
+    const auto key_catalog = std::move(keys).freeze(*command_catalog);
     ASSERT_TRUE(key_catalog);
     for (const auto mode :
          {ConnectionMode::command, ConnectionMode::control, ConnectionMode::interactive}) {
@@ -178,7 +177,7 @@ TEST(TmuxProtocol, AttachmentReassemblesCatalogSupportAndRetainsDynamicQuirks) {
     ASSERT_TRUE(command_catalog);
     key_table::KeyBindingRegistry keys;
     ASSERT_TRUE((keys.add<SupportProbeBinding<key_table::KeyCode{'v'}>>()));
-    const auto key_catalog = std::move(keys).freeze(catalogs->native_operations);
+    const auto key_catalog = std::move(keys).freeze(*command_catalog);
     ASSERT_TRUE(key_catalog);
     for (const auto &profile : {legacy_profile, modern_profile}) {
         SCOPED_TRACE(profile.name);

@@ -6,31 +6,23 @@
 #include <array>
 
 namespace tmux_cxx {
-/** @brief Admit an exact-index command using the current session without inventing target flags. */
-Result<key_table::KeyBindingEffect>
-select_window_index_for_key(key_table::KeyBindingInvocation &invocation, std::uint32_t index);
-
 /** @brief Bind one default prefix digit to its exact session-owned window index. */
 template <std::uint32_t Index>
     requires(Index < 10)
 struct SelectWindowIndexKeyBinding {
-    static constexpr std::array commands{SelectWindowCommand::description.name};
-    ///< Canonical selection command required from the immutable command catalog.
+    static constexpr std::array target{':', '=', static_cast<char>('0' + Index)};
+    ///< Stable storage for the exact-index target in the invoking session.
+    static constexpr std::array<std::string_view, 2> arguments{
+        "-t", std::string_view{target.data(), target.size()}};
+    ///< Preserve the existing canonical arguments observed by selection hooks.
     static constexpr std::array<std::string_view, 1> notes{
         "a missing digit index preserves selection and reports a bounded client error"};
     ///< Shared selection-failure behavior for every default digit binding.
-    /** @brief Declare one compile-time digit mapping and its typed window-selection dependency. */
     static constexpr key_table::KeyBindingDescription description{
         .table = "prefix",
         .key = key_table::KeyCode{static_cast<std::uint32_t>('0') + Index},
         .command = SelectWindowCommand::description.name,
-        .operations = {},
-        .notes = notes,
-        .commands = commands};
-    /** @brief Resolve this digit's index against the invoking client's current session. */
-    static Result<key_table::KeyBindingEffect>
-    execute(key_table::KeyBindingInvocation &invocation) {
-        return select_window_index_for_key(invocation, Index);
-    }
+        .arguments = arguments,
+        .notes = notes}; ///< Canonical selection command and digit-specific failure behavior.
 };
 } // namespace tmux_cxx

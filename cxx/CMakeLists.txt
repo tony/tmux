@@ -288,13 +288,12 @@ add_library(tmux_cxx_server STATIC
   src/client/client_status.cpp src/client/prompt_edit.cpp
   src/client/operations/open_client_prompt.cpp
   src/client/operations/command_prompt_command.cpp
-  src/client/operations/command_prompt_key_binding.cpp
   src/client/client_status_line.cpp
   src/client/client_command_queue.cpp
   src/client/client_command_output.cpp
   src/client/client_view.cpp src/client/client_view_refresh.cpp src/client/stock_client_lifecycle.cpp
   src/client/register_operations.cpp
-  src/client/register_key_bindings.cpp src/client/operations/detach_client_key_binding.cpp
+  src/client/register_key_bindings.cpp
   src/client/register_commands.cpp src/client/operations/attach_session_command.cpp
   src/client/operations/detach_client_command.cpp
   src/client/operations/request_client_detach.cpp
@@ -371,15 +370,12 @@ add_library(tmux_cxx_server STATIC
   src/session/operations/rename_session.cpp src/session/operations/kill_session.cpp
   src/session/operations/set_session_option.cpp
   src/pane/register_operations.cpp
-  src/pane/register_key_bindings.cpp src/pane/operations/send_prefix_key_binding.cpp
-  src/pane/operations/split_pane_key_bindings.cpp
-  src/pane/operations/select_next_pane_key_binding.cpp
+  src/pane/register_key_bindings.cpp
   src/pane/register_commands.cpp src/pane/operations/split_window_command.cpp
   src/pane/operations/copy_mode_command_catalog.cpp
   src/pane/operations/copy_mode_command.cpp
   src/pane/operations/send_keys_command.cpp
   src/pane/operations/send_prefix_command.cpp
-  src/pane/operations/copy_mode_key_bindings.cpp
   src/pane/operations/select_pane_command.cpp src/pane/pane_target.cpp
   src/pane/operations/resize_pane_command.cpp
   src/pane/program.cpp src/pane/pane_output_buffer.cpp src/pane/pane_output_reader.cpp
@@ -403,7 +399,6 @@ add_library(tmux_cxx_server STATIC
   src/pane/operations/resize_pane.cpp
   src/pane/operations/resize_pane_to.cpp
   src/pane/operations/toggle_pane_zoom.cpp
-  src/pane/operations/toggle_pane_zoom_key_binding.cpp
   src/pane/operations/list_panes.cpp
   src/pane/operations/send_pane_input.cpp src/pane/operations/read_pane_output.cpp
   src/pane/operations/read_pane_text.cpp
@@ -421,7 +416,6 @@ add_library(tmux_cxx_server STATIC
   src/paste_buffer/operations/add_paste_buffer.cpp
   src/paste_buffer/operations/list_paste_buffers.cpp
   src/paste_buffer/operations/paste_top_buffer.cpp
-  src/paste_buffer/operations/paste_top_buffer_key_binding.cpp
   src/paste_buffer/operations/set_buffer_command.cpp
   src/paste_buffer/operations/delete_buffer_command.cpp
   src/paste_buffer/operations/paste_buffer_command.cpp
@@ -439,16 +433,11 @@ add_library(tmux_cxx_server STATIC
   src/window/operations/select_layout.cpp src/window/operations/select_layout_command.cpp
   src/window/operations/next_layout.cpp src/window/operations/next_layout_command.cpp
   src/window/operations/previous_layout.cpp src/window/operations/previous_layout_command.cpp
-  src/window/register_key_bindings.cpp src/window/operations/create_window_key_binding.cpp
-  src/window/operations/next_layout_key_binding.cpp
+  src/window/register_key_bindings.cpp
   src/window/register_commands.cpp src/window/operations/new_window_command.cpp
   src/window_link/register_operations.cpp
   src/window_link/register_commands.cpp src/window_link/window_target.cpp
   src/window_link/register_key_bindings.cpp
-  src/window_link/operations/select_window_key_binding.cpp
-  src/window_link/operations/next_window_key_binding.cpp
-  src/window_link/operations/previous_window_key_binding.cpp
-  src/window_link/operations/select_window_index_key_binding.cpp
   src/window_link/operations/select_window.cpp src/window_link/operations/select_window_command.cpp
   src/window_link/operations/next_window.cpp src/window_link/operations/next_window_command.cpp
   src/window_link/operations/previous_window.cpp src/window_link/operations/previous_window_command.cpp
@@ -675,6 +664,7 @@ if(BUILD_TESTING)
     tests/cpp/session_commands_test.cpp
     tests/cpp/control_channel_test.cpp
     tests/cpp/key_table_test.cpp
+    tests/cpp/default_key_bindings_test.cpp
     tests/cpp/terminal_key_decoder_test.cpp
     tests/cpp/copy_mode_test.cpp
     tests/cpp/pane_copy_mode_test.cpp

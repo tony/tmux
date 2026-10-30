@@ -272,7 +272,7 @@ Preserving an already active editor follows `cmd_command_prompt_exec` in the
 same revision's `cmd-command-prompt.c`. `open_client_prompt.cpp` and
 `command_prompt_command.cpp` retain its 2008 copyright and permission notice.
 The default prefix-colon binding follows `key-bindings.c` at that revision;
-`command_prompt_key_binding.cpp` retains its 2007 notice. The callback's parse
+`command_prompt_key_binding.hpp` retains its 2007 notice. The callback's parse
 error recipient and normal caller continuation are preserved; C++ displays that
 feedback at continuation resumption without allocating another queue item. Exact command-root observation, typed
 client-action descriptions, and move-owned edit leases are C++ ownership

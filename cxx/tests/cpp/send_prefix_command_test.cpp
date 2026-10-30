@@ -36,10 +36,12 @@ TEST(SendPrefixCommand, UsesTargetSessionPrefixesInCopyMode) {
     ASSERT_TRUE(list) << list.error().message;
     commands::CommandQueue queue;
     ASSERT_TRUE(queue.enqueue(*list, {*client}, commands::CommandSource::submitted));
-    for (unsigned step = 0; !queue.empty() && step < 8; ++step) {
+    unsigned steps = 0;
+    for (; !queue.empty() && steps < 8; ++steps) {
         const auto event = queue.advance_one(server, &catalog);
         ASSERT_TRUE(event && event->outcome);
     }
+    EXPECT_EQ(steps, 6U);
     EXPECT_TRUE(queue.empty());
     const auto buffers = server.paste_buffers();
     ASSERT_TRUE(buffers && buffers->size() == 1);
@@ -50,8 +52,7 @@ TEST(SendPrefixCommand, UsesTargetSessionPrefixesInCopyMode) {
     EXPECT_EQ(server.clients().front().session, other->id);
 }
 
-/** @brief Clientless copy keys use the queued membership's prefix without changing session
- * selection. */
+/** @brief Clientless copy keys retain their root and queued membership through inserted actions. */
 TEST(SendPrefixCommand, ClientlessCopyKeysRetainQueuedMembership) {
     Server server;
     const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
@@ -68,17 +69,26 @@ TEST(SendPrefixCommand, ClientlessCopyKeysRetainQueuedMembership) {
         catalog, "send-prefix; display-message -p '#{session_name}:#{window_index}'");
     ASSERT_TRUE(list) << list.error().message;
     commands::CommandQueue queue;
-    ASSERT_TRUE(queue.enqueue(*list,
-                              {std::nullopt, commands::CommandTarget{other->id, shared->id,
-                                                                     source->window, source->pane}},
-                              commands::CommandSource::submitted));
+    const auto root = queue.enqueue_observed(
+        *list,
+        {std::nullopt,
+         commands::CommandTarget{other->id, shared->id, source->window, source->pane}},
+        commands::CommandSource::submitted);
+    ASSERT_TRUE(root);
     const auto sent = queue.advance_one(server, &catalog);
     ASSERT_TRUE(sent && sent->outcome);
+    EXPECT_TRUE(server.copy_mode(source->pane)->mode);
+    EXPECT_EQ(root->state(), commands::CommandCompletionState::pending);
+    const auto action = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(action && action->outcome);
+    EXPECT_EQ(action->kind, commands::CommandQueueEventKind::fired);
     EXPECT_FALSE(server.copy_mode(source->pane)->mode);
+    EXPECT_EQ(root->state(), commands::CommandCompletionState::pending);
     const auto displayed = queue.advance_one(server, &catalog);
     ASSERT_TRUE(displayed && displayed->outcome);
     EXPECT_EQ(displayed->outcome->output, "prefix-other:7\n");
     EXPECT_TRUE(queue.empty());
+    EXPECT_EQ(root->state(), commands::CommandCompletionState::finished);
     EXPECT_EQ(server.session_window_selection(other->id)->current_link, other->link);
 }
 
@@ -104,7 +114,13 @@ TEST(SendPrefixCommand, ExplicitSharedPaneUsesSessionActivity) {
     ASSERT_TRUE(queue.enqueue(*list, {*client}, commands::CommandSource::submitted));
     const auto event = queue.advance_one(server, &catalog);
     ASSERT_TRUE(event && event->outcome);
+    EXPECT_TRUE(server.copy_mode(source->pane)->mode);
+    EXPECT_FALSE(event->list_finished);
+    const auto action = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(action && action->outcome);
+    EXPECT_TRUE(action->list_finished);
     EXPECT_FALSE(server.copy_mode(source->pane)->mode);
+    EXPECT_TRUE(queue.empty());
     EXPECT_EQ(server.clients().front().session, source->id);
 }
 

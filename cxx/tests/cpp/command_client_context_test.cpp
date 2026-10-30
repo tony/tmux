@@ -1,6 +1,5 @@
 #include "client/client_command_queue.hpp"
 #include "client/operations/attach_session_command.hpp"
-#include "client/operations/detach_client_key_binding.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_registry.hpp"
 #include "protocol/native/operation_registry.hpp"
@@ -39,9 +38,7 @@ TEST(CommandClientContext, ClientlessModeCommandsUseOrderedAdmission) {
             invocation.server,
             std::nullopt,
             {selected->session, selected->window_link, selected->window, selected->pane},
-            std::nullopt,
             false,
-            invocation.command_catalog,
             &invocation};
         const auto admitted = ClientCommandQueue::admit_key_commands(binding, body);
         if (!admitted)
@@ -77,14 +74,12 @@ TEST(CommandClientContext, KeyCommandsRequireLiveClientOrInsertionOwner) {
         commands::CommandList::from_control_text(catalog, "set-buffer -b rejected yes");
     ASSERT_TRUE(body);
     key_table::KeyBindingInvocation binding{
-        server,
-        std::nullopt,
-        {session->id, session->link, session->window, session->pane},
-        std::nullopt};
+        server, std::nullopt, {session->id, session->link, session->window, session->pane}};
     const auto unowned = ClientCommandQueue::admit_key_commands(binding, *body);
     ASSERT_FALSE(unowned);
     EXPECT_EQ(unowned.error().code, TmuxErrorCode::invalid_argument);
-    const auto detach = DetachClientKeyBinding::execute(binding);
+    const auto detach = ServerApiCatalogs::borrow(server).key_tables.invoke(
+        "prefix", key_table::KeyCode{'d'}, binding);
     ASSERT_FALSE(detach);
     EXPECT_EQ(detach.error().code, TmuxErrorCode::invalid_argument);
     const auto client = StockClientLifecycle::accept(server);

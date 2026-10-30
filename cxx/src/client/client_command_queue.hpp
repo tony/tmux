@@ -26,9 +26,5 @@ class ClientCommandQueue {
     static Result<key_table::KeyBindingEffect>
     admit_key_commands(key_table::KeyBindingInvocation &invocation,
                        const commands::CommandList &list);
-    /** @brief Prepare registered key arguments before admitting their command group. */
-    static Result<key_table::KeyBindingEffect>
-    admit_key_commands(key_table::KeyBindingInvocation &invocation,
-                       std::span<const std::string> arguments);
 };
 } // namespace tmux_cxx

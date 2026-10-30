@@ -79,9 +79,7 @@ Result<commands::CommandReply> SendPrefixCommand::execute(commands::CommandInvoc
             invocation.server,
             invocation.context.client,
             {target->session, target->window_link, target->window, target->pane},
-            prefixes->prefix,
             false,
-            invocation.command_catalog,
             &invocation};
         const auto table = options->mode_keys == WindowModeKeys::vi ? "copy-mode-vi" : "copy-mode";
         const auto effect =

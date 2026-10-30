@@ -7,6 +7,8 @@
 #include "pane/operations/send_keys_command.hpp"
 #include "pane/register_operations.hpp"
 #include "server/api_catalogs.hpp"
+#include "support/client_commands.hpp"
+#include "support/control_client.hpp"
 #include "support/pane_output.hpp"
 
 #include <tmux_cxx/server/server.hpp>
@@ -170,7 +172,7 @@ TEST(CopyModeCommands, CatalogActionsRejectMalformedSyntaxBeforeEffects) {
         invocation, std::vector<std::string>{"send", "-X", "-t", target, "cancel"}));
 }
 
-/** @brief Operation-backed mode keys retain vi Escape selection semantics and emacs cancellation.
+/** @brief Queued mode keys retain vi Escape selection semantics and emacs cancellation.
  */
 TEST(CopyModeKeyBindings, BasicDefaultsInvokeSharedPaneOperations) {
     const auto catalogs = build_server_api_catalogs();
@@ -179,24 +181,30 @@ TEST(CopyModeKeyBindings, BasicDefaultsInvokeSharedPaneOperations) {
     ASSERT_TRUE(server.set_window_option(GlobalWindowOptions{}, "mode-keys", "emacs"));
     const auto session = server.create_session("copy-keys", "/bin/cat");
     ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
     key_table::KeyBindingInvocation invocation{
-        server,
-        ClientId{1},
-        {session->id, session->link, session->window, session->pane},
-        std::nullopt};
+        server, *client, {session->id, session->link, session->window, session->pane}};
     auto entered = catalogs->key_tables.invoke("prefix", key_table::KeyCode{'['}, invocation);
     ASSERT_TRUE(entered);
     ASSERT_TRUE(*entered);
-    EXPECT_EQ(**entered, key_table::KeyBindingEffect::pane_mode_changed);
+    EXPECT_EQ(**entered, key_table::KeyBindingEffect::client_commands_admitted);
+    EXPECT_FALSE(server.copy_mode(session->pane)->mode);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     ASSERT_TRUE(server.copy_mode(session->pane)->mode);
     auto begin = catalogs->key_tables.invoke("copy-mode", key_table::KeyCode{0}, invocation);
     ASSERT_TRUE(begin);
     ASSERT_TRUE(*begin);
+    EXPECT_EQ(**begin, key_table::KeyBindingEffect::client_commands_admitted);
+    EXPECT_FALSE(server.copy_mode(session->pane)->mode->selection);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     ASSERT_TRUE(server.copy_mode(session->pane)->mode->selection);
     auto cleared = catalogs->key_tables.invoke("copy-mode-vi", key_table::escape_key, invocation);
     ASSERT_TRUE(cleared);
     ASSERT_TRUE(*cleared);
-    EXPECT_EQ(**cleared, key_table::KeyBindingEffect::client_selection_unchanged);
+    EXPECT_EQ(**cleared, key_table::KeyBindingEffect::client_commands_admitted);
+    EXPECT_TRUE(server.copy_mode(session->pane)->mode->selection);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     ASSERT_TRUE(server.copy_mode(session->pane)->mode);
     EXPECT_FALSE(server.copy_mode(session->pane)->mode->selection);
     EXPECT_FALSE(catalogs->key_tables.contains("copy-mode-vi", key_table::KeyCode{'y'}));
@@ -204,13 +212,19 @@ TEST(CopyModeKeyBindings, BasicDefaultsInvokeSharedPaneOperations) {
     auto cancelled = catalogs->key_tables.invoke("copy-mode", key_table::escape_key, invocation);
     ASSERT_TRUE(cancelled);
     ASSERT_TRUE(*cancelled);
-    EXPECT_EQ(**cancelled, key_table::KeyBindingEffect::pane_mode_changed);
+    EXPECT_EQ(**cancelled, key_table::KeyBindingEffect::client_commands_admitted);
+    EXPECT_TRUE(server.copy_mode(session->pane)->mode);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_FALSE(server.copy_mode(session->pane)->mode);
     ASSERT_TRUE(catalogs->key_tables.invoke("prefix", key_table::KeyCode{'['}, invocation));
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
+    ASSERT_TRUE(server.copy_mode(session->pane)->mode);
     auto copied = catalogs->key_tables.invoke("copy-mode-vi", key_table::KeyCode{13}, invocation);
     ASSERT_TRUE(copied);
     ASSERT_TRUE(*copied);
-    EXPECT_EQ(**copied, key_table::KeyBindingEffect::pane_mode_changed);
+    EXPECT_EQ(**copied, key_table::KeyBindingEffect::client_commands_admitted);
+    EXPECT_TRUE(server.copy_mode(session->pane)->mode);
+    ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_FALSE(server.copy_mode(session->pane)->mode);
     EXPECT_TRUE(server.paste_buffers()->empty());
 }

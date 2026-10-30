@@ -43,6 +43,10 @@ class CommandList {
      */
     static Result<CommandList> from_arguments(const CommandCatalog &catalog,
                                               std::span<const std::string> arguments);
+    /** @brief Define one literal argument vector without treating semicolons as command separators.
+     */
+    static Result<CommandList> from_command(const CommandCatalog &catalog,
+                                            std::span<const std::string> arguments);
     /** @brief Define the registered startup default as an independently executable command group.
      */
     static Result<CommandList> from_default(const CommandCatalog &catalog);

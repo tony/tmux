@@ -91,15 +91,4 @@ ClientCommandQueue::admit_key_commands(key_table::KeyBindingInvocation &invocati
     return key_table::KeyBindingEffect::client_commands_admitted;
 }
 
-Result<key_table::KeyBindingEffect>
-ClientCommandQueue::admit_key_commands(key_table::KeyBindingInvocation &invocation,
-                                       std::span<const std::string> arguments) {
-    if (!invocation.command_catalog)
-        return std::unexpected(
-            TmuxError{TmuxErrorCode::invalid_argument, "key commands require the command catalog"});
-    auto list = commands::CommandList::from_arguments(*invocation.command_catalog, arguments);
-    if (!list)
-        return std::unexpected(list.error());
-    return admit_key_commands(invocation, *list);
-}
 } // namespace tmux_cxx

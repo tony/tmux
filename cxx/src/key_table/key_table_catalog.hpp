@@ -1,5 +1,6 @@
 #pragma once
 
+#include "commands/command_list.hpp"
 #include "key_table/key_binding.hpp"
 
 #include <concepts>
@@ -13,7 +14,7 @@ inline constexpr std::string_view key_table_support = "configurable key tables r
 
 class KeyBindingRegistry;
 
-/** @brief Own one immutable named table of validated operation-backed key bindings. */
+/** @brief Own one immutable named table of prepared default commands. */
 class KeyTable {
   public:
     /** @brief Borrow this table's stable startup-registered name. */
@@ -22,12 +23,10 @@ class KeyTable {
   private:
     friend class KeyBindingRegistry;
     friend class KeyTableCatalog;
-    /** @brief Erase binding-specific execution only at immutable key lookup. */
-    using KeyBindingAdapter = Result<KeyBindingEffect> (*)(KeyBindingInvocation &);
-    /** @brief Retain validated binding metadata beside its typed adapter. */
+    /** @brief Retain a default declaration beside its reusable command definitions. */
     struct Binding {
-        KeyBindingDescription description; ///< Borrowed table, command, and operation metadata.
-        KeyBindingAdapter adapter;         ///< Typed binding invocation entry point.
+        KeyBindingDescription description; ///< Borrowed table, key, and canonical command metadata.
+        commands::CommandList commands;    ///< Immutable requests prepared once at startup.
     };
     /** @brief Adopt one sorted nonempty binding set for a startup-validated table. */
     KeyTable(std::string_view name, std::vector<Binding> bindings);
