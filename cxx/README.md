@@ -546,6 +546,69 @@ consumer workloads check shared mutations, real shell output,
 errors, and session persistence. The transcript is retained in
 `_build/reports/packages.log`.
 
+## Key tables
+
+`bind-key`, `unbind-key`, `list-keys`, and `switch-client -T` use the same mutable
+server tables as native C++, Python, and Node. Bindings retain complete command
+bodies; every key resolves its binding at its position in the client queue.
+Replacing or removing a binding preserves bodies already admitted, including
+waiting commands. A rejected replacement preserves the previous body and note.
+
+| C++ and Python | Node | Result |
+|---|---|---|
+| `bind_key(table, key, command_text, note=None)` | `bindKey(table, key, commandText, note?)` | Replace a complete body |
+| `unbind_key(table, key)` | `unbindKey(table, key)` | Whether a key existed |
+| `remove_key_table(table)` | `removeKeyTable(table)` | Whether a named table existed |
+| `key_tables()` | `keyTables()` | Server-qualified typed table snapshots |
+| `select_client_key_table(client, table)` | `selectClientKeyTable(client, table)` | Select an existing table for an attached client |
+
+C++ uses `std::nullopt` for an absent note. Python also exposes these methods on
+`AsyncServerConnection`; Node returns promises. On an existing Python connection:
+
+```python
+connection.bind_key("prefix", "x", "split-window -h", note="Split side by side")
+```
+
+Stock syntax accepts `bind-key [-n] [-T table] [-N note] key body...`,
+`unbind-key [-an] [-T table] [key]`, `list-keys [-T table]`, and
+`switch-client [-c terminal] -T table`. The default is `prefix`; `-n` selects
+`root` unless `-T` names another table. A single body argument uses command-text
+grammar; multiple arguments use packed tmux argv grammar. Explicit `-c` accepts
+attached terminal paths, including their `pts/N` spelling; control-client names
+and patterns remain unsupported. Native selection uses a stable `ClientId`.
+
+Individual unbinding never restores a default. An empty custom table loses its
+name; clients already selecting it retain that object until their next routing
+transition. Recreating the name creates a different object. Whole-table removal
+resets clients selecting that exact object to root. Removing root prepares an
+empty replacement when needed; startup defaults are seeded only once. Successful
+attachment also resets selection. A nonrepeating match resets selection before
+its body runs, so a body can select the next table itself.
+
+Interactive misses in prefix, custom, or copy-mode tables retry root and consume
+a key that remains unbound. An initial root miss reaches the pane. Mode injection
+through `send-prefix` checks only the mode table. Clientless injected bodies keep
+their captured client and pane membership separately without claiming another
+client's input queue.
+
+Names require 1..128 UTF-8 bytes without NUL; optional notes allow up to 256.
+The server bounds named and client-retained tables together to 128 objects,
+1024 bindings, 2048 commands, 8192 command names/arguments, and 256 KiB of retained
+text charges. A queued key that cannot allocate a routing table reports an error
+without blocking later commands that could free capacity.
+
+Keys accept Unicode scalars, named navigation keys, and supported `C-`, `M-`,
+and `S-` combinations. Extended character modifiers, repeat timers, `Any`, mouse
+routing, note-only updates, quiet unbinding, and listing modifiers remain
+unsupported. Read-only attachments remain unsupported; tmux 3.4 and 3.7 differ
+in their command and copy-action allowlists.
+
+The `key_inspection_uses_stdout` quirk declares deterministic table/key ordering,
+modern escaping and spacing, and stdout for every result size. Stock tmux 3.7
+sends singleton results to status and orders some keys differently; 3.4 also
+differs in spacing and escaping. Typed snapshots preserve optional notes and
+literal command arguments independently of that presentation.
+
 ## Window keys
 
 The default prefix is `C-b`. Prefix-`n` and prefix-`p` cycle this session's
@@ -553,8 +616,8 @@ window memberships in index order, wrapping at either end. Prefix-`0`
 through prefix-`9` select an exact window index. All default bindings queue their
 registered commands and retain subsequent input through waiting after-hooks.
 Other clients and panes keep progressing. Missing indices preserve selection
-and report a bounded status error. Prefix-`c` creates a window; configurable
-key tables remain unfinished. After queued selection finishes, subsequent
+and report a bounded status error. Prefix-`c` creates a window. After queued
+selection finishes, subsequent
 input reaches the selected pane, including bytes received with the command key.
 
 Prefix-`]` pastes the newest automatic buffer into the selected pane. Python
@@ -960,7 +1023,7 @@ its delivery before releasing the observer; sibling observers survive.
 
 `src/server/`, `src/session/`, `src/window/`, `src/window_link/`, `src/pane/`, and `src/client/` follow tmux ownership. `WindowLink` owns a session's window index; the shared `Window` owns its layout, complete pane order, and optional zoom target with its saved partition. Client composition uses visible geometry; pane queries retain hidden membership. Public snapshots contain copied values and expose no entity pointers.
 
-Each operation declares its request, result, native identity, effects, and required capabilities. Stock command descriptions declare every operation their execution may invoke. Startup checks entity registrations against the generated public operation catalog, then consumes the registry into immutable runtime lookup before opening sockets. Missing identities, changed descriptions, or undeclared capabilities/effects stop startup. Registered stock commands parse their own options and resolve targets at execution. Typed default key bindings declare their table, normalized key, canonical command, and literal arguments. Startup parses each definition once and freezes the retained commands into an immutable `KeyTableCatalog`. Matched keys enter the shared command queue, preserving targets, waiting continuations, and after-hooks. Entity-local CLI adapters own their argument decoding, invocation, and usage synopsis; `main.cpp` selects the process role and invokes the immutable action catalog. The event loop handles readiness and operation-owned continuations.
+Each operation declares its request, result, native identity, effects, and required capabilities. Stock command descriptions declare every operation their execution may invoke. Startup checks entity registrations against the generated public operation catalog, then consumes the registry into immutable runtime lookup before opening sockets. Missing identities, changed descriptions, or undeclared capabilities/effects stop startup. Registered stock commands parse their own options and resolve targets at execution. Typed default key bindings declare their table, normalized key, canonical command, and literal arguments. Startup parses each definition once and freezes the retained commands into `DefaultKeyBindingCatalog`. `ServerKeyTables` seeds mutable `KeyTable` objects from those defaults and accounts for client-retained objects. Matched keys enter the shared command queue, preserving targets, waiting continuations, and after-hooks. Entity-local CLI adapters own their argument decoding, invocation, and usage synopsis; `main.cpp` selects the process role and invokes the immutable action catalog. The event loop handles readiness and operation-owned continuations.
 
 Stock command descriptions also own canonical syntax and support notes. The
 frozen command catalog retains one description per canonical command; aliases

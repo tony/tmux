@@ -134,20 +134,29 @@ key to become visible. Printed results reach the selected pane's view; errors
 use client status. External command clients retain ordinary stdout/stderr for
 submitted command results while parse feedback goes to the editing terminal.
 
-`ClientKeyInput` owns one attached client's pending prefix state and at most
+`ClientKeyInput` retains one attached client's selected table object and at most
 64 KiB of undecided terminal input. Prefixes can cross descriptor reads without
 leaking into pane input. The construction-only `KeyBindingRegistry` validates
 default declarations and freezes their retained command definitions into
-`KeyTableCatalog`. Each normalized table/key lookup admits that immutable list
-through `ClientCommandQueue`; operation behavior remains in the registered
-command and native operation. Arguments are literal and do not fabricate
-explicit targets. Commands resolve omitted targets from their queued context.
+`DefaultKeyBindingCatalog`. `ServerKeyTables` seeds those defaults once and owns
+the current table names. Each mutable `key_table::KeyTable` retains immutable
+command bodies; lookup admits the selected body through `ClientCommandQueue`.
+Replacement and removal preserve bodies already admitted. Removing the last
+custom binding drops its name without invalidating client selections; reusing
+that name creates a distinct object. Whole-table removal resets only clients
+selecting the removed object. Named and client-retained objects share storage
+bounds. Commands resolve omitted targets from their queued context, preserving
+literal arguments without fabricated targets.
 
 The effective `prefix` and `prefix2` take precedence in the selected pane table.
-An unmatched prefix-table key retries `root`, then is consumed. A matched key
+An unmatched prefix, custom, or mode-table key retries `root`, then is consumed.
+A nonrepeating match resets selection before its body runs, allowing
+`switch-client -T` inside that body to select the next table. A matched key
 holds suffix input until its command root, inserted mode commands, and waiting
-after-hooks finish. Copy-mode send-prefix inserts the matched `send-keys -X`
-action into the same queue. Default detach requests departure and preserves
+after-hooks finish. Copy-mode send-prefix inserts the matched command body
+into the same queue without interactive fallback. Clientless insertion captures
+an effective client separately from raw-input ownership and pane membership.
+Default detach requests departure and preserves
 ready command tails through the normal lifecycle handshake.
 
 Effect-free admission pressure preserves the key and prefix state. Ordered
@@ -269,7 +278,7 @@ queries they use; transports contain no read-command branches.
 
 `NextWindow` and `PreviousWindow` own session-local index traversal and wrapping. Both resolve current membership at execution and reuse `SelectWindow` for mutation and sizing. Stock aliases and prefix keys reach those registered operations through the command queue; language methods invoke the same operations. The core uses indexed membership lookup without materializing the session's complete window list. Stock window navigation and direct selection declare `after-select-window` beside their adapters. Assignment lookup and hook execution context remain separate, preserving selection no-ops. Alert filters, implicit command targets, the last-window command, and selection notifications remain unsupported.
 
-Each typed default binding lives beside its entity operation and declares a table, normalized key, canonical command, and arguments. `KeyBindingRegistry` prepares each definition through the stock-command catalog before publishing `KeyTableCatalog`. Runtime lookup admits the retained list; the terminal routing loop contains no operation-specific branches. A rejected admission may preserve a key only before effects.
+Each typed default binding lives beside its entity operation and declares a table, normalized key, canonical command, and arguments. `KeyBindingRegistry` prepares each definition through the stock-command catalog before publishing `DefaultKeyBindingCatalog`. Mutable table operations live under `key_table/operations/`; client table selection belongs to `client/operations/`. Stock commands and both bindings share those operations and copied snapshots. The terminal routing loop contains no operation-specific branches. A rejected admission may preserve a key only before effects; table-capacity errors cannot wait behind their own queued key.
 
 Process CLI actions use a smaller startup registry and immutable `ActionCatalog` at the executable boundary. `CreateSessionCliAction` and `ListSessionsCliAction` live beside their session operations, own argument decoding and output, and call `ServerConnection`. Their descriptions also own the usage synopsis. `main.cpp` retains daemon-startup parsing and process-role selection without naming individual tmux operations. Duplicate, late, empty, and unknown action registrations fail before a server request.
 
@@ -354,7 +363,7 @@ paste command additionally escapes unsafe bytes through `utf8_stravisx`;
 that transformation is unsupported. Current stock-client paste evidence
 covers plain text and shell commands, not arbitrary-byte equivalence.
 
-Ordinary interactive clients use the effective global and session `prefix` and `prefix2` values to enter the prefix table. `set-option -g` assigns inherited defaults; `set-option -t target` assigns one session override after live target resolution. Those session options accept the declared single-byte key subset. The cross-scope command selects definitions from the immutable session or window catalog; `-w` forces window scope. Unset and implicit current-session forms remain unsupported. The prefix table contains `C-b` send-prefix, quote and percent split, `d` detach, `o` next-pane, `[` copy mode, `]` default paste, `n`/`p` window navigation, Space layout cycling, digit window indices, and `c` window creation. Missing indices preserve selection and attachment and report a bounded client error. Window creation and immediate selection share one captured size offer. Configurable key tables remain unsupported. A matched prefix is retained across reads, an unmatched prefix-table key is consumed after root lookup, effect-free backpressure preserves the table and key for retry, pane targets resolve from current layout state, and detach restores the terminal while preserving the session.
+Ordinary interactive clients use the effective global and session `prefix` and `prefix2` values to enter the prefix table. `set-option -g` assigns inherited defaults; `set-option -t target` assigns one session override after live target resolution. Those session options accept the declared single-byte key subset. The cross-scope command selects definitions from the immutable session or window catalog; `-w` forces window scope. Unset and implicit current-session forms remain unsupported. The initial prefix table contains `C-b` send-prefix, quote and percent split, `d` detach, `o` next-pane, `[` copy mode, `]` default paste, `n`/`p` window navigation, Space layout cycling, digit window indices, and `c` window creation. Missing indices preserve selection and attachment and report a bounded client error. Window creation and immediate selection share one captured size offer. A matched prefix is retained across reads, an unmatched prefix-table key is consumed after root lookup, effect-free backpressure preserves the table and key for retry, pane targets resolve from current layout state, and detach restores the terminal while preserving the session.
 
 `Window` owns local `mode-keys` overrides and inherits live server-owned
 global window defaults. A local assignment pins its value even when equal
@@ -387,7 +396,7 @@ validation. Native transports and the daemon contain no action-name dispatch.
 The decoder recognizes bounded UTF-8, CSI, SS3, and Meta keys while retaining
 their original byte spans. One 10 ms first-fragment deadline joins existing
 poll readiness; fragments do not extend it. Completed backpressured keys
-advertise no deadline. Copy tables consume unmatched keys, prefix handling
+advertise no deadline. Copy tables retry root on a miss and consume a final miss. Prefix handling
 retains precedence, and mode changes re-resolve the pane before a retained
 suffix reaches the program. Permanent action failures consume their key and
 retain the attachment. `ClientStatus` keeps the latest bounded error while

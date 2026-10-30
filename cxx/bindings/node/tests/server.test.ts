@@ -977,3 +977,63 @@ async function hookAssignments(): Promise<void> {
   }
 }
 test("Node hook assignments preserve ownership and execution", hookAssignments);
+
+/** Preserve runtime key definitions and copied byte arguments through the native daemon. */
+async function keyTableAssignments(): Promise<void> {
+  directory = mkdtempSync(join(tmpdir(), "tmux-cxx-node-keys-"));
+  const socket = join(directory, "server");
+  const daemon = globalThis.process.env.TMUX_CXX_DAEMON;
+  if (!daemon) throw new Error("TMUX_CXX_DAEMON is required");
+  process = spawn(daemon, ["serve", "--socket", socket, "--ready-fd", "3"], {
+    stdio: ["ignore", "pipe", "pipe", "pipe"],
+    env: serverEnvironment(),
+  });
+  await awaitServerReady(process);
+  const connection = new ServerConnection(socket);
+  try {
+    await connection.bindKey("node-keys", "x", "setb -b selected 'two words'", "key note");
+    const snapshot = await connection.keyTables();
+    const copied = snapshot.tables.find(
+      /** Select the table created by this owned native connection. */
+      (table) => table.name === "node-keys",
+    );
+    expect(copied).toEqual({
+      name: "node-keys",
+      bindings: [
+        {
+          key: "x",
+          note: "key note",
+          commands: [
+            {
+              name: "set-buffer",
+              arguments: [Buffer.from("-b"), Buffer.from("selected"), Buffer.from("two words")],
+            },
+          ],
+        },
+      ],
+    });
+    await expect(
+      connection.bindKey("node-keys", "x", "set-buffer changed; missing-command"),
+    ).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(await connection.keyTables()).toEqual(snapshot);
+    await connection.bindKey("node-keys", "x", "set-buffer -b selected changed", null);
+    await connection.bindKey("node-keys", "y", "set-buffer -b selected second", "");
+    const replaced = (await connection.keyTables()).tables.find(
+      /** Read the replacement without mutating the retained earlier snapshot. */
+      (table) => table.name === "node-keys",
+    );
+    expect(replaced?.bindings[0].note).toBe(null);
+    expect(replaced?.bindings[1].note).toBe("");
+    expect(copied?.bindings[0].commands[0].arguments[2]).toEqual(Buffer.from("two words"));
+    await expect(connection.selectClientKeyTable(99999n, "node-keys")).rejects.toMatchObject({
+      code: "not_found",
+    });
+    expect(await connection.unbindKey("node-keys", "x")).toBe(true);
+    expect(await connection.unbindKey("node-keys", "x")).toBe(false);
+    expect(await connection.removeKeyTable("node-keys")).toBe(true);
+    expect(await connection.removeKeyTable("node-keys")).toBe(false);
+  } finally {
+    await connection.closeAsync();
+  }
+}
+test("Node key tables preserve atomic definitions and copied bodies", keyTableAssignments);

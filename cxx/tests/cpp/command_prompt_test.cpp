@@ -273,7 +273,7 @@ TEST(CommandPrompt, IncompleteEditorKeysAwaitTheirDeadline) {
 TEST(CommandPrompt, DeclaresOnlyDefaultPromptSyntax) {
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
-    EXPECT_TRUE(catalogs->key_tables.contains("prefix", key_table::KeyCode{':'}));
+    EXPECT_TRUE(catalogs->default_key_bindings.contains("prefix", key_table::KeyCode{':'}));
     EXPECT_TRUE(
         commands::CommandList::from_control_text(catalogs->stock_commands, "command-prompt"));
     for (const auto text :

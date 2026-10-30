@@ -15,6 +15,9 @@ REQUEST_KINDS = {
     "optional_text": "std::optional<std::string>",
 }
 KINDS = {
+    "key_tables": ("KeyTablesSnapshot", "KeyTablesSnapshot"),
+    "key_table_entries": ("std::vector<KeyTableSnapshot>", "KeyTableSnapshot[]"),
+    "key_bindings": ("std::vector<KeyBindingSnapshot>", "KeyBindingSnapshot[]"),
     "hook_owner": ("HookOwner", "HookOwner"),
     "hook_scope": ("HookScope", '"session" | "window" | "pane"'),
     "hook_table": ("HookTableSnapshot", "HookTableSnapshot"),

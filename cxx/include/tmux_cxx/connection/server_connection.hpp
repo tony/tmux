@@ -3,6 +3,7 @@
 #include <tmux_cxx/client/client_snapshot.hpp>
 #include <tmux_cxx/connection/native_request_scope.hpp>
 #include <tmux_cxx/hook/hook_table_snapshot.hpp>
+#include <tmux_cxx/key_table/key_tables_snapshot.hpp>
 #include <tmux_cxx/pane/copy_cursor_destination.hpp>
 #include <tmux_cxx/pane/copy_cursor_direction.hpp>
 #include <tmux_cxx/pane/copy_mode_snapshot.hpp>
@@ -61,6 +62,18 @@ class ServerConnection {
     std::string observed_server_instance();
     /** @brief Copy startup progress and retained causes without consuming them. */
     Result<StartupConfigurationSnapshot> startup_configuration();
+    /** @brief Replace a key binding on the connected server after complete body validation.
+     * @see tmux_cxx::Server::bind_key for grammar, limits, and retained definitions. */
+    Result<void> bind_key(std::string table, std::string key, std::string command_text,
+                          std::optional<std::string> note = std::nullopt);
+    /** @brief Remove one key on the connected server and report whether it existed. */
+    Result<bool> unbind_key(std::string table, std::string key);
+    /** @brief Remove a named table and reset clients selecting that exact table object. */
+    Result<bool> remove_key_table(std::string table);
+    /** @brief Copy the connected server's current named tables and command bodies. */
+    Result<KeyTablesSnapshot> key_tables();
+    /** @brief Select an existing table for one attached client on the connected server. */
+    Result<void> select_client_key_table(ClientId client, std::string table);
     /** @brief Assign a local hook on the connected server; absent text creates an empty override.
      * @see tmux_cxx::Server::set_hook for command grammar and atomic replacement. */
     Result<void> set_hook(HookOwner owner, std::string name,

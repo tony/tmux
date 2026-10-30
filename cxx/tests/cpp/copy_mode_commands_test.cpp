@@ -3,6 +3,7 @@
 #include "commands/command_queue.hpp"
 #include "commands/command_registry.hpp"
 #include "key_table/key_binding.hpp"
+#include "key_table/server_key_tables.hpp"
 #include "pane/operations/copy_mode_command.hpp"
 #include "pane/operations/send_keys_command.hpp"
 #include "pane/register_operations.hpp"
@@ -185,21 +186,24 @@ TEST(CopyModeKeyBindings, BasicDefaultsInvokeSharedPaneOperations) {
     ASSERT_TRUE(client);
     key_table::KeyBindingInvocation invocation{
         server, *client, {session->id, session->link, session->window, session->pane}};
-    auto entered = catalogs->key_tables.invoke("prefix", key_table::KeyCode{'['}, invocation);
+    auto entered =
+        ServerKeyTables::borrow(server).invoke("prefix", key_table::KeyCode{'['}, invocation);
     ASSERT_TRUE(entered);
     ASSERT_TRUE(*entered);
     EXPECT_EQ(**entered, key_table::KeyBindingEffect::client_commands_admitted);
     EXPECT_FALSE(server.copy_mode(session->pane)->mode);
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     ASSERT_TRUE(server.copy_mode(session->pane)->mode);
-    auto begin = catalogs->key_tables.invoke("copy-mode", key_table::KeyCode{0}, invocation);
+    auto begin =
+        ServerKeyTables::borrow(server).invoke("copy-mode", key_table::KeyCode{0}, invocation);
     ASSERT_TRUE(begin);
     ASSERT_TRUE(*begin);
     EXPECT_EQ(**begin, key_table::KeyBindingEffect::client_commands_admitted);
     EXPECT_FALSE(server.copy_mode(session->pane)->mode->selection);
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     ASSERT_TRUE(server.copy_mode(session->pane)->mode->selection);
-    auto cleared = catalogs->key_tables.invoke("copy-mode-vi", key_table::escape_key, invocation);
+    auto cleared =
+        ServerKeyTables::borrow(server).invoke("copy-mode-vi", key_table::escape_key, invocation);
     ASSERT_TRUE(cleared);
     ASSERT_TRUE(*cleared);
     EXPECT_EQ(**cleared, key_table::KeyBindingEffect::client_commands_admitted);
@@ -207,19 +211,22 @@ TEST(CopyModeKeyBindings, BasicDefaultsInvokeSharedPaneOperations) {
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     ASSERT_TRUE(server.copy_mode(session->pane)->mode);
     EXPECT_FALSE(server.copy_mode(session->pane)->mode->selection);
-    EXPECT_FALSE(catalogs->key_tables.contains("copy-mode-vi", key_table::KeyCode{'y'}));
-    EXPECT_FALSE(catalogs->key_tables.contains("copy-mode", key_table::KeyCode{13}));
-    auto cancelled = catalogs->key_tables.invoke("copy-mode", key_table::escape_key, invocation);
+    EXPECT_FALSE(ServerKeyTables::borrow(server).contains("copy-mode-vi", key_table::KeyCode{'y'}));
+    EXPECT_FALSE(ServerKeyTables::borrow(server).contains("copy-mode", key_table::KeyCode{13}));
+    auto cancelled =
+        ServerKeyTables::borrow(server).invoke("copy-mode", key_table::escape_key, invocation);
     ASSERT_TRUE(cancelled);
     ASSERT_TRUE(*cancelled);
     EXPECT_EQ(**cancelled, key_table::KeyBindingEffect::client_commands_admitted);
     EXPECT_TRUE(server.copy_mode(session->pane)->mode);
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_FALSE(server.copy_mode(session->pane)->mode);
-    ASSERT_TRUE(catalogs->key_tables.invoke("prefix", key_table::KeyCode{'['}, invocation));
+    ASSERT_TRUE(
+        ServerKeyTables::borrow(server).invoke("prefix", key_table::KeyCode{'['}, invocation));
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     ASSERT_TRUE(server.copy_mode(session->pane)->mode);
-    auto copied = catalogs->key_tables.invoke("copy-mode-vi", key_table::KeyCode{13}, invocation);
+    auto copied =
+        ServerKeyTables::borrow(server).invoke("copy-mode-vi", key_table::KeyCode{13}, invocation);
     ASSERT_TRUE(copied);
     ASSERT_TRUE(*copied);
     EXPECT_EQ(**copied, key_table::KeyBindingEffect::client_commands_admitted);

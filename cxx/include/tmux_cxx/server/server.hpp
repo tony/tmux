@@ -2,6 +2,7 @@
 
 #include <tmux_cxx/client/client_snapshot.hpp>
 #include <tmux_cxx/hook/hook_table_snapshot.hpp>
+#include <tmux_cxx/key_table/key_tables_snapshot.hpp>
 #include <tmux_cxx/pane/copy_cursor_destination.hpp>
 #include <tmux_cxx/pane/copy_cursor_direction.hpp>
 #include <tmux_cxx/pane/copy_mode_snapshot.hpp>
@@ -47,6 +48,7 @@ class SessionEventReader;
 class SessionSelection;
 class SessionActivity;
 class ServerHookTables;
+class ServerKeyTables;
 /** @brief Own persistent sessions and PTYs; mutation belongs to the server thread.
  * Callers must leave child reaping and owned process-group signaling to this server.
  * @ingroup server */
@@ -65,6 +67,22 @@ class Server {
     const std::string &server_instance() const;
     /** @brief Copy startup progress and retained causes without consuming them. */
     StartupConfigurationSnapshot startup_configuration() const;
+    /** @brief Replace one key's complete body after validating its spelling, commands, and limits.
+     * @details Bodies use control-command grammar. Rejected updates preserve the previous binding;
+     * admitted commands retain their original definitions through replacement or removal. */
+    Result<void> bind_key(std::string_view table, std::string_view key,
+                          std::string_view command_text,
+                          std::optional<std::string_view> note = std::nullopt);
+    /** @brief Remove one key without restoring defaults; report whether it existed. */
+    Result<bool> unbind_key(std::string_view table, std::string_view key);
+    /** @brief Remove a named table and reset clients selecting that object to an empty or existing
+     * root. */
+    Result<bool> remove_key_table(std::string_view table);
+    /** @brief Copy current named tables and their retained command definitions. */
+    Result<KeyTablesSnapshot> key_tables() const;
+    /** @brief Select an existing table for one attached client; reject stale identities without
+     * fallback. */
+    Result<void> select_client_key_table(ClientId client, std::string_view table);
     /** @brief Replace a supported hook after validating its owner and complete command body.
      * @details Absent text creates an empty override; present empty text occupies index zero.
      * Bodies use control-command grammar; rejected updates preserve the previous assignment.
@@ -294,6 +312,7 @@ class Server {
     friend class SessionSelection;
     friend class SessionActivity;
     friend class ServerHookTables;
+    friend class ServerKeyTables;
     friend class ServerHookEvents;
     friend class HookDiagnostics;
     struct State;

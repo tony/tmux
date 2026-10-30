@@ -120,6 +120,45 @@ class CommandSnapshot:
     def arguments(self) -> list[bytes]:
         """Exact argument bytes, excluding the command name."""
 
+class KeyBindingSnapshot:
+    """Copy one normalized key and its complete retained command body."""
+
+    @property
+    def key(self) -> str:
+        """Canonical spelling accepted by bind_key."""
+
+    @property
+    def note(self) -> str | None:
+        """Optional user-supplied description."""
+
+    @property
+    def commands(self) -> list[CommandSnapshot]:
+        """Commands in execution order, without live targets."""
+
+class KeyTableSnapshot:
+    """Copy one currently named table without retaining its mutable identity."""
+
+    @property
+    def name(self) -> str:
+        """Server-local table name."""
+
+    @property
+    def bindings(self) -> list[KeyBindingSnapshot]:
+        """Bindings ordered by normalized key identity."""
+
+class KeyTablesSnapshot:
+    """
+    Copy the server's named tables; detached client-retained tables remain private.
+    """
+
+    @property
+    def server_instance(self) -> str:
+        """Owning server's lifetime identity."""
+
+    @property
+    def tables(self) -> list[KeyTableSnapshot]:
+        """Tables ordered by name."""
+
 class HookMemberSnapshot:
     """
     Copy one occupied array index, including an explicitly empty command body.
@@ -981,6 +1020,27 @@ class ServerConnection:
     def __init__(self, socket: str) -> None:
         """
         Bind native requests to the named server endpoint without starting a daemon.
+        """
+
+    def bind_key(self, table: str, key: str, command_text: str, note: str | None = None) -> None:
+        """
+        Replace a key binding on the connected server after complete body validation.
+        """
+
+    def unbind_key(self, table: str, key: str) -> bool:
+        """Remove one key on the connected server and report whether it existed."""
+
+    def remove_key_table(self, table: str) -> bool:
+        """
+        Remove a named table and reset clients selecting that exact table object.
+        """
+
+    def key_tables(self) -> KeyTablesSnapshot:
+        """Copy the connected server's current named tables and command bodies."""
+
+    def select_client_key_table(self, client: int, table: str) -> None:
+        """
+        Select an existing table for one attached client on the connected server.
         """
 
     def set_hook(

@@ -5,6 +5,7 @@
 #include <tmux_cxx/client/operations/list_clients.hpp>
 #include <tmux_cxx/client/operations/read_stock_client_compatibility.hpp>
 #include <tmux_cxx/client/operations/resize_client.hpp>
+#include <tmux_cxx/client/operations/select_client_key_table.hpp>
 
 namespace tmux_cxx {
 Result<void> register_client_operations(protocol::native::OperationRegistry &registry) {
@@ -18,6 +19,9 @@ Result<void> register_client_operations(protocol::native::OperationRegistry &reg
         return registration;
     }
     if (auto registration = registry.add<ResizeClient>(); !registration) {
+        return registration;
+    }
+    if (auto registration = registry.add<SelectClientKeyTable>(); !registration) {
         return registration;
     }
     return registry.add<ReadStockClientCompatibility>();

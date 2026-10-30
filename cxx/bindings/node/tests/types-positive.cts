@@ -3,6 +3,9 @@ import {
   type ConnectionOptions,
   type HookOwner,
   type HookTableSnapshot,
+  type KeyBindingSnapshot,
+  type KeyTableSnapshot,
+  type KeyTablesSnapshot,
   type CopyModeSnapshot,
   type CopyModeSource,
   type ProgramHistorySource,
@@ -30,6 +33,18 @@ import {
 
 /** Exercise promise results, byte arrays, bigint identities, and session values. */
 async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
+  await client.bindKey("typed", "a", "set-buffer typed");
+  await client.bindKey("typed", "b", "set-buffer typed", null);
+  await client.bindKey("typed", "c", "set-buffer typed", "description", { timeoutMs: 500 });
+  const keyTables: KeyTablesSnapshot = await client.keyTables();
+  const keyTable: KeyTableSnapshot = keyTables.tables[0];
+  const keyBinding: KeyBindingSnapshot = keyTable.bindings[0];
+  const keyNote: string | null = keyBinding.note;
+  const keyArguments: Buffer[] = keyBinding.commands[0].arguments;
+  const keyRemoved: boolean = await client.unbindKey("typed", "a");
+  const keyTableRemoved: boolean = await client.removeKeyTable("typed");
+  await client.selectClientKeyTable(1n, "root");
+  void [keyNote, keyArguments, keyRemoved, keyTableRemoved];
   const owner: HookOwner = { kind: "session", session: 1n };
   await client.setHook(owner, "session-renamed", null);
   const hookIndex: number = await client.appendHook(owner, "session-renamed", "");

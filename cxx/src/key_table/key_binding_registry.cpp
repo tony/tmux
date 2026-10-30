@@ -31,7 +31,8 @@ Result<void> KeyBindingRegistry::add_registration(KeyBindingDescription descript
     return {};
 }
 
-Result<KeyTableCatalog> KeyBindingRegistry::freeze(const commands::CommandCatalog &catalog) && {
+Result<DefaultKeyBindingCatalog>
+KeyBindingRegistry::freeze(const commands::CommandCatalog &catalog) && {
     registration_closed_ = true;
     if (registrations_.empty())
         return std::unexpected(
@@ -43,32 +44,21 @@ Result<KeyTableCatalog> KeyBindingRegistry::freeze(const commands::CommandCatalo
                               return left.table < right.table;
                           return left.key < right.key;
                       });
-    std::vector<KeyTable> tables;
-    for (std::size_t first = 0; first < registrations_.size();) {
-        const auto name = registrations_[first].table;
-        std::vector<KeyTable::Binding> bindings;
-        std::size_t next = first;
-        while (next < registrations_.size() && registrations_[next].table == name) {
-            const auto &description = registrations_[next];
-            if (std::ranges::find(catalog.descriptions(), description.command,
-                                  &commands::CommandDescription::name) ==
-                catalog.descriptions().end())
-                return std::unexpected(
-                    TmuxError{TmuxErrorCode::invalid_argument,
-                              "key binding requires an available canonical command",
-                              std::string(description.command)});
-            std::vector<std::string> arguments{std::string(description.command)};
-            arguments.insert(arguments.end(), description.arguments.begin(),
-                             description.arguments.end());
-            auto list = commands::CommandList::from_command(catalog, arguments);
-            if (!list)
-                return std::unexpected(list.error());
-            bindings.push_back({description, std::move(*list)});
-            ++next;
-        }
-        tables.push_back(KeyTable(name, std::move(bindings)));
-        first = next;
+    std::vector<DefaultKeyBinding> bindings;
+    for (const auto &description : registrations_) {
+        if (std::ranges::find(catalog.descriptions(), description.command,
+                              &commands::CommandDescription::name) == catalog.descriptions().end())
+            return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                             "key binding requires an available canonical command",
+                                             std::string(description.command)});
+        std::vector<std::string> arguments{std::string(description.command)};
+        arguments.insert(arguments.end(), description.arguments.begin(),
+                         description.arguments.end());
+        auto list = commands::CommandList::from_command(catalog, arguments);
+        if (!list)
+            return std::unexpected(list.error());
+        bindings.push_back({description, std::move(*list)});
     }
-    return KeyTableCatalog(std::move(tables));
+    return DefaultKeyBindingCatalog(std::move(bindings));
 }
 } // namespace tmux_cxx::key_table

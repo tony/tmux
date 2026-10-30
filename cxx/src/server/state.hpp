@@ -4,6 +4,7 @@
 #include "configuration/source_file_reader.hpp"
 #include "configuration/startup_configuration.hpp"
 #include "hook/hook_diagnostics.hpp"
+#include "key_table/server_key_tables.hpp"
 #include "pane/pending_copy_resize.hpp"
 #include "pane/program.hpp"
 #include "paste_buffer/paste_buffer_store.hpp"
@@ -33,9 +34,10 @@ struct Server::State {
     explicit State(ServerApiCatalogs catalogs);
     /** @brief Release server-owned entities and pending work. */
     ~State();
-    const ServerApiCatalogs api_catalogs;    ///< Validated server-lifetime API definitions.
-    std::string server_instance;             ///< Random identity scoped to this server lifetime.
-    std::uint64_t next_session_identity = 1; ///< Session identity allocation counter.
+    const ServerApiCatalogs api_catalogs; ///< Validated server-lifetime API definitions.
+    ServerKeyTables key_tables;           ///< Mutable tables and client-retained table accounting.
+    std::string server_instance;          ///< Random identity scoped to this server lifetime.
+    std::uint64_t next_session_identity = 1;     ///< Session identity allocation counter.
     std::uint64_t next_session_name_ordinal = 0; ///< Persistent numeric-name allocation counter.
     std::uint64_t session_activity =
         0; ///< Ordered accepted session activity, separate from revisions.

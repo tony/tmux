@@ -30,6 +30,7 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
     (void)activate_protocol_quirk(report, ProtocolQuirk::pane_exit_keeps_surviving_zoom);
     (void)activate_protocol_quirk(report, ProtocolQuirk::hook_inspection_uses_modern_escaping);
     (void)activate_protocol_quirk(report, ProtocolQuirk::pane_hook_formats_include_window);
+    (void)activate_protocol_quirk(report, ProtocolQuirk::key_inspection_uses_stdout);
     report.evidence.push_back("descriptor-bearing identification selected the framing profile");
     report.verification = CompatibilityVerification::tested_subset;
     report.evidence.push_back(profile.layout == legacy_profile.layout

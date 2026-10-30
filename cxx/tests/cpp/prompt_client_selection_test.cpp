@@ -4,6 +4,7 @@
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_list.hpp"
 #include "commands/command_queue.hpp"
+#include "key_table/server_key_tables.hpp"
 #include "server/api_catalogs.hpp"
 #include "session/session_activity.hpp"
 #include "support/client_terminal.hpp"
@@ -174,15 +175,17 @@ TEST(PromptClientSelection, UsesAcceptedActivityInsteadOfEntityRevisions) {
                                     first_session->pane};
     ClientKeyInput input;
     ASSERT_TRUE(input.append("x"));
-    ASSERT_EQ(
-        input.route_pending(server, first->client, selection, *prefixes, 0, catalogs->key_tables)
-            .value(),
-        key_table::KeyBindingEffect::client_selection_unchanged);
+    ASSERT_EQ(input
+                  .route_pending(server, first->client, selection, *prefixes, 0,
+                                 ServerKeyTables::borrow(server))
+                  .value(),
+              key_table::KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), third->client);
-    ASSERT_EQ(
-        input.route_pending(server, first->client, selection, *prefixes, 1, catalogs->key_tables)
-            .value(),
-        key_table::KeyBindingEffect::pane_program_input_changed);
+    ASSERT_EQ(input
+                  .route_pending(server, first->client, selection, *prefixes, 1,
+                                 ServerKeyTables::borrow(server))
+                  .value(),
+              key_table::KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(AttachedClientSelection::resolve_terminal(server, {}).value(), first->client);
 
     ASSERT_TRUE(server.resize_client(second->client));

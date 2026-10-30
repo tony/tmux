@@ -1,6 +1,7 @@
 #include "pane/operations/send_prefix_command.hpp"
 
-#include "server/api_catalogs.hpp"
+#include "client/attached_client_selection.hpp"
+#include "key_table/server_key_tables.hpp"
 #include "session/session_selection.hpp"
 
 #include <tmux_cxx/server/server.hpp>
@@ -81,9 +82,15 @@ Result<commands::CommandReply> SendPrefixCommand::execute(commands::CommandInvoc
             {target->session, target->window_link, target->window, target->pane},
             false,
             &invocation};
+        if (!binding.client) {
+            const auto fallback =
+                AttachedClientSelection::resolve(invocation.server, invocation.context);
+            if (fallback)
+                binding.command_client = *fallback;
+        }
         const auto table = options->mode_keys == WindowModeKeys::vi ? "copy-mode-vi" : "copy-mode";
         const auto effect =
-            ServerApiCatalogs::borrow(invocation.server).key_tables.invoke(table, *prefix, binding);
+            ServerKeyTables::borrow(invocation.server).invoke(table, *prefix, binding);
         if (!effect)
             return std::unexpected(effect.error());
         return commands::CommandReply{commands::CommandOutcome{}};

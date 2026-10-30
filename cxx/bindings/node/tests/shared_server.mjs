@@ -26,6 +26,19 @@ async function inspectSharedServer() {
     );
     assert.deepEqual(await connection.sessions(request), sessions);
     await connection.renameSession(sessionId, "node", request);
+    const attached = (await connection.clients(request)).find(
+      /** Select the terminal owned by the shared Python integration fixture. */
+      (client) => client.session === sessionId && client.hasTerminal,
+    );
+    assert(attached, "shared terminal attachment is missing");
+    await connection.bindKey(
+      "node-selected",
+      "n",
+      "set-buffer -b node-selected node; wait-for -S node-selection-done",
+      undefined,
+      request,
+    );
+    await connection.selectClientKeyTable(attached.id, "node-selected", request);
   } finally {
     await connection.closeAsync();
     await connection[Symbol.asyncDispose]();

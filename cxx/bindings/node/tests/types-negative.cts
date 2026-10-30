@@ -2,6 +2,14 @@ import { ServerConnection, type CopyModeSource, type TmuxError } from "tmux-cxx"
 
 /** Require argument, return-assignment, and missing-export diagnostics. */
 async function consumer(client: ServerConnection): Promise<void> {
+  await client.bindKey("typed", "x", Buffer.from("set-buffer bytes"));
+  await client.bindKey("typed", "x", "set-buffer text", 1);
+  await client.selectClientKeyTable(1, "root");
+  const wrongKeyTable: string = await client.keyTables();
+  const keyTables = await client.keyTables();
+  const wrongKeyArguments: string[] = keyTables.tables[0].bindings[0].commands[0].arguments;
+  keyTables.tables[0].bindings[0].note = "reassigned";
+  void [wrongKeyTable, wrongKeyArguments];
   await client.hooks(1n);
   await client.hooks({ kind: "session", session: 1 });
   await client.hooks({ kind: "pane", session: 1n });

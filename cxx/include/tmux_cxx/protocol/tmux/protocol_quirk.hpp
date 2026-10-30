@@ -21,6 +21,7 @@ enum class ProtocolQuirk : std::uint8_t {
     pane_exit_keeps_surviving_zoom,
     hook_inspection_uses_modern_escaping,
     pane_hook_formats_include_window,
+    key_inspection_uses_stdout,
 };
 
 /** @brief Declare where one adjustment applies and the fidelity change users can observe.
@@ -38,6 +39,19 @@ struct ProtocolQuirkDescription {
 /** @brief Return the declaration for a known compatibility adjustment. */
 constexpr ProtocolQuirkDescription protocol_quirk(ProtocolQuirk quirk) {
     switch (quirk) {
+    case ProtocolQuirk::key_inspection_uses_stdout:
+        return {
+            quirk,
+            "key_inspection_uses_stdout",
+            ProtocolDirection::stock_client_to_cxx_server,
+            static_cast<std::uint8_t>((1U << static_cast<unsigned>(ConnectionMode::command)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::interactive)) |
+                                      (1U << static_cast<unsigned>(ConnectionMode::control))),
+            "make complete key-table inspection deterministic across supported releases",
+            "list-keys prints every result to stdout in table-name and normalized-key order with "
+            "modern spacing and escaping; tmux 3.7 routes singleton results to status and its "
+            "ordering differs; tmux 3.4 spacing and escaping differ",
+            true};
     case ProtocolQuirk::zero_terminal_dimensions_use_defaults:
         return {
             quirk,

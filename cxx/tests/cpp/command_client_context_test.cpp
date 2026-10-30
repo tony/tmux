@@ -2,6 +2,7 @@
 #include "client/operations/attach_session_command.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_registry.hpp"
+#include "key_table/server_key_tables.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
 #include "wait_channel/wait_for_command.hpp"
@@ -78,8 +79,8 @@ TEST(CommandClientContext, KeyCommandsRequireLiveClientOrInsertionOwner) {
     const auto unowned = ClientCommandQueue::admit_key_commands(binding, *body);
     ASSERT_FALSE(unowned);
     EXPECT_EQ(unowned.error().code, TmuxErrorCode::invalid_argument);
-    const auto detach = ServerApiCatalogs::borrow(server).key_tables.invoke(
-        "prefix", key_table::KeyCode{'d'}, binding);
+    const auto detach =
+        ServerKeyTables::borrow(server).invoke("prefix", key_table::KeyCode{'d'}, binding);
     ASSERT_FALSE(detach);
     EXPECT_EQ(detach.error().code, TmuxErrorCode::invalid_argument);
     const auto client = StockClientLifecycle::accept(server);

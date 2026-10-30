@@ -5,6 +5,7 @@
 #include "commands/command_queue.hpp"
 #include "commands/command_registry.hpp"
 #include "key_table/key_binding_registry.hpp"
+#include "key_table/server_key_tables.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
 #include "support/client_commands.hpp"
@@ -280,7 +281,7 @@ TEST(WindowLayoutCommands, PrefixSpaceSharesRoutingAllowance) {
     ASSERT_TRUE(client);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
-    EXPECT_TRUE(catalogs->key_tables.contains("prefix", key_table::KeyCode{' '}));
+    EXPECT_TRUE(ServerKeyTables::borrow(server).contains("prefix", key_table::KeyCode{' '}));
     ClientKeyInput input;
     const auto capacity = input.read_capacity();
     std::string burst;
@@ -294,7 +295,7 @@ TEST(WindowLayoutCommands, PrefixSpaceSharesRoutingAllowance) {
         const auto before = server.window(session->window);
         ASSERT_TRUE(before);
         const auto effect = input.route_pending(server, *client, selection, default_prefixes, 0,
-                                                catalogs->key_tables);
+                                                ServerKeyTables::borrow(server));
         ASSERT_TRUE(effect);
         EXPECT_EQ(*effect, key_table::KeyBindingEffect::client_commands_admitted);
         EXPECT_EQ(server.window(session->window)->revision, before->revision);
@@ -305,28 +306,28 @@ TEST(WindowLayoutCommands, PrefixSpaceSharesRoutingAllowance) {
     const auto window = server.window(session->window);
     ASSERT_TRUE(window);
     EXPECT_TRUE(input.routing_deferred());
-    const auto exhausted =
-        input.route_pending(server, *client, selection, default_prefixes, 0, catalogs->key_tables);
+    const auto exhausted = input.route_pending(server, *client, selection, default_prefixes, 0,
+                                               ServerKeyTables::borrow(server));
     ASSERT_TRUE(exhausted);
     EXPECT_EQ(*exhausted, key_table::KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), capacity - 3);
     EXPECT_EQ(server.window(session->window)->revision, window->revision);
     input.begin_routing_turn();
-    const auto resumed =
-        input.route_pending(server, *client, selection, default_prefixes, 0, catalogs->key_tables);
+    const auto resumed = input.route_pending(server, *client, selection, default_prefixes, 0,
+                                             ServerKeyTables::borrow(server));
     ASSERT_TRUE(resumed);
     EXPECT_EQ(*resumed, key_table::KeyBindingEffect::client_commands_admitted);
     EXPECT_EQ(server.window(session->window)->revision, window->revision);
     EXPECT_EQ(input.read_capacity(), capacity - 1);
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_GT(server.window(session->window)->revision, window->revision);
-    const auto blocked =
-        input.route_pending(server, *client, selection, default_prefixes, 0, catalogs->key_tables);
+    const auto blocked = input.route_pending(server, *client, selection, default_prefixes, 0,
+                                             ServerKeyTables::borrow(server));
     ASSERT_TRUE(blocked);
     EXPECT_EQ(*blocked, key_table::KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), capacity - 1);
-    const auto admitted =
-        input.route_pending(server, *client, selection, default_prefixes, 1, catalogs->key_tables);
+    const auto admitted = input.route_pending(server, *client, selection, default_prefixes, 1,
+                                              ServerKeyTables::borrow(server));
     ASSERT_TRUE(admitted);
     EXPECT_EQ(*admitted, key_table::KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(input.read_capacity(), capacity);

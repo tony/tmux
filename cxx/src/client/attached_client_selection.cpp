@@ -20,6 +20,9 @@
 #include "server/state.hpp"
 #include "session/session_selection.hpp"
 
+#include <array>
+#include <unistd.h>
+
 namespace tmux_cxx {
 bool AttachedClientSelection::eligible(const Server &server, const Client &client,
                                        bool terminal_only) {
@@ -41,6 +44,27 @@ Result<void> AttachedClientSelection::require_terminal(const Server &server, Cli
 Result<ClientId> AttachedClientSelection::resolve(const Server &server,
                                                   const commands::CommandContext &context) {
     return resolve(server, context, false);
+}
+
+Result<ClientId> AttachedClientSelection::resolve_target(const Server &server,
+                                                         std::string_view target) {
+    if (target.ends_with(':'))
+        target.remove_suffix(1);
+    if (target.empty())
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "client target is empty"});
+    for (const auto &[id, client] : server.state_->clients) {
+        if (!eligible(server, *client, true))
+            continue;
+        std::array<char, 4096> storage{};
+        if (::ttyname_r(client->terminal->input_descriptor(), storage.data(), storage.size()) != 0)
+            continue;
+        const std::string_view name{storage.data()};
+        if (name == target || (name.starts_with("/dev/") && name.substr(5) == target))
+            return id;
+    }
+    return std::unexpected(
+        TmuxError{TmuxErrorCode::not_found, "attached terminal client does not exist"});
 }
 
 Result<ClientId>

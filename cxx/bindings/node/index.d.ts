@@ -21,6 +21,32 @@ export interface ConnectionOptions {
   readonly waitWorkers?: number;
 }
 
+/** Copy one normalized key and its complete retained command body. */
+export interface KeyBindingSnapshot {
+  /** Canonical spelling accepted by bind_key. */
+  readonly key: string;
+  /** Optional user-supplied description. */
+  readonly note: string | null;
+  /** Commands in execution order, without live targets. */
+  readonly commands: CommandSnapshot[];
+}
+
+/** Copy one currently named table without retaining its mutable identity. */
+export interface KeyTableSnapshot {
+  /** Server-local table name. */
+  readonly name: string;
+  /** Bindings ordered by normalized key identity. */
+  readonly bindings: KeyBindingSnapshot[];
+}
+
+/** Copy the server's named tables; detached client-retained tables remain private. */
+export interface KeyTablesSnapshot {
+  /** Owning server's lifetime identity. */
+  readonly serverInstance: string;
+  /** Tables ordered by name. */
+  readonly tables: KeyTableSnapshot[];
+}
+
 /** Select the server's global session-hook assignments. */
 export interface GlobalSessionHooks {}
 
@@ -521,6 +547,22 @@ export interface TmuxError extends Error {
 export class ServerConnection {
   /** Bind native requests to the named server endpoint without starting a daemon. */
   constructor(socket: string, options?: ConnectionOptions);
+  /** Replace a key binding on the connected server after complete body validation. */
+  bindKey(
+    table: string,
+    key: string,
+    commandText: string,
+    note?: string | null,
+    options?: RequestOptions,
+  ): Promise<void>;
+  /** Remove one key on the connected server and report whether it existed. */
+  unbindKey(table: string, key: string, options?: RequestOptions): Promise<boolean>;
+  /** Remove a named table and reset clients selecting that exact table object. */
+  removeKeyTable(table: string, options?: RequestOptions): Promise<boolean>;
+  /** Copy the connected server's current named tables and command bodies. */
+  keyTables(options?: RequestOptions): Promise<KeyTablesSnapshot>;
+  /** Select an existing table for one attached client on the connected server. */
+  selectClientKeyTable(client: bigint, table: string, options?: RequestOptions): Promise<void>;
   /** Assign a local hook on the connected server; absent text creates an empty override. */
   setHook(
     owner: HookOwner,

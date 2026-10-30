@@ -1,6 +1,7 @@
 #include "client/client_key_input.hpp"
 #include "client/operations/attach_session_command.hpp"
 #include "client/stock_client_lifecycle.hpp"
+#include "key_table/server_key_tables.hpp"
 #include "protocol/native/framing.hpp"
 #include "server/api_catalogs.hpp"
 #include "session/operations/create_session_command.hpp"
@@ -271,7 +272,7 @@ TEST(SessionDefaults, InputAndResumeChangeDefaultActivity) {
     input.begin_routing_turn();
     ASSERT_TRUE(input.route_pending(server, *terminal,
                                     {first->id, first->link, first->window, first->pane}, *prefix,
-                                    16, catalogs->key_tables));
+                                    16, ServerKeyTables::borrow(server)));
     EXPECT_EQ(SessionSelection::attachment_target(server), first->id);
     ASSERT_TRUE(server.attach_client(*control, second->id));
     EXPECT_EQ(SessionSelection::attachment_target(server), second->id);

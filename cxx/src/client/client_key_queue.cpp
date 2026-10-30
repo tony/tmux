@@ -110,10 +110,10 @@ ClientKeyInput::route_client(Server &server, ClientId client_id,
             return std::unexpected(mode.error());
         table = *mode == WindowModeKeys::vi ? "copy-mode-vi" : "copy-mode";
     }
-    return route_pending(
-        server, client_id, {session->first, link->first, window->first, pane->first}, *prefixes,
-        pane->second->client_program_input_capacity(), server.state_->api_catalogs.key_tables,
-        table, now, ordered_command, byte_limit);
+    return route_pending(server, client_id,
+                         {session->first, link->first, window->first, pane->first}, *prefixes,
+                         pane->second->client_program_input_capacity(), server.state_->key_tables,
+                         table, now, ordered_command, byte_limit);
 }
 
 Result<void> ClientKeyInput::edit_prompt(Server &server, ClientId client_id,

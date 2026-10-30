@@ -285,7 +285,7 @@ Window navigation's default command arguments and queue admission follow
 commands admitted by preceding keys, with prompt editing handled separately.
 Owned reference probes disable `assume-paste-time` to test key ordering without
 stock rapid-paste classification. C++ retains suffix bytes through an observed
-command root; broader key tables and paste heuristics remain outside this subset.
+command root; repeat behavior, mouse keys, and paste heuristics remain outside this subset.
 
 Hook-array storage references `options.c` and `cmd-set-option.c` at the pinned
 tmux 3.4 and 3.7 revisions above. Numeric iteration, first-free append,
@@ -359,3 +359,19 @@ Both C++ adapters use the existing captured target and format catalogs before
 calling the literal native rename operations. Real tmux 3.4/3.7 comparisons
 cover a noncurrent shared window, its targeted hook owner, original replacement
 arguments, and the caller's unchanged command context.
+
+Runtime key tables reference `key-bindings.c`, `server-client.c`, `cmd-send-keys.c`,
+`cmd-queue.c`, and `cmd-attach-session.c` at the tmux 3.4/3.7 revisions above.
+The C++ implementation retains named table objects separately from client
+selections and shares immutable admitted bodies. Initial root preserves the
+table-lifetime consequence of unsupported mouse defaults without installing
+those bindings. Mode injection captures the effective client separately from
+queue ownership, input ownership, and resolved pane membership. Source-file
+depth remains a C++ resource constraint across inserted binding bodies.
+
+Stock key adapters reference `cmd-bind-key.c`, `cmd-unbind-key.c`,
+`cmd-list-keys.c`, and `cmd-switch-client.c` at those revisions and retain the
+applicable permission notices. The shared key-name parser references
+`key-string.c`, restricted to identities produced by the current C++ decoder.
+Whole/table inspection uses a declared stdout and ordering adaptation; repeat,
+mouse, note-only, quiet-unbind, and singleton-selector semantics are excluded.

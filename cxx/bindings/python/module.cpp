@@ -185,6 +185,17 @@ NB_MODULE(_native, module) {
                 return values;
             },
             docs::command_snapshot_arguments);
+    nb::class_<tmux_cxx::KeyBindingSnapshot>(module, "KeyBindingSnapshot", docs::key_binding_type)
+        .def_ro("key", &tmux_cxx::KeyBindingSnapshot::key, docs::key_binding_key)
+        .def_ro("note", &tmux_cxx::KeyBindingSnapshot::note, docs::key_binding_note)
+        .def_ro("commands", &tmux_cxx::KeyBindingSnapshot::commands, docs::key_binding_commands);
+    nb::class_<tmux_cxx::KeyTableSnapshot>(module, "KeyTableSnapshot", docs::key_table_type)
+        .def_ro("name", &tmux_cxx::KeyTableSnapshot::name, docs::key_table_name)
+        .def_ro("bindings", &tmux_cxx::KeyTableSnapshot::bindings, docs::key_table_bindings);
+    nb::class_<tmux_cxx::KeyTablesSnapshot>(module, "KeyTablesSnapshot", docs::key_tables_type)
+        .def_ro("server_instance", &tmux_cxx::KeyTablesSnapshot::server_instance,
+                docs::key_tables_server_instance)
+        .def_ro("tables", &tmux_cxx::KeyTablesSnapshot::tables, docs::key_tables_tables);
     nb::class_<tmux_cxx::HookMemberSnapshot>(module, "HookMemberSnapshot", docs::hook_member_type)
         .def_ro("index", &tmux_cxx::HookMemberSnapshot::index, docs::hook_member_index)
         .def_ro("commands", &tmux_cxx::HookMemberSnapshot::commands, docs::hook_member_commands);
@@ -593,6 +604,40 @@ NB_MODULE(_native, module) {
                 docs::stock_connection_compatibility_limitations);
     nb::class_<ServerConnection>(module, "ServerConnection")
         .def(nb::init<std::string>(), nb::arg("socket"), docs::connection)
+        .def(
+            "bind_key", /** @copybrief tmux_cxx::ServerConnection::bind_key */
+            [](ServerConnection &self, std::string table, std::string key, std::string command_text,
+               std::optional<std::string> note) {
+                unwrap(self.bind_key(std::move(table), std::move(key), std::move(command_text),
+                                     std::move(note)));
+            },
+            nb::arg("table"), nb::arg("key"), nb::arg("command_text"), nb::arg("note") = nb::none(),
+            docs::bind_key, nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "unbind_key", /** @copybrief tmux_cxx::ServerConnection::unbind_key */
+            [](ServerConnection &self, std::string table, std::string key) {
+                return unwrap(self.unbind_key(std::move(table), std::move(key)));
+            },
+            nb::arg("table"), nb::arg("key"), docs::unbind_key,
+            nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "remove_key_table", /** @copybrief tmux_cxx::ServerConnection::remove_key_table */
+            [](ServerConnection &self, std::string table) {
+                return unwrap(self.remove_key_table(std::move(table)));
+            },
+            nb::arg("table"), docs::remove_key_table, nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "key_tables", /** @copybrief tmux_cxx::ServerConnection::key_tables */
+            [](ServerConnection &self) { return unwrap(self.key_tables()); }, docs::key_tables,
+            nb::call_guard<nb::gil_scoped_release>())
+        .def(
+            "select_client_key_table",
+            /** @copybrief tmux_cxx::ServerConnection::select_client_key_table */
+            [](ServerConnection &self, std::uint64_t client, std::string table) {
+                unwrap(self.select_client_key_table(ClientId{client}, std::move(table)));
+            },
+            nb::arg("client"), nb::arg("table"), docs::select_client_key_table,
+            nb::call_guard<nb::gil_scoped_release>())
         .def(
             "set_hook", /** @copybrief tmux_cxx::ServerConnection::set_hook */
             [](ServerConnection &self, tmux_cxx::HookOwner owner, std::string name,

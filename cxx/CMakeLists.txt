@@ -173,7 +173,12 @@ set_target_properties(tmux_cxx_tmux_protocol PROPERTIES EXPORT_NAME tmux_protoco
 tmux_cxx_target(tmux_cxx_tmux_protocol)
 
 add_library(tmux_cxx_connection STATIC
-  src/key_table/key_name.cpp
+  src/key_table/key_name.cpp src/key_table/key_table_native_codec.cpp
+  src/key_table/operations/bind_key_native_adapter.cpp
+  src/key_table/operations/unbind_key_native_adapter.cpp
+  src/key_table/operations/remove_key_table_native_adapter.cpp
+  src/key_table/operations/read_key_tables_native_adapter.cpp
+  src/client/operations/select_client_key_table_native_adapter.cpp
   src/hook/hook_native_codec.cpp
   src/hook/operations/set_hook_native_adapter.cpp
   src/hook/operations/append_hook_native_adapter.cpp
@@ -346,8 +351,17 @@ add_library(tmux_cxx_server STATIC
   src/pane/operations/list_panes_command.cpp
   src/client/operations/display_message_command.cpp
   src/commands/register_option_commands.cpp src/commands/set_option_command.cpp
+  src/key_table/key_table.cpp src/key_table/server_key_tables.cpp
+  src/key_table/register_operations.cpp src/key_table/register_commands.cpp
+  src/key_table/operations/bind_key.cpp src/key_table/operations/unbind_key.cpp
+  src/key_table/operations/remove_key_table.cpp src/key_table/operations/read_key_tables.cpp
+  src/key_table/operations/bind_key_command.cpp src/key_table/operations/unbind_key_command.cpp
+  src/key_table/operations/list_keys_command.cpp
+  src/client/operations/select_client_key_table.cpp
+  src/client/operations/select_client_key_table_command.cpp
+  src/client/client_key_binding.cpp
   src/key_table/single_byte_key_parser.cpp
-  src/key_table/key_table_catalog.cpp src/key_table/key_binding_registry.cpp
+  src/key_table/default_key_binding_catalog.cpp src/key_table/key_binding_registry.cpp
   src/option/option_catalog.cpp src/option/option_table.cpp
   src/hook/hook_table.cpp
   src/hook/hook_catalog.cpp src/hook/server_hook_tables.cpp
@@ -490,6 +504,7 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
       include/tmux_cxx/server/startup_configuration_snapshot.hpp
       include/tmux_cxx/hook/hook_owner.hpp
       include/tmux_cxx/hook/hook_table_snapshot.hpp
+      include/tmux_cxx/key_table/key_tables_snapshot.hpp
       include/tmux_cxx/commands/command_snapshot.hpp
       include/tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp
       include/tmux_cxx/session/session_event_stream.hpp
@@ -528,6 +543,7 @@ if(TMUX_CXX_BUILD_NODE_BINDING)
       include/tmux_cxx/server/startup_configuration_snapshot.hpp
       include/tmux_cxx/hook/hook_owner.hpp
       include/tmux_cxx/hook/hook_table_snapshot.hpp
+      include/tmux_cxx/key_table/key_tables_snapshot.hpp
       include/tmux_cxx/commands/command_snapshot.hpp
       include/tmux_cxx/protocol/tmux/stock_connection_compatibility.hpp
       include/tmux_cxx/session/session_event_stream.hpp
@@ -668,8 +684,10 @@ if(BUILD_TESTING)
     tests/cpp/session_commands_test.cpp
     tests/cpp/control_channel_test.cpp
     tests/cpp/key_table_test.cpp
-    tests/cpp/key_name_test.cpp
     tests/cpp/default_key_bindings_test.cpp
+    tests/cpp/runtime_key_tables_test.cpp tests/cpp/runtime_key_routing_test.cpp
+    tests/cpp/key_name_test.cpp tests/cpp/key_table_native_test.cpp
+    tests/cpp/key_table_commands_test.cpp
     tests/cpp/terminal_key_decoder_test.cpp
     tests/cpp/copy_mode_test.cpp
     tests/cpp/pane_copy_mode_test.cpp
@@ -739,7 +757,8 @@ if(BUILD_TESTING)
     add_test(NAME python-server COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-server"
       "${CMAKE_SOURCE_DIR}/tests/integration/test_server.py"
-      "${CMAKE_SOURCE_DIR}/tests/integration/test_hooks.py")
+      "${CMAKE_SOURCE_DIR}/tests/integration/test_hooks.py"
+      "${CMAKE_SOURCE_DIR}/tests/integration/test_key_tables.py")
     add_test(NAME python-shared-server COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-shared"
       "${CMAKE_SOURCE_DIR}/tests/integration/test_shared_server.py")
@@ -800,6 +819,15 @@ if(BUILD_TESTING)
     add_test(NAME python-stock-command-queues COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-queues"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_command_queues.py")
+    add_test(NAME python-stock-key-tables COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-keys" -m "not slow"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_key_table_commands.py")
+    add_test(NAME python-stock-key-reference COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-key-reference" -m slow
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_key_table_commands.py")
+    set_tests_properties(python-stock-key-reference PROPERTIES
+      ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     add_test(NAME python-stock-hooks COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-hooks" -m "not slow"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_hook_commands.py")
@@ -887,6 +915,7 @@ if(BUILD_TESTING)
       python-async-server python-async-native-requests
       python-stock-commands python-stock-reads python-stock-command-queues python-stock-source-files
       python-stock-hooks
+      python-stock-key-tables
       python-startup-configuration
       python-stock-session-lifecycle python-stock-copy-mode
       python-layout-cycle-clients python-pane-zoom-clients

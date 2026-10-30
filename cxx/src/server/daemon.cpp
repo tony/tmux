@@ -291,7 +291,7 @@ void flush_connection_output(AcceptedConnection &connection) {
 
 /** @brief Adopt a same-user socket with nonblocking IO under the connection bound. */
 bool adopt_connection(OwnedFd accepted_socket_owner, AcceptedProtocol accepted_protocol,
-                      Server &server, const key_table::KeyTableCatalog &key_tables,
+                      Server &server, const key_table::DefaultKeyBindingCatalog &key_tables,
                       std::vector<AcceptedConnection> &connections) {
     const auto accepted_socket = accepted_socket_owner.get();
     ucred peer_credential{};
@@ -323,7 +323,7 @@ bool adopt_connection(OwnedFd accepted_socket_owner, AcceptedProtocol accepted_p
 
 /** @brief Accept one peer through the same admission path used by inherited first clients. */
 void accept_connection(int listening_socket, AcceptedProtocol accepted_protocol, Server &server,
-                       const key_table::KeyTableCatalog &key_tables,
+                       const key_table::DefaultKeyBindingCatalog &key_tables,
                        std::vector<AcceptedConnection> &connections) {
     OwnedFd accepted_socket(
         ::accept4(listening_socket, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
@@ -466,7 +466,7 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
     std::vector<AcceptedConnection> connections;
     if (initial_stock_socket.get() >= 0) {
         if (!adopt_connection(std::move(initial_stock_socket), AcceptedProtocol::stock_tmux, server,
-                              api_catalogs.key_tables, connections))
+                              api_catalogs.default_key_bindings, connections))
             throw std::runtime_error("cannot adopt initial stock client");
         if (::prctl(PR_SET_PDEATHSIG, 0) < 0)
             throw std::runtime_error("cannot commit persistent daemon ownership");
@@ -739,11 +739,11 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
             resume_native_replies(server, connections);
         if ((poll_descriptors[0].revents & POLLIN) != 0) {
             accept_connection(stock_listener.descriptor(), AcceptedProtocol::stock_tmux, server,
-                              api_catalogs.key_tables, connections);
+                              api_catalogs.default_key_bindings, connections);
         }
         if ((poll_descriptors[1].revents & POLLIN) != 0) {
             accept_connection(native_listener.descriptor(), AcceptedProtocol::native_api, server,
-                              api_catalogs.key_tables, connections);
+                              api_catalogs.default_key_bindings, connections);
         }
     }
     const auto stopped = server.shutdown();

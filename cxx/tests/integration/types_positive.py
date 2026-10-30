@@ -16,6 +16,9 @@ from tmux_cxx import (
     HookOwner,
     HookScope,
     HookTableSnapshot,
+    KeyBindingSnapshot,
+    KeyTableSnapshot,
+    KeyTablesSnapshot,
     NativeRequestEffects,
     PaneResizeDirection,
     PaneSnapshot,
@@ -63,6 +66,17 @@ async def consume_session_events(client: ServerConnection) -> None:
 
 def consumer(client: ServerConnection) -> SessionSnapshot:
     """Exercise typed snapshots, raw bytes, identities, and mutations without coercion."""
+    client.bind_key("typed", "a", "set-buffer typed")
+    client.bind_key("typed", "b", "set-buffer typed", note="description")
+    key_tables: KeyTablesSnapshot = client.key_tables()
+    key_table: KeyTableSnapshot = key_tables.tables[0]
+    key_binding: KeyBindingSnapshot = key_table.bindings[0]
+    key_note: str | None = key_binding.note
+    key_arguments: list[bytes] = key_binding.commands[0].arguments
+    key_removed: bool = client.unbind_key("typed", "a")
+    key_table_removed: bool = client.remove_key_table("typed")
+    client.select_client_key_table(1, "root")
+    del key_note, key_arguments, key_removed, key_table_removed
     hook_owner: HookOwner = SessionHooks(1)
     client.set_hook(hook_owner, "session-renamed", None)
     hook_index: int = client.append_hook(hook_owner, "session-renamed", "")
@@ -218,6 +232,13 @@ async def async_consumer(client: AsyncServerConnection) -> SessionSnapshot:
     """
     Check awaited snapshots and mutations against the complete compiled native operation contract.
     """
+    await client.bind_key("typed", "a", "set-buffer typed", note=None)
+    key_tables: KeyTablesSnapshot = await client.key_tables()
+    key_note: str | None = key_tables.tables[0].bindings[0].note
+    key_removed: bool = await client.unbind_key("typed", "a")
+    table_removed: bool = await client.remove_key_table("typed")
+    await client.select_client_key_table(1, "root")
+    del key_note, key_removed, table_removed
     startup: StartupConfigurationSnapshot = await client.startup_configuration()
     startup_phase: StartupConfigurationPhase = startup.phase
     del startup_phase

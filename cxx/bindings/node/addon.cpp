@@ -81,7 +81,7 @@ using NodeOperationValue = std::variant<
     tmux_cxx::WindowOptionsSnapshot, tmux_cxx::WindowZoomSnapshot, tmux_cxx::WindowLayoutSnapshot,
     tmux_cxx::PaneStatusSnapshot, tmux_cxx::CopyModeSnapshot,
     tmux_cxx::StartupConfigurationSnapshot, std::shared_ptr<tmux_cxx::SessionEventStream>,
-    tmux_cxx::HookTableSnapshot, std::uint32_t, bool, std::string>;
+    tmux_cxx::HookTableSnapshot, tmux_cxx::KeyTablesSnapshot, std::uint32_t, bool, std::string>;
 
 /** @brief Copy a hook owner as a discriminated value with exact bigint entity identities. */
 Napi::Object hook_owner_object(Napi::Env env, tmux_cxx::HookOwner owner) {
@@ -120,6 +120,41 @@ Napi::Object command_snapshot_object(Napi::Env env, const tmux_cxx::CommandSnaps
                       Napi::Buffer<char>::Copy(env, argument.data(), argument.size()));
     }
     object.Set("arguments", arguments);
+    return object;
+}
+
+/** @brief Copy one normalized key, optional note, and byte-preserving command body. */
+Napi::Object key_binding_object(Napi::Env env, const tmux_cxx::KeyBindingSnapshot &binding) {
+    auto object = Napi::Object::New(env);
+    object.Set("key", binding.key);
+    object.Set("note", env.Null());
+    if (binding.note)
+        object.Set("note", *binding.note);
+    auto commands = Napi::Array::New(env, binding.commands.size());
+    for (std::size_t index = 0; index < binding.commands.size(); ++index)
+        commands.Set(static_cast<std::uint32_t>(index),
+                     command_snapshot_object(env, binding.commands[index]));
+    object.Set("commands", commands);
+    return object;
+}
+
+/** @brief Copy currently named tables independently of server and client-retained lifetimes. */
+Napi::Object key_tables_object(Napi::Env env, const tmux_cxx::KeyTablesSnapshot &snapshot) {
+    auto object = Napi::Object::New(env);
+    object.Set("serverInstance", snapshot.server_instance);
+    auto tables = Napi::Array::New(env, snapshot.tables.size());
+    for (std::size_t index = 0; index < snapshot.tables.size(); ++index) {
+        const auto &table = snapshot.tables[index];
+        auto value = Napi::Object::New(env);
+        value.Set("name", table.name);
+        auto bindings = Napi::Array::New(env, table.bindings.size());
+        for (std::size_t binding = 0; binding < table.bindings.size(); ++binding)
+            bindings.Set(static_cast<std::uint32_t>(binding),
+                         key_binding_object(env, table.bindings[binding]));
+        value.Set("bindings", bindings);
+        tables.Set(static_cast<std::uint32_t>(index), value);
+    }
+    object.Set("tables", tables);
     return object;
 }
 
@@ -587,6 +622,8 @@ Napi::Value to_javascript(Napi::Env env, const NodeOperationValue &operation_val
     if (auto startup = std::get_if<tmux_cxx::StartupConfigurationSnapshot>(&operation_value)) {
         return startup_configuration_object(env, *startup);
     }
+    if (auto tables = std::get_if<tmux_cxx::KeyTablesSnapshot>(&operation_value))
+        return key_tables_object(env, *tables);
     if (auto hooks = std::get_if<tmux_cxx::HookTableSnapshot>(&operation_value))
         return hook_table_object(env, *hooks);
     if (auto index = std::get_if<std::uint32_t>(&operation_value))
@@ -1078,6 +1115,12 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                 {
                     InstanceMethod("createSession", &NodeServerConnection::create_session),
                     InstanceMethod("sessions", &NodeServerConnection::sessions),
+                    InstanceMethod("bindKey", &NodeServerConnection::bind_key),
+                    InstanceMethod("unbindKey", &NodeServerConnection::unbind_key),
+                    InstanceMethod("removeKeyTable", &NodeServerConnection::remove_key_table),
+                    InstanceMethod("keyTables", &NodeServerConnection::key_tables),
+                    InstanceMethod("selectClientKeyTable",
+                                   &NodeServerConnection::select_client_key_table),
                     InstanceMethod("setHook", &NodeServerConnection::set_hook),
                     InstanceMethod("appendHook", &NodeServerConnection::append_hook),
                     InstanceMethod("setHookMember", &NodeServerConnection::set_hook_member),
@@ -1189,6 +1232,63 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                        return to_javascript(env, *to_node_result(std::move(**reply)), owner);
                    })
             .promise;
+    }
+    /** @copybrief tmux_cxx::ServerConnection::bind_key */
+    Napi::Value bind_key(const Napi::CallbackInfo &info) {
+        auto table = string_arg(info, 0);
+        auto key = string_arg(info, 1);
+        auto command_text = string_arg(info, 2);
+        auto note = info.Length() <= 3 || info[3].IsNull() || info[3].IsUndefined()
+                        ? std::optional<std::string>{}
+                        : std::optional{string_arg(info, 3)};
+        return queue_operation<tmux_cxx::BindKey>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::bind_key */
+            [table = std::move(table), key = std::move(key), command_text = std::move(command_text),
+             note = std::move(note)](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.bind_key(std::move(table), std::move(key),
+                                           std::move(command_text), std::move(note));
+            });
+    }
+    /** @copybrief tmux_cxx::ServerConnection::unbind_key */
+    Napi::Value unbind_key(const Napi::CallbackInfo &info) {
+        auto table = string_arg(info, 0);
+        auto key = string_arg(info, 1);
+        return queue_operation<tmux_cxx::UnbindKey>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::unbind_key */
+            [table = std::move(table),
+             key = std::move(key)](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.unbind_key(std::move(table), std::move(key));
+            });
+    }
+    /** @copybrief tmux_cxx::ServerConnection::remove_key_table */
+    Napi::Value remove_key_table(const Napi::CallbackInfo &info) {
+        auto table = string_arg(info, 0);
+        return queue_operation<tmux_cxx::RemoveKeyTable>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::remove_key_table */
+            [table = std::move(table)](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.remove_key_table(std::move(table));
+            });
+    }
+    /** @copybrief tmux_cxx::ServerConnection::key_tables */
+    Napi::Value key_tables(const Napi::CallbackInfo &info) {
+        return queue_operation<tmux_cxx::ReadKeyTables>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::key_tables */
+            [](tmux_cxx::ServerConnection &connection) { return connection.key_tables(); });
+    }
+    /** @copybrief tmux_cxx::ServerConnection::select_client_key_table */
+    Napi::Value select_client_key_table(const Napi::CallbackInfo &info) {
+        const auto client = tmux_cxx::ClientId{id_arg(info, 0)};
+        auto table = string_arg(info, 1);
+        return queue_operation<tmux_cxx::SelectClientKeyTable>(
+            info,
+            /** @copybrief tmux_cxx::ServerConnection::select_client_key_table */
+            [client, table = std::move(table)](tmux_cxx::ServerConnection &connection) mutable {
+                return connection.select_client_key_table(client, std::move(table));
+            });
     }
     /** @copybrief tmux_cxx::ServerConnection::set_hook */
     Napi::Value set_hook(const Napi::CallbackInfo &info) {

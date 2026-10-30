@@ -50,6 +50,28 @@ async function exerciseInstalledServer(): Promise<void> {
     assert(Buffer.isBuffer(assignedHook.members[0].commands[0].arguments[0]));
     const hookSignal = `installed-node-hook-${process.pid}`;
     await connection.setHook(hookOwner, "session-renamed", `wait-for -S ${hookSignal}`);
+    const keyTables = await connection.keyTables();
+    assert.equal(keyTables.serverInstance, owner);
+    const keyTable = keyTables.tables.find(
+      /** Read the runtime definition persisted by the installed Python consumer. */
+      (table) => table.name === "installed-keys",
+    );
+    assert(keyTable);
+    assert.equal(keyTable.bindings[0].note, outputToken === "node-current-pty" ? "python" : "node");
+    assert.deepEqual(
+      keyTable.bindings[0].commands[0].arguments.at(-1),
+      Buffer.from("installed bytes"),
+    );
+    await connection.bindKey(
+      "installed-keys",
+      "a",
+      "set-buffer -b key-result 'installed bytes'",
+      "node",
+    );
+    await connection.bindKey("installed-temporary-keys", "b", "set-buffer temporary");
+    await connection.bindKey("installed-temporary-keys", "c", "set-buffer retained");
+    assert.equal(await connection.unbindKey("installed-temporary-keys", "b"), true);
+    assert.equal(await connection.removeKeyTable("installed-temporary-keys"), true);
     await assert.rejects(
       connection.createSession("must-not-exist", undefined, {
         signal: AbortSignal.abort("before-admission"),

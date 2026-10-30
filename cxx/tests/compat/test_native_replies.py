@@ -466,6 +466,18 @@ def test_native_reply_rejects_untrusted_envelope(
         (64, "hook.append", 1, 1048576, b"x"),
         (64, "hook.append", 1, 1048576, struct.pack("<I", 256)),
         (66, "hook.remove_member", 1, 1048576, struct.pack("<H", 2)),
+        (69, "key.bind", 1, 2097152, b"extra"),
+        (70, "key.unbind", 1, 2097152, struct.pack("<H", 2)),
+        (71, "key_table.remove", 1, 2097152, struct.pack("<H", 2)),
+        (72, "key_table.list", 0, 2097152, native_bytes(b"3" * 32) + struct.pack("<I", 0)),
+        (
+            72,
+            "key_table.list",
+            0,
+            2097152,
+            native_bytes(b"2" * 32) + struct.pack("<I", 0) + b"extra",
+        ),
+        (73, "client.select_key_table", 1, 2097152, b"extra"),
     ],
     ids=[
         "create-invalid-utf8",
@@ -552,6 +564,12 @@ def test_native_reply_rejects_untrusted_envelope(
         "hook-append-truncated",
         "hook-append-impossible-index",
         "hook-member-invalid-boolean",
+        "key-bind-excess",
+        "key-unbind-invalid-boolean",
+        "key-table-remove-invalid-boolean",
+        "key-tables-wrong-owner",
+        "key-tables-excess",
+        "client-key-table-excess",
     ],
 )
 def test_native_success_payload_rejection_retains_context(
@@ -599,6 +617,16 @@ def test_native_success_payload_rejection_retains_context(
             with tmux_cxx.ServerConnection(str(endpoint)) as connection:
                 with pytest.raises(tmux_cxx.TmuxError) as failure:
                     match identity:
+                        case "key.bind":
+                            connection.bind_key("custom", "a", "set-buffer text")
+                        case "key.unbind":
+                            connection.unbind_key("custom", "a")
+                        case "key_table.remove":
+                            connection.remove_key_table("custom")
+                        case "key_table.list":
+                            connection.key_tables()
+                        case "client.select_key_table":
+                            connection.select_client_key_table(1, "custom")
                         case "server.startup_configuration":
                             connection.startup_configuration()
                         case "hook.list":

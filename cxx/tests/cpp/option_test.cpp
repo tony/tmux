@@ -1,6 +1,7 @@
 #include "client/client_key_input.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_registry.hpp"
+#include "key_table/server_key_tables.hpp"
 #include "protocol/native/framing.hpp"
 #include "protocol/native/operation_registry.hpp"
 #include "server/api_catalogs.hpp"
@@ -326,7 +327,7 @@ TEST(CommandRegistry, SetOptionChangesInteractivePrefixThroughTypedSessionOperat
     ASSERT_TRUE(input.append({old_prefix.data(), old_prefix.size()}));
     auto effect = input.route_pending(server, *client,
                                       {session->id, session->link, session->window, session->pane},
-                                      *prefix_keys, 262144, catalogs->key_tables);
+                                      *prefix_keys, 262144, ServerKeyTables::borrow(server));
     ASSERT_TRUE(effect);
     EXPECT_EQ(*effect, key_table::KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(server.panes(session->window)->size(), 1U);
@@ -335,7 +336,7 @@ TEST(CommandRegistry, SetOptionChangesInteractivePrefixThroughTypedSessionOperat
     ASSERT_TRUE(input.append({primary_prefix.data(), primary_prefix.size()}));
     effect = input.route_pending(server, *client,
                                  {session->id, session->link, session->window, session->pane},
-                                 *prefix_keys, 262144, catalogs->key_tables);
+                                 *prefix_keys, 262144, ServerKeyTables::borrow(server));
     ASSERT_TRUE(effect);
     EXPECT_EQ(*effect, key_table::KeyBindingEffect::client_commands_admitted);
     EXPECT_EQ(server.panes(session->window)->size(), 1U);
@@ -350,7 +351,7 @@ TEST(CommandRegistry, SetOptionChangesInteractivePrefixThroughTypedSessionOperat
     ASSERT_TRUE(input.append({secondary_prefix.data(), secondary_prefix.size()}));
     effect = input.route_pending(server, *client,
                                  {session->id, session->link, session->window, active->id},
-                                 *prefix_keys, 262144, catalogs->key_tables);
+                                 *prefix_keys, 262144, ServerKeyTables::borrow(server));
     ASSERT_TRUE(effect);
     EXPECT_EQ(*effect, key_table::KeyBindingEffect::client_commands_admitted);
     EXPECT_EQ(server.panes(session->window)->size(), 2U);

@@ -52,9 +52,10 @@ ClientCommandQueue::admit_key_commands(key_table::KeyBindingInvocation &invocati
         invocation.retry_key_on_backpressure = false;
         const auto &selection = invocation.selection;
         auto inserted = invocation.ordered_command->insert(
-            list,
-            {invocation.client, commands::CommandTarget{selection.session, selection.window_link,
-                                                        selection.window, selection.pane}});
+            list, {invocation.client ? invocation.client : invocation.command_client,
+                   commands::CommandTarget{selection.session, selection.window_link,
+                                           selection.window, selection.pane},
+                   invocation.ordered_command->context.source_depth});
         if (!inserted)
             return std::unexpected(inserted.error());
         if (client) {

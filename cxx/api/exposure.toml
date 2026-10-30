@@ -1,6 +1,74 @@
 schema = 3
 
 [[operations]]
+type = "BindKey"
+header = "key_table/operations/bind_key.hpp"
+method = "bind_key"
+node = "bindKey"
+id = 69
+identity = "key.bind"
+result = "void"
+parameters = [{ name = "table", kind = "text" }, { name = "key", kind = "text" }, { name = "command_text", node = "commandText", kind = "text" }, { name = "note", kind = "optional_text", default = "nullopt" }]
+
+[[operations]]
+type = "UnbindKey"
+header = "key_table/operations/unbind_key.hpp"
+method = "unbind_key"
+node = "unbindKey"
+id = 70
+identity = "key.unbind"
+result = "boolean"
+parameters = [{ name = "table", kind = "text" }, { name = "key", kind = "text" }]
+
+[[operations]]
+type = "RemoveKeyTable"
+header = "key_table/operations/remove_key_table.hpp"
+method = "remove_key_table"
+node = "removeKeyTable"
+id = 71
+identity = "key_table.remove"
+result = "boolean"
+parameters = [{ name = "table", kind = "text" }]
+
+[[operations]]
+type = "ReadKeyTables"
+header = "key_table/operations/read_key_tables.hpp"
+method = "key_tables"
+node = "keyTables"
+id = 72
+identity = "key_table.list"
+result = "key_tables"
+parameters = []
+
+[[operations]]
+type = "SelectClientKeyTable"
+header = "client/operations/select_client_key_table.hpp"
+method = "select_client_key_table"
+node = "selectClientKeyTable"
+id = 73
+identity = "client.select_key_table"
+result = "void"
+parameters = [{ name = "client", kind = "client_id" }, { name = "table", kind = "text" }]
+
+[[snapshots]]
+type = "KeyBindingSnapshot"
+header = "key_table/key_tables_snapshot.hpp"
+prefix = "key_binding"
+fields = [{ name = "key", kind = "text" }, { name = "note", kind = "optional_text" }, { name = "commands", kind = "commands" }]
+
+[[snapshots]]
+type = "KeyTableSnapshot"
+header = "key_table/key_tables_snapshot.hpp"
+prefix = "key_table"
+fields = [{ name = "name", kind = "text" }, { name = "bindings", kind = "key_bindings" }]
+
+[[snapshots]]
+type = "KeyTablesSnapshot"
+header = "key_table/key_tables_snapshot.hpp"
+prefix = "key_tables"
+fields = [{ name = "server_instance", node = "serverInstance", kind = "text" }, { name = "tables", kind = "key_table_entries" }]
+
+[[operations]]
 type = "SetHook"
 header = "hook/operations/set_hook.hpp"
 method = "set_hook"

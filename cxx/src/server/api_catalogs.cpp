@@ -11,6 +11,8 @@
 #include "commands/register_option_commands.hpp"
 #include "configuration/source_file_command.hpp"
 #include "key_table/key_binding_registry.hpp"
+#include "key_table/register_commands.hpp"
+#include "key_table/register_operations.hpp"
 #include "pane/pane_hooks.hpp"
 #include "pane/register_commands.hpp"
 #include "pane/register_key_bindings.hpp"
@@ -75,6 +77,8 @@ Result<ServerApiCatalogs> build_server_api_catalogs() {
     }
     if (auto registration = register_hook_operations(native_registry); !registration)
         return std::unexpected(registration.error());
+    if (auto registration = register_key_table_operations(native_registry); !registration)
+        return std::unexpected(registration.error());
     auto native_operations = std::move(native_registry).freeze(protocol::native::api_operations());
     if (!native_operations) {
         return std::unexpected(native_operations.error());
@@ -108,6 +112,8 @@ Result<ServerApiCatalogs> build_server_api_catalogs() {
     if (auto registration = register_window_link_commands(command_registry); !registration) {
         return std::unexpected(registration.error());
     }
+    if (auto registration = register_key_table_commands(command_registry); !registration)
+        return std::unexpected(registration.error());
     auto command_catalog = std::move(command_registry).freeze(*native_operations, *client_actions);
     if (!command_catalog) {
         return std::unexpected(command_catalog.error());

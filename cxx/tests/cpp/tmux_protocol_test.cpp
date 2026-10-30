@@ -87,7 +87,7 @@ TEST(TmuxProtocol, AcceptedFullCatalogFitsNativeReport) {
             SCOPED_TRACE(profile.name);
             SCOPED_TRACE(static_cast<int>(mode));
             const auto report = assess_accepted_client_compatibility(
-                profile, mode, catalogs->stock_commands, catalogs->key_tables);
+                profile, mode, catalogs->stock_commands, catalogs->default_key_bindings);
             SCOPED_TRACE(report.limitations.size());
             native::NativePayloadWriter writer;
             ASSERT_NO_THROW(writer.stock_compatibility(report));
@@ -269,7 +269,7 @@ TEST(TmuxProtocol, SessionDepartureSelectsExitWithoutChangingExplicitDetach) {
             const std::vector<std::string> arguments{"attach-session", "-t", "departure"};
             const auto frames = exchange.begin_command(identification, arguments);
             ASSERT_TRUE(frames);
-            AcceptedClientProtocol protocol(*client, catalogs->key_tables);
+            AcceptedClientProtocol protocol(*client, catalogs->default_key_bindings);
             control::CommandSequence sequence;
             for (const auto &frame : *frames) {
                 std::vector<posix::OwnedFd> transferred;
@@ -410,7 +410,7 @@ TEST_P(ControlAttachmentDeparture, DrainsFinalRecordsBeforeExit) {
                  : std::vector<std::string>{"list-sessions"};
     const auto frames = exchange.begin_command(identification, arguments);
     ASSERT_TRUE(frames);
-    AcceptedClientProtocol protocol(*client, catalogs->key_tables);
+    AcceptedClientProtocol protocol(*client, catalogs->default_key_bindings);
     control::CommandSequence sequence;
     for (const auto &frame : *frames) {
         std::vector<posix::OwnedFd> transferred;
@@ -510,7 +510,7 @@ TEST(TmuxProtocol, EmptyStartupArgumentsRunDefaultWithoutChangingBlankControlInp
             StockCommandExchange exchange(profile);
             const auto frames = exchange.begin_command(identification, {});
             ASSERT_TRUE(frames);
-            AcceptedClientProtocol protocol(*client, catalogs->key_tables);
+            AcceptedClientProtocol protocol(*client, catalogs->default_key_bindings);
             control::CommandSequence sequence;
             Bytes replies;
             for (const auto &frame : *frames) {
@@ -580,7 +580,7 @@ TEST(TmuxProtocol, ExitInputCancelsReadyStartupBeforeSuffix) {
                                                  "kill-session", "-t",           "retained"};
         const auto frames = exchange.begin_command(identification, arguments);
         ASSERT_TRUE(frames);
-        AcceptedClientProtocol protocol(*client, catalogs->key_tables);
+        AcceptedClientProtocol protocol(*client, catalogs->default_key_bindings);
         control::CommandSequence sequence;
         for (const auto &frame : *frames) {
             std::vector<posix::OwnedFd> transferred;
@@ -812,7 +812,7 @@ TEST(TmuxProtocol, CompatibilitySeparatesEvidenceFromReleaseClaims) {
                   "layout_requests_validate_before_effects", "zoom_resize_commits_final_geometry",
                   "hook_assignments_validate_before_effects", "pane_exit_keeps_surviving_zoom",
                   "hook_inspection_uses_modern_escaping", "pane_hook_formats_include_window",
-                  "copy_keys_store_server_buffer"}));
+                  "key_inspection_uses_stdout", "copy_keys_store_server_buffer"}));
     EXPECT_FALSE(report.evidence.empty());
 
     const auto control = TmuxCompatibilityPolicy{}.assess(

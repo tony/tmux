@@ -1,5 +1,6 @@
 #include "client/stock_client_lifecycle.hpp"
 #include "key_table/key_binding.hpp"
+#include "key_table/server_key_tables.hpp"
 #include "server/api_catalogs.hpp"
 #include "support/client_commands.hpp"
 #include "support/control_client.hpp"
@@ -21,8 +22,8 @@ TEST(DefaultKeyBindings, SplitRunsThroughCommandQueue) {
         .server = server,
         .client = *client,
         .selection = {session->id, session->link, session->window, session->pane}};
-    const auto result = ServerApiCatalogs::borrow(server).key_tables.invoke(
-        "prefix", key_table::KeyCode{'%'}, invocation);
+    const auto result =
+        ServerKeyTables::borrow(server).invoke("prefix", key_table::KeyCode{'%'}, invocation);
     ASSERT_TRUE(result && *result);
     EXPECT_EQ(**result, key_table::KeyBindingEffect::client_commands_admitted);
     EXPECT_EQ(server.panes(session->window)->size(), 1U);
@@ -46,8 +47,8 @@ TEST(DefaultKeyBindings, SendPrefixUsesCopyMode) {
         .server = server,
         .client = *client,
         .selection = {session->id, session->link, session->window, session->pane}};
-    const auto result = ServerApiCatalogs::borrow(server).key_tables.invoke(
-        "prefix", key_table::control_key('b'), invocation);
+    const auto result =
+        ServerKeyTables::borrow(server).invoke("prefix", key_table::control_key('b'), invocation);
     ASSERT_TRUE(result && *result);
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     const auto mode = server.copy_mode(session->pane);
@@ -67,11 +68,11 @@ TEST(DefaultKeyBindings, DetachPreservesReadyCommandTail) {
         .server = server,
         .client = *client,
         .selection = {session->id, session->link, session->window, session->pane}};
-    const auto &catalogs = ServerApiCatalogs::borrow(server);
-    ASSERT_TRUE(catalogs.key_tables.invoke("prefix", key_table::KeyCode{'d'}, invocation));
+    ASSERT_TRUE(
+        ServerKeyTables::borrow(server).invoke("prefix", key_table::KeyCode{'d'}, invocation));
     EXPECT_FALSE(StockClientLifecycle::detach_requested(server, *client));
     const auto tail = commands::CommandList::from_control_text(
-        catalogs.stock_commands, "display-message -p '#{session_name}'");
+        ServerApiCatalogs::borrow(server).stock_commands, "display-message -p '#{session_name}'");
     ASSERT_TRUE(tail);
     const auto queue = ClientCommandQueue::borrow(server, *client);
     ASSERT_TRUE(queue);

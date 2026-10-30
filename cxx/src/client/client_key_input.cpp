@@ -14,11 +14,18 @@ void ClientKeyInput::clear() noexcept {
     queued_keys_.clear();
     admitted_bytes_ = 0;
     decoder_.consume();
-    prefix_pending_ = false;
+    selected_table_.reset();
     failed_action_consumed_ = false;
     command_completion_.reset();
     command_progress_deferred_ = false;
     blocked_key_charge_.reset();
+}
+
+void ClientKeyInput::select_table(std::shared_ptr<key_table::KeyTable> table) noexcept {
+    selected_table_ = std::move(table);
+}
+const key_table::KeyTable *ClientKeyInput::selected_table() const noexcept {
+    return selected_table_.get();
 }
 
 void ClientKeyInput::consume(std::size_t bytes) {
@@ -105,7 +112,7 @@ ClientKeyInput::next_key_deadline(bool prompt_active) const {
 Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
     Server &server, ClientId client, ClientSelection selection,
     const SessionPrefixKeys &prefix_keys, std::optional<std::size_t> program_input_capacity,
-    const key_table::KeyTableCatalog &key_tables, std::string_view pane_table,
+    ServerKeyTables &key_tables, std::string_view pane_table,
     TerminalKeyDecoder::Clock::time_point now, commands::CommandInvocation *ordered_command,
     std::size_t byte_limit) {
     failed_action_consumed_ = false;
@@ -170,29 +177,12 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
             }
             continue;
         }
-        if (!prefix_pending_ && decoded.key && prefix_keys.contains(*decoded.key)) {
-            --remaining_routing_steps_;
-            consume_key(decoded.byte_count);
-            prefix_pending_ = true;
-            continue;
-        }
-        const bool was_prefix = prefix_pending_;
-        const auto selected_table = was_prefix ? prefix_table : pane_table;
-        prefix_pending_ = false;
         key_table::KeyBindingInvocation invocation{server, client, selection};
         invocation.ordered_command = ordered_command;
-        Result<std::optional<key_table::KeyBindingEffect>> binding =
-            std::optional<key_table::KeyBindingEffect>{};
-        if (decoded.key) {
-            binding = key_tables.invoke(selected_table, *decoded.key, invocation);
-            if (binding && !*binding && was_prefix) {
-                binding = key_tables.invoke(root_table, *decoded.key, invocation);
-            }
-        }
+        auto binding = route_binding(key_tables, prefix_keys, decoded.key, pane_table, invocation);
         if (!binding) {
             if (binding.error().code == TmuxErrorCode::backpressure &&
                 invocation.retry_key_on_backpressure) {
-                prefix_pending_ = was_prefix;
                 return key_table::KeyBindingEffect::client_selection_unchanged;
             }
             --remaining_routing_steps_;
@@ -203,11 +193,8 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
         if (*binding) {
             --remaining_routing_steps_;
             consume_key(decoded.byte_count);
-            return **binding;
-        }
-        if (was_prefix || pane_table != root_table) {
-            --remaining_routing_steps_;
-            consume_key(decoded.byte_count);
+            if (**binding != key_table::KeyBindingEffect::client_selection_unchanged)
+                return **binding;
             continue;
         }
         std::size_t passthrough_bytes = decoded.byte_count;
@@ -218,7 +205,7 @@ Result<key_table::KeyBindingEffect> ClientKeyInput::route_pending(
                 const auto byte = static_cast<unsigned char>(pending_bytes_[passthrough_bytes]);
                 const auto candidate = key_table::KeyCode{byte};
                 if (byte >= 0x80U || byte == 0x1bU || prefix_keys.contains(candidate) ||
-                    key_tables.contains(root_table, candidate)) {
+                    selected_table_->contains(candidate)) {
                     break;
                 }
                 ++passthrough_bytes;

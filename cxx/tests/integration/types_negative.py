@@ -10,6 +10,13 @@ from tmux_cxx import (
 
 def consumer(client: ServerConnection) -> None:
     """Require argument, return-assignment, and missing-export diagnostics."""
+    client.bind_key("typed", "x", b"set-buffer bytes")
+    client.bind_key("typed", "x", "set-buffer text", note=1)
+    client.select_client_key_table("not-a-client", "root")
+    wrong_key_table: str = client.key_tables()
+    wrong_key_arguments: list[str] = client.key_tables().tables[0].bindings[0].commands[0].arguments
+    client.key_tables().tables[0].bindings[0].note = "reassigned"
+    del wrong_key_table, wrong_key_arguments
     client.hooks(1)
     client.set_hook(SessionHooks(1), "session-renamed", b"bytes-are-not-command-text")
     client.set_hook_member(SessionHooks(1), "session-renamed", "zero", "")
@@ -86,6 +93,10 @@ async def async_consumer(client: AsyncServerConnection) -> None:
     Reject invalid awaited identities, option flags, and result assignments without widening the
     async facade.
     """
+    await client.bind_key("typed", "x", "set-buffer text", note=1)
+    await client.select_client_key_table("not-a-client", "root")
+    wrong_key_table: str = await client.key_tables()
+    del wrong_key_table
     await client.rename_session("not-an-id", "next")
     await client.wait_for_signal(1)
     await client.signal_wait_channel(1)

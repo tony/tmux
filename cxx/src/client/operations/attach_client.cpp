@@ -28,6 +28,9 @@ Result<ClientSnapshot> Server::attach_client(ClientId client, SessionId session)
         return std::unexpected(TmuxError{TmuxErrorCode::unsupported,
                                          "client has no attachable terminal or control route"});
     }
+    auto root = state_->key_tables.get_or_create("root");
+    if (!root)
+        return std::unexpected(root.error());
     if (client_state.terminal) {
         if (auto activation = client_state.terminal->activate(); !activation) {
             return std::unexpected(activation.error());
@@ -39,6 +42,7 @@ Result<ClientSnapshot> Server::attach_client(ClientId client, SessionId session)
             return std::unexpected(size_update.error());
         }
     }
+    client_state.key_input.select_table(std::move(*root));
     SessionActivity::record(*this, session);
     ClientActivity::record(*this, client);
     if (client_state.session == session) {

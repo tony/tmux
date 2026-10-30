@@ -5,7 +5,8 @@
 #include "commands/command_display.hpp"
 #include "commands/command_list.hpp"
 #include "commands/command_text.hpp"
-#include "key_table/key_table_catalog.hpp"
+#include "key_table/default_key_binding_catalog.hpp"
+#include "key_table/key_name.hpp"
 #include "protocol/native/framing.hpp"
 #include "terminal/terminal_key_decoder.hpp"
 #include "window/window_size.hpp"
@@ -13,8 +14,6 @@
 #include <tmux_cxx/protocol/tmux/protocol_quirk.hpp>
 
 #include <algorithm>
-#include <array>
-#include <charconv>
 #include <string>
 
 namespace tmux_cxx::protocol::tmux {
@@ -38,77 +37,12 @@ void append_catalog_line(StockConnectionCompatibility &report, std::string &note
     note += line;
 }
 
-/** @brief Render every unsigned key component without locale or signed conversion. */
-std::string hexadecimal(std::uint32_t value) {
-    std::array<char, 8> digits{};
-    const auto converted = std::to_chars(digits.data(), digits.data() + digits.size(), value, 16);
-    return {digits.data(), converted.ptr};
-}
-
-/** @brief Preserve unfamiliar keys and modifier bits without guessing their normalized meaning. */
-std::string unknown_key(key_table::KeyCode key) {
-    return "Key(0x" + hexadecimal(key.value) + ",modifiers=0x" +
-           hexadecimal(static_cast<std::uint8_t>(key.modifiers)) + ")";
-}
-
-/** @brief Name normalized modifiers, ASCII controls, Unicode scalars, and declared special keys. */
-std::string key_name(key_table::KeyCode key) {
-    auto modifiers = static_cast<std::uint8_t>(key.modifiers);
-    if ((modifiers & 0xf8U) != 0)
-        return unknown_key(key);
-    constexpr std::array named_keys{
-        std::pair{key_table::escape_key.value, std::string_view{"Escape"}},
-        std::pair{key_table::up_key.value, std::string_view{"Up"}},
-        std::pair{key_table::down_key.value, std::string_view{"Down"}},
-        std::pair{key_table::right_key.value, std::string_view{"Right"}},
-        std::pair{key_table::left_key.value, std::string_view{"Left"}},
-        std::pair{key_table::home_key.value, std::string_view{"Home"}},
-        std::pair{key_table::end_key.value, std::string_view{"End"}},
-        std::pair{key_table::page_up_key.value, std::string_view{"PageUp"}},
-        std::pair{key_table::page_down_key.value, std::string_view{"PageDown"}},
-        std::pair{std::uint32_t{9}, std::string_view{"Tab"}},
-        std::pair{std::uint32_t{13}, std::string_view{"Enter"}},
-        std::pair{std::uint32_t{32}, std::string_view{"Space"}},
-        std::pair{std::uint32_t{127}, std::string_view{"BSpace"}}};
-    std::string name;
-    for (const auto &[value, spelling] : named_keys) {
-        if (key.value == value) {
-            name = spelling;
-            break;
-        }
-    }
-    if (name.empty()) {
-        if (key.value < 32) {
-            modifiers |= static_cast<std::uint8_t>(key_table::KeyModifier::control);
-            if (key.value == 0)
-                name = "Space";
-            else if (key.value <= 26)
-                name.push_back(static_cast<char>('a' + key.value - 1));
-            else
-                name.push_back(static_cast<char>('@' + key.value));
-        } else if (key.value < 127) {
-            name.push_back(static_cast<char>(key.value));
-        } else if (key.value <= 0x10ffff && !(key.value >= 0xd800 && key.value <= 0xdfff)) {
-            name = "U+" + hexadecimal(key.value);
-        } else {
-            return unknown_key(key);
-        }
-    }
-    std::string prefix;
-    if ((modifiers & static_cast<std::uint8_t>(key_table::KeyModifier::control)) != 0)
-        prefix += "C-";
-    if ((modifiers & static_cast<std::uint8_t>(key_table::KeyModifier::meta)) != 0)
-        prefix += "M-";
-    if ((modifiers & static_cast<std::uint8_t>(key_table::KeyModifier::shift)) != 0)
-        prefix += "S-";
-    return prefix + name;
-}
 } // namespace
 
 StockConnectionCompatibility
 assess_accepted_client_compatibility(const TmuxProtocolProfile &profile, ConnectionMode mode,
                                      const commands::CommandCatalog &commands,
-                                     const key_table::KeyTableCatalog &keys,
+                                     const key_table::DefaultKeyBindingCatalog &keys,
                                      const StockConnectionCompatibility *previous) {
     auto report = TmuxCompatibilityPolicy{}.assess(
         profile, ProtocolDirection::stock_client_to_cxx_server, mode);
@@ -135,7 +69,8 @@ assess_accepted_client_compatibility(const TmuxProtocolProfile &profile, Connect
              * owner facts once. */
             [&report, &key_notes](const key_table::KeyBindingDescription &description) {
                 auto binding = "key " + std::string(description.table) + " " +
-                               key_name(description.key) + ": " + std::string(description.command);
+                               key_table::key_name(description.key) + ": " +
+                               std::string(description.command);
                 for (const auto argument : description.arguments)
                     binding += " " + commands::escape_argument(argument);
                 append_catalog_line(report, key_notes, binding);

@@ -17,6 +17,9 @@ from ._native import HookMemberSnapshot as HookMemberSnapshot
 from ._native import HookScope as HookScope
 from ._native import HookSnapshot as HookSnapshot
 from ._native import HookTableSnapshot as HookTableSnapshot
+from ._native import KeyBindingSnapshot as KeyBindingSnapshot
+from ._native import KeyTableSnapshot as KeyTableSnapshot
+from ._native import KeyTablesSnapshot as KeyTablesSnapshot
 from ._native import NativeRequestEffects as NativeRequestEffects
 from ._native import NativeRequestScope as NativeRequestScope
 from ._native import PaneHooks as PaneHooks
@@ -82,6 +85,9 @@ __all__ = [
     "HookScope",
     "HookSnapshot",
     "HookTableSnapshot",
+    "KeyBindingSnapshot",
+    "KeyTableSnapshot",
+    "KeyTablesSnapshot",
     "NativeRequestEffects",
     "NativeRequestScope",
     "PaneHooks",

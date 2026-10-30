@@ -2,7 +2,7 @@
 
 #include "commands/command.hpp"
 #include "commands/command_completion.hpp"
-#include "key_table/key_table_catalog.hpp"
+#include "key_table/key_table.hpp"
 #include "terminal/terminal_key_decoder.hpp"
 
 #include <tmux_cxx/identity.hpp>
@@ -11,18 +11,24 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace tmux_cxx {
 class Server;
+class ServerKeyTables;
 
 /** @brief Retain one client's pending prefix and bounded undecided terminal input. */
 class ClientKeyInput {
   public:
     /** @brief Discard departed input without reusing identities retained by old queue callbacks. */
     void clear() noexcept;
+    /** @brief Retain a selected table object independently of later name removal or recreation. */
+    void select_table(std::shared_ptr<key_table::KeyTable> table) noexcept;
+    /** @brief Borrow the selected object's identity for server-side removal and reset. */
+    const key_table::KeyTable *selected_table() const noexcept;
     /** @brief Decode and admit bounded keys before resolving their bindings or targets. */
     Result<void> admit_keys(Server &server, ClientId client,
                             TerminalKeyDecoder::Clock::time_point now);
@@ -56,13 +62,14 @@ class ClientKeyInput {
      * @details Ordered callers bound byte_limit to one contiguous admission batch.
      * Absent capacity discards unbound program bytes; zero capacity retains them for retry.
      */
-    Result<key_table::KeyBindingEffect> route_pending(
-        Server &server, ClientId client, ClientSelection selection,
-        const SessionPrefixKeys &prefix_keys, std::optional<std::size_t> program_input_capacity,
-        const key_table::KeyTableCatalog &key_tables, std::string_view pane_table = "root",
-        TerminalKeyDecoder::Clock::time_point now = TerminalKeyDecoder::Clock::now(),
-        commands::CommandInvocation *ordered_command = nullptr,
-        std::size_t byte_limit = maximum_pending_bytes);
+    Result<key_table::KeyBindingEffect>
+    route_pending(Server &server, ClientId client, ClientSelection selection,
+                  const SessionPrefixKeys &prefix_keys,
+                  std::optional<std::size_t> program_input_capacity, ServerKeyTables &key_tables,
+                  std::string_view pane_table = "root",
+                  TerminalKeyDecoder::Clock::time_point now = TerminalKeyDecoder::Clock::now(),
+                  commands::CommandInvocation *ordered_command = nullptr,
+                  std::size_t byte_limit = maximum_pending_bytes);
 
   private:
     /** @brief Identify decoded input whose bytes remain accessible to the client's prompt. */
@@ -80,6 +87,12 @@ class ClientKeyInput {
                                                      TerminalKeyDecoder::Clock::time_point now,
                                                      commands::CommandInvocation *ordered_command,
                                                      std::size_t byte_limit);
+    /** @brief Apply table selection, prefix precedence, and root fallback before admitting a
+     * matched body. */
+    Result<std::optional<key_table::KeyBindingEffect>>
+    route_binding(ServerKeyTables &tables, const SessionPrefixKeys &prefix_keys,
+                  std::optional<key_table::KeyCode> key, std::string_view pane_table,
+                  key_table::KeyBindingInvocation &invocation);
     /** @brief Consume exact recorded spans without resetting an incomplete suffix's decoder. */
     void consume(std::size_t bytes);
     /** @brief Retire cancelled admissions before their buffered bytes can be interpreted again. */
@@ -88,7 +101,8 @@ class ClientKeyInput {
     static constexpr std::size_t maximum_routing_steps = 64; ///< Decisions per client daemon turn.
     static constexpr std::string_view root_table = "root";   ///< Default passthrough table.
     static constexpr std::string_view prefix_table = "prefix"; ///< One-shot command table.
-    bool prefix_pending_ = false; ///< A consumed prefix selects the next one-shot command key.
+    std::shared_ptr<key_table::KeyTable>
+        selected_table_; ///< Selected identity, never a name alias.
     bool failed_action_consumed_ =
         false;                   ///< Distinguish consumed action failures from broken routes.
     TerminalKeyDecoder decoder_; ///< Front-token metadata retained independently of raw bytes.

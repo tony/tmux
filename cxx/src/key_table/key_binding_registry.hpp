@@ -1,6 +1,6 @@
 #pragma once
 
-#include "key_table/key_table_catalog.hpp"
+#include "key_table/default_key_binding_catalog.hpp"
 
 #include <concepts>
 
@@ -23,7 +23,7 @@ class KeyBindingRegistry {
         return add_registration(Binding::description);
     }
     /** @brief Parse canonical commands once before publishing immutable default tables. */
-    Result<KeyTableCatalog> freeze(const commands::CommandCatalog &commands) &&;
+    Result<DefaultKeyBindingCatalog> freeze(const commands::CommandCatalog &commands) &&;
 
   private:
     /** @brief Reject empty, duplicate, or late binding descriptions before storing them. */

@@ -461,8 +461,11 @@ through `ClientCommandQueue`. Navigation supplies no target flag; digits supply
 command execution. `ClientKeyInput` observes the admitted root and retains
 suffix input until its commands and inserted hooks finish. Waiting roots allow
 other clients and PTYs to progress; a prompt belonging to that root can still
-receive editing input. Runtime configurable key tables and migration of other
-direct bindings remain open.
+receive editing input. All supported defaults use retained command definitions.
+Runtime tables use the same admission path: replacement preserves bodies already
+admitted, and each later key resolves the current binding at its FIFO position.
+Custom bodies can select the next client table without losing that selection to
+the matched key's reset. Repeat timers, mouse bindings, and `Any` remain unsupported.
 
 Ordinary terminal keys enter the client's FIFO before binding or target lookup.
 Earlier commands and their descendants finish first; a matched command body

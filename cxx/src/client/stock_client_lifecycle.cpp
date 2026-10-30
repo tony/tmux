@@ -84,9 +84,14 @@ Result<ClientId> StockClientLifecycle::accept(Server &server) {
     if (server.state_->shutdown_attempted) {
         return std::unexpected(TmuxError{TmuxErrorCode::closed, "server is shutting down"});
     }
+    auto root = server.state_->key_tables.get_or_create("root");
+    if (!root)
+        return std::unexpected(root.error());
     const ClientId client_id{server.state_->next_client_identity++};
     const auto revision = ++server.state_->revision;
-    server.state_->clients.emplace(client_id, std::make_unique<Client>(client_id, revision));
+    auto client = std::make_unique<Client>(client_id, revision);
+    client->key_input.select_table(std::move(*root));
+    server.state_->clients.emplace(client_id, std::move(client));
     return client_id;
 }
 

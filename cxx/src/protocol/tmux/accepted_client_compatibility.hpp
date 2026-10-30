@@ -8,7 +8,7 @@ namespace commands {
 class CommandCatalog;
 }
 namespace key_table {
-class KeyTableCatalog;
+class DefaultKeyBindingCatalog;
 }
 namespace protocol::tmux {
 /** @brief Combine inbound protocol policy with frozen entity declarations and previously active
@@ -16,7 +16,7 @@ namespace protocol::tmux {
 StockConnectionCompatibility
 assess_accepted_client_compatibility(const TmuxProtocolProfile &profile, ConnectionMode mode,
                                      const commands::CommandCatalog &commands,
-                                     const key_table::KeyTableCatalog &keys,
+                                     const key_table::DefaultKeyBindingCatalog &keys,
                                      const StockConnectionCompatibility *previous = nullptr);
 } // namespace protocol::tmux
 } // namespace tmux_cxx

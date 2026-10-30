@@ -17,8 +17,16 @@
 
 namespace tmux_cxx {
 
-Server::State::State(ServerApiCatalogs catalogs) : api_catalogs(std::move(catalogs)) {}
+Server::State::State(ServerApiCatalogs catalogs)
+    : api_catalogs(std::move(catalogs)), key_tables(api_catalogs.default_key_bindings) {}
 Server::State::~State() = default;
+
+ServerKeyTables &ServerKeyTables::borrow(Server &server) noexcept {
+    return server.state_->key_tables;
+}
+const ServerKeyTables &ServerKeyTables::borrow(const Server &server) noexcept {
+    return server.state_->key_tables;
+}
 
 Server::Server() {
     auto catalogs = build_server_api_catalogs();

@@ -9,6 +9,7 @@
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_registry.hpp"
 #include "key_table/key_binding_registry.hpp"
+#include "key_table/server_key_tables.hpp"
 #include "pane/pane.hpp"
 #include "server/api_catalogs.hpp"
 #include "support/client_commands.hpp"
@@ -294,11 +295,12 @@ TEST(KeyBindingRegistry, PreparedArgumentsSurviveRepeatedExecution) {
     StoreProbeCommand::reads = 0;
     const auto catalog = std::move(registry).freeze(*command_catalog);
     ASSERT_TRUE(catalog);
+    ServerKeyTables runtime_tables(*catalog);
     EXPECT_EQ(StoreProbeCommand::reads, 1U);
     KeyBindingInvocation invocation{
         server, *client, {session->id, session->link, session->window, session->pane}};
     for (unsigned execution = 0; execution < 2; ++execution) {
-        const auto admitted = catalog->invoke("prefix", KeyCode{'s'}, invocation);
+        const auto admitted = runtime_tables.invoke("prefix", KeyCode{'s'}, invocation);
         ASSERT_TRUE(admitted && *admitted);
         EXPECT_EQ(**admitted, KeyBindingEffect::client_commands_admitted);
         EXPECT_FALSE(server.read_paste_buffer("prepared"));
@@ -323,11 +325,12 @@ TEST(ClientKeyInput, UnmatchedPrefixBindingRetriesRootTable) {
     const auto key_tables =
         std::move(registry).freeze(ServerApiCatalogs::borrow(server).stock_commands);
     ASSERT_TRUE(key_tables);
+    ServerKeyTables runtime_tables(*key_tables);
     ClientKeyInput input;
     ASSERT_TRUE(input.append("\x02x"));
     const auto effect = input.route_pending(
         server, *client, {session->id, session->link, session->window, session->pane},
-        default_prefixes, 0, *key_tables);
+        default_prefixes, 0, runtime_tables);
     ASSERT_TRUE(effect);
     EXPECT_EQ(*effect, KeyBindingEffect::client_commands_admitted);
     EXPECT_FALSE(server.read_paste_buffer("root-fallback"));
@@ -344,8 +347,7 @@ TEST(ClientKeyInput, NextPaneBindingPreservesSinglePane) {
     ASSERT_TRUE(client);
     KeyBindingInvocation invocation{
         server, *client, {session->id, session->link, session->window, session->pane}};
-    const auto effect =
-        ServerApiCatalogs::borrow(server).key_tables.invoke("prefix", KeyCode{'o'}, invocation);
+    const auto effect = ServerKeyTables::borrow(server).invoke("prefix", KeyCode{'o'}, invocation);
     ASSERT_TRUE(effect && *effect);
     EXPECT_EQ(**effect, KeyBindingEffect::client_commands_admitted);
     ASSERT_TRUE(test::advance_client_commands(server, *client));
@@ -366,6 +368,7 @@ TEST(ClientKeyInput, BindingBackpressurePreservesPrefixTable) {
     ASSERT_TRUE(registry.add<RetryablePrefixBinding>());
     const auto key_tables = std::move(registry).freeze(catalog);
     ASSERT_TRUE(key_tables);
+    ServerKeyTables runtime_tables(*key_tables);
     const auto queue = ClientCommandQueue::borrow(server, *client);
     ASSERT_TRUE(queue);
     const auto filler =
@@ -378,7 +381,7 @@ TEST(ClientKeyInput, BindingBackpressurePreservesPrefixTable) {
     ASSERT_TRUE(input.append("\x02r"));
     const ClientSelection selection{session->id, session->link, session->window, session->pane};
     const auto deferred =
-        input.route_pending(server, *client, selection, default_prefixes, 0, *key_tables);
+        input.route_pending(server, *client, selection, default_prefixes, 0, runtime_tables);
     ASSERT_TRUE(deferred);
     EXPECT_EQ(*deferred, KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), empty_capacity - 1);
@@ -386,7 +389,7 @@ TEST(ClientKeyInput, BindingBackpressurePreservesPrefixTable) {
     EXPECT_FALSE(server.read_paste_buffer("root-fallback"));
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     const auto retried =
-        input.route_pending(server, *client, selection, default_prefixes, 0, *key_tables);
+        input.route_pending(server, *client, selection, default_prefixes, 0, runtime_tables);
     ASSERT_TRUE(retried);
     EXPECT_EQ(*retried, KeyBindingEffect::client_commands_admitted);
     EXPECT_EQ(input.read_capacity(), empty_capacity);
@@ -411,6 +414,7 @@ TEST(ClientKeyInput, PostCreationFailurePreservesSuffixAndRunsOnce) {
     ASSERT_TRUE(registry.add<PostCreationFailureBinding>());
     const auto key_tables = std::move(registry).freeze(*command_catalog);
     ASSERT_TRUE(key_tables);
+    ServerKeyTables runtime_tables(*key_tables);
     ClientKeyInput input;
     const auto empty_capacity = input.read_capacity();
     constexpr std::string_view suffix = "retained\n";
@@ -421,7 +425,7 @@ TEST(ClientKeyInput, PostCreationFailurePreservesSuffixAndRunsOnce) {
     PostCreationFailureCommand::calls = 0;
     const ClientSelection selection{session->id, session->link, session->window, session->pane};
     const auto admitted =
-        input.route_pending(server, *client, selection, default_prefixes, 262144, *key_tables);
+        input.route_pending(server, *client, selection, default_prefixes, 262144, runtime_tables);
     ASSERT_TRUE(admitted);
     EXPECT_EQ(*admitted, KeyBindingEffect::client_commands_admitted);
     EXPECT_EQ(PostCreationFailureCommand::calls, 0U);
@@ -441,7 +445,7 @@ TEST(ClientKeyInput, PostCreationFailurePreservesSuffixAndRunsOnce) {
     EXPECT_EQ(server.sessions().front().link, session->link);
     EXPECT_EQ(server.sessions().front().pane, session->pane);
     const auto resumed =
-        input.route_pending(server, *client, selection, default_prefixes, 262144, *key_tables);
+        input.route_pending(server, *client, selection, default_prefixes, 262144, runtime_tables);
     ASSERT_TRUE(resumed);
     EXPECT_EQ(*resumed, KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(input.read_capacity(), empty_capacity);
@@ -470,13 +474,14 @@ TEST(ClientKeyInput, PermanentActionFailureConsumesOnlyFailedKey) {
     ASSERT_TRUE(registry.add<FailingCopyBinding>());
     const auto key_tables = std::move(registry).freeze(*command_catalog);
     ASSERT_TRUE(key_tables);
+    ServerKeyTables runtime_tables(*key_tables);
     ClientKeyInput input;
     const auto empty_capacity = input.read_capacity();
     ASSERT_TRUE(input.append("\x17\x1b[B"));
     FailProbeCommand::calls = 0;
     const ClientSelection selection{session->id, session->link, session->window, session->pane};
     const auto admitted = input.route_pending(server, *client, selection, default_prefixes, 0,
-                                              *key_tables, "copy-mode");
+                                              runtime_tables, "copy-mode");
     ASSERT_TRUE(admitted);
     EXPECT_EQ(*admitted, KeyBindingEffect::client_commands_admitted);
     EXPECT_EQ(input.read_capacity(), empty_capacity - 3);
@@ -495,7 +500,7 @@ TEST(ClientKeyInput, PermanentActionFailureConsumesOnlyFailedKey) {
     EXPECT_EQ(retained->display_revision, before->display_revision);
     EXPECT_EQ(retained->mode->lines, before->mode->lines);
     const auto suffix = input.route_pending(server, *client, selection, default_prefixes, 0,
-                                            *key_tables, "copy-mode");
+                                            runtime_tables, "copy-mode");
     EXPECT_TRUE(suffix);
     EXPECT_EQ(FailProbeCommand::calls, 1U);
     EXPECT_EQ(input.read_capacity(), empty_capacity);
@@ -685,31 +690,31 @@ TEST(ClientKeyInput, FragmentedPassthroughPreservesAtomicRawKeys) {
     const auto empty_capacity = input.read_capacity();
     ASSERT_TRUE(input.append("\xe4"));
     ASSERT_TRUE(input.route_pending(server, ClientId{1}, selection, default_prefixes, 2,
-                                    catalogs->key_tables, "root", start));
+                                    ServerKeyTables::borrow(server), "root", start));
     EXPECT_EQ(input.next_key_deadline(), start + 10ms);
     ASSERT_TRUE(input.append("\xb8\xad\x1b["));
     ASSERT_TRUE(input.route_pending(server, ClientId{1}, selection, default_prefixes, 2,
-                                    catalogs->key_tables, "root", start + 1ms));
+                                    ServerKeyTables::borrow(server), "root", start + 1ms));
     EXPECT_EQ(input.read_capacity(), empty_capacity - 5);
     EXPECT_FALSE(input.next_key_deadline());
     EXPECT_FALSE(server.pane_pty_write_pending(session->pane));
     ASSERT_TRUE(input.append("A\n"));
     const auto unicode = input.route_pending(server, ClientId{1}, selection, default_prefixes, 3,
-                                             catalogs->key_tables, "root", start + 2ms);
+                                             ServerKeyTables::borrow(server), "root", start + 2ms);
     ASSERT_TRUE(unicode);
     EXPECT_EQ(*unicode, KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(input.read_capacity(), empty_capacity - 4);
     ASSERT_TRUE(input.route_pending(server, ClientId{1}, selection, default_prefixes, 2,
-                                    catalogs->key_tables, "root", start + 3ms));
+                                    ServerKeyTables::borrow(server), "root", start + 3ms));
     EXPECT_EQ(input.read_capacity(), empty_capacity - 4);
     EXPECT_FALSE(input.next_key_deadline());
     const auto arrow = input.route_pending(server, ClientId{1}, selection, default_prefixes, 3,
-                                           catalogs->key_tables, "root", start + 4ms);
+                                           ServerKeyTables::borrow(server), "root", start + 4ms);
     ASSERT_TRUE(arrow);
     EXPECT_EQ(*arrow, KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(input.read_capacity(), empty_capacity - 1);
     ASSERT_TRUE(input.route_pending(server, ClientId{1}, selection, default_prefixes, 1,
-                                    catalogs->key_tables, "root", start + 5ms));
+                                    ServerKeyTables::borrow(server), "root", start + 5ms));
     EXPECT_EQ(input.read_capacity(), empty_capacity);
     constexpr std::string_view raw{"\xe4\xb8\xad\x1b[A\n"};
     ASSERT_TRUE(await_pane_output(server, session->pane, raw));
@@ -734,14 +739,14 @@ TEST(ClientKeyInput, CopyTableKeepsArrowsAndEscapeDeadline) {
     const auto empty_capacity = input.read_capacity();
     ASSERT_TRUE(input.append("\x1b["));
     ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes, 0,
-                                    catalogs->key_tables, "copy-mode", start));
+                                    ServerKeyTables::borrow(server), "copy-mode", start));
     EXPECT_EQ(input.next_key_deadline(), start + 10ms);
     ASSERT_TRUE(input.append("Bx\x1b[B"));
     ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes, 0,
-                                    catalogs->key_tables, "copy-mode", start + 1ms));
+                                    ServerKeyTables::borrow(server), "copy-mode", start + 1ms));
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes, 0,
-                                    catalogs->key_tables, "copy-mode", start + 1ms));
+                                    ServerKeyTables::borrow(server), "copy-mode", start + 1ms));
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_EQ(server.copy_mode(session->pane)->mode->cursor.row, 2U);
     EXPECT_EQ(input.read_capacity(), empty_capacity);
@@ -749,10 +754,11 @@ TEST(ClientKeyInput, CopyTableKeepsArrowsAndEscapeDeadline) {
     EXPECT_FALSE(server.pane_pty_write_pending(session->pane));
     ASSERT_TRUE(input.append("\x1b"));
     ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes, 0,
-                                    catalogs->key_tables, "copy-mode", start + 2ms));
+                                    ServerKeyTables::borrow(server), "copy-mode", start + 2ms));
     EXPECT_EQ(input.next_key_deadline(), start + 12ms);
-    const auto cancelled = input.route_pending(server, *client, selection, default_prefixes, 0,
-                                               catalogs->key_tables, "copy-mode", start + 12ms);
+    const auto cancelled =
+        input.route_pending(server, *client, selection, default_prefixes, 0,
+                            ServerKeyTables::borrow(server), "copy-mode", start + 12ms);
     ASSERT_TRUE(cancelled);
     EXPECT_EQ(*cancelled, KeyBindingEffect::client_commands_admitted);
     ASSERT_TRUE(test::advance_client_commands(server, *client));
@@ -787,6 +793,7 @@ TEST(ClientKeyInput, ProgramEofReleasesPassthroughBeforePrefix) {
     const auto key_tables =
         std::move(registry).freeze(ServerApiCatalogs::borrow(server).stock_commands);
     ASSERT_TRUE(key_tables);
+    ServerKeyTables runtime_tables(*key_tables);
     ClientKeyInput input;
     const auto empty_capacity = input.read_capacity();
     const ClientSelection selection{session->id, session->link, session->window, session->pane};
@@ -794,7 +801,7 @@ TEST(ClientKeyInput, ProgramEofReleasesPassthroughBeforePrefix) {
     const auto queued_capacity = input.read_capacity();
     const auto backpressured =
         input.route_pending(server, *client, selection, default_prefixes,
-                            pane.client_program_input_capacity(), *key_tables);
+                            pane.client_program_input_capacity(), runtime_tables);
     ASSERT_TRUE(backpressured);
     EXPECT_EQ(*backpressured, KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), queued_capacity);
@@ -808,14 +815,14 @@ TEST(ClientKeyInput, ProgramEofReleasesPassthroughBeforePrefix) {
     ASSERT_EQ(pane.output.retained_bytes(), "retained");
 
     const auto control = input.route_pending(server, *client, selection, default_prefixes,
-                                             pane.client_program_input_capacity(), *key_tables);
+                                             pane.client_program_input_capacity(), runtime_tables);
     ASSERT_TRUE(control);
     EXPECT_EQ(*control, KeyBindingEffect::client_commands_admitted);
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_EQ(*server.read_paste_buffer("root-fallback"), "visited");
     EXPECT_EQ(input.read_capacity(), empty_capacity - 4);
     const auto suffix = input.route_pending(server, *client, selection, default_prefixes,
-                                            pane.client_program_input_capacity(), *key_tables);
+                                            pane.client_program_input_capacity(), runtime_tables);
     ASSERT_TRUE(suffix);
     EXPECT_EQ(*suffix, KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), empty_capacity);
@@ -828,14 +835,14 @@ TEST(ClientKeyInput, ProgramEofReleasesPassthroughBeforePrefix) {
     const auto buffered_capacity = input.read_capacity();
     input.begin_routing_turn();
     ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes,
-                                    pane.client_program_input_capacity(), *key_tables));
+                                    pane.client_program_input_capacity(), runtime_tables));
     EXPECT_TRUE(input.routing_deferred());
     // 64 decisions consume 21 complete groups and the next passthrough.
     EXPECT_EQ(input.read_capacity(), buffered_capacity + 21 * 6 + 4);
     for (unsigned int turn = 0; turn < 3 && input.routing_deferred(); ++turn) {
         input.begin_routing_turn();
         ASSERT_TRUE(input.route_pending(server, *client, selection, default_prefixes,
-                                        pane.client_program_input_capacity(), *key_tables));
+                                        pane.client_program_input_capacity(), runtime_tables));
     }
     EXPECT_EQ(input.read_capacity(), empty_capacity);
     EXPECT_FALSE(input.routing_deferred());
@@ -865,8 +872,9 @@ TEST(ClientKeyInput, ProgramInputBindingsRetainSuffixAtCapacity) {
         ASSERT_TRUE(input.append(paste ? "\x02]xx" : "\x02\x02xx"));
         const ClientSelection selection{session->id, session->link, session->window, session->pane};
 
-        const auto admitted = input.route_pending(server, *client, selection, default_prefixes,
-                                                  paste ? 262144 : 1, catalogs->key_tables);
+        const auto admitted =
+            input.route_pending(server, *client, selection, default_prefixes, paste ? 262144 : 1,
+                                ServerKeyTables::borrow(server));
 
         EXPECT_TRUE(admitted);
         if (!admitted) {
@@ -876,7 +884,7 @@ TEST(ClientKeyInput, ProgramInputBindingsRetainSuffixAtCapacity) {
         ASSERT_TRUE(test::advance_client_commands(server, *client));
         EXPECT_EQ(input.read_capacity(), empty_capacity - 2);
         const auto resumed = input.route_pending(server, *client, selection, default_prefixes,
-                                                 paste ? 1 : 0, catalogs->key_tables);
+                                                 paste ? 1 : 0, ServerKeyTables::borrow(server));
         ASSERT_TRUE(resumed);
         EXPECT_EQ(input.read_capacity(), empty_capacity - (paste ? 1 : 2));
         const auto full = server.send_pane_input(session->pane, "x");
@@ -906,7 +914,7 @@ TEST(ClientKeyInput, ProgramInputBindingsShareRoutingAllowance) {
 
     for (unsigned int index = 0; index < 32; ++index) {
         const auto effect = input.route_pending(server, *client, selection, default_prefixes,
-                                                262144 - index, catalogs->key_tables);
+                                                262144 - index, ServerKeyTables::borrow(server));
         ASSERT_TRUE(effect);
         EXPECT_EQ(*effect, KeyBindingEffect::client_commands_admitted);
         ASSERT_TRUE(test::advance_client_commands(server, *client));
@@ -915,13 +923,13 @@ TEST(ClientKeyInput, ProgramInputBindingsShareRoutingAllowance) {
     EXPECT_EQ(input.read_capacity(), empty_capacity - 64);
     EXPECT_TRUE(input.routing_deferred());
     const auto exhausted = input.route_pending(server, *client, selection, default_prefixes, 262112,
-                                               catalogs->key_tables);
+                                               ServerKeyTables::borrow(server));
     ASSERT_TRUE(exhausted);
     EXPECT_EQ(*exhausted, KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), empty_capacity - 64);
     input.begin_routing_turn();
     const auto resumed = input.route_pending(server, *client, selection, default_prefixes, 262112,
-                                             catalogs->key_tables);
+                                             ServerKeyTables::borrow(server));
     ASSERT_TRUE(resumed);
     EXPECT_EQ(*resumed, KeyBindingEffect::client_commands_admitted);
     ASSERT_TRUE(test::advance_client_commands(server, *client));
@@ -945,7 +953,7 @@ TEST(ClientKeyInput, DefaultSplitBindingsQueueCanonicalCommands) {
 
     const auto first_split = input.route_pending(
         server, *client, {session->id, session->link, session->window, session->pane},
-        default_prefixes, 262144, catalogs->key_tables);
+        default_prefixes, 262144, ServerKeyTables::borrow(server));
 
     ASSERT_TRUE(first_split);
     EXPECT_EQ(*first_split, KeyBindingEffect::client_commands_admitted);
@@ -962,7 +970,7 @@ TEST(ClientKeyInput, DefaultSplitBindingsQueueCanonicalCommands) {
 
     const auto second_split = input.route_pending(
         server, *client, {session->id, session->link, session->window, active_after_first->id},
-        default_prefixes, 262144, catalogs->key_tables);
+        default_prefixes, 262144, ServerKeyTables::borrow(server));
 
     ASSERT_TRUE(second_split);
     EXPECT_EQ(*second_split, KeyBindingEffect::client_commands_admitted);
@@ -992,7 +1000,7 @@ TEST(ClientKeyInput, NewWindowRetainsSuffixUntilSelectionIsResolved) {
     ASSERT_TRUE(client);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
-    ASSERT_TRUE(catalogs->key_tables.contains("prefix", KeyCode{'c'}));
+    ASSERT_TRUE(ServerKeyTables::borrow(server).contains("prefix", KeyCode{'c'}));
     ClientKeyInput input;
     const auto empty_capacity = input.read_capacity();
     const std::string suffix = "printf '%s-%s\\n' WINDOW CREATED\n";
@@ -1005,7 +1013,7 @@ TEST(ClientKeyInput, NewWindowRetainsSuffixUntilSelectionIsResolved) {
                                              original->pane};
 
     const auto created = input.route_pending(server, *client, original_selection, default_prefixes,
-                                             262144, catalogs->key_tables);
+                                             262144, ServerKeyTables::borrow(server));
 
     ASSERT_TRUE(created);
     ASSERT_EQ(*created, KeyBindingEffect::client_commands_admitted);
@@ -1042,7 +1050,7 @@ TEST(ClientKeyInput, NewWindowRetainsSuffixUntilSelectionIsResolved) {
                                         selected->pane};
 
     const auto admitted = input.route_pending(server, *client, new_selection, default_prefixes,
-                                              262144, catalogs->key_tables);
+                                              262144, ServerKeyTables::borrow(server));
 
     ASSERT_TRUE(admitted);
     EXPECT_EQ(*admitted, KeyBindingEffect::pane_program_input_changed);
@@ -1076,7 +1084,7 @@ TEST(ClientKeyInput, LargeKeyBatchYieldsBeforeInputIsExhausted) {
     ASSERT_TRUE(session);
     const auto client = test::attached_control_client(server, session->id);
     ASSERT_TRUE(client);
-    const auto &key_tables = ServerApiCatalogs::borrow(server).key_tables;
+    auto &key_tables = ServerKeyTables::borrow(server);
     ClientKeyInput input;
     const auto empty_capacity = input.read_capacity();
     std::string burst;
@@ -1153,7 +1161,7 @@ TEST(ClientKeyInput, WindowKeysResolveSessionMemberships) {
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
     for (std::uint32_t index = 0; index < 10; ++index) {
-        EXPECT_TRUE(catalogs->key_tables.contains("prefix", KeyCode{'0' + index}));
+        EXPECT_TRUE(ServerKeyTables::borrow(server).contains("prefix", KeyCode{'0' + index}));
     }
 
     /** @brief Resolve a session's live selection before routing one complete prefix command. */
@@ -1168,7 +1176,7 @@ TEST(ClientKeyInput, WindowKeysResolveSessionMemberships) {
             return std::unexpected(attached.error());
         KeyBindingInvocation invocation{
             server, *client, {session->id, session->link, session->window, session->pane}};
-        const auto admitted = catalogs->key_tables.invoke(
+        const auto admitted = ServerKeyTables::borrow(server).invoke(
             "prefix", KeyCode{static_cast<std::uint32_t>(key)}, invocation);
         if (!admitted)
             return std::unexpected(admitted.error());

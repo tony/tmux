@@ -42,6 +42,11 @@ def create_session(socket: str, record: Path) -> None:
         )
         connection.rename_session(session.id, "installed-python")
         connection.wait_for_signal("installed-python-hook-done", 500)
+        connection.bind_key("installed-keys", "a", "setb -b key-result 'installed bytes'", "python")
+        key_tables = connection.key_tables()
+        assert key_tables.server_instance == inherited.server_instance
+        key_table = next(table for table in key_tables.tables if table.name == "installed-keys")
+        assert key_table.bindings[0].commands[0].arguments[-1] == b"installed bytes"
         second = connection.split_pane(session.pane, tmux_cxx.PaneSplitOrientation.LEFT_RIGHT)
         third = connection.split_pane(
             second.id, tmux_cxx.PaneSplitOrientation.TOP_BOTTOM, zoom_new_pane=True
@@ -168,6 +173,12 @@ def observe_session(socket: str, record: Path) -> None:
     session_id, pane_id = int(session_text), int(pane_text)
     with tmux_cxx.ServerConnection(socket) as observer:
         observation = observer.observe_sessions()
+        key_tables = observer.key_tables()
+        assert key_tables.server_instance == owner
+        key_table = next(table for table in key_tables.tables if table.name == "installed-keys")
+        assert key_table.bindings[0].note == "node"
+        assert key_table.bindings[0].commands[0].arguments[-1] == b"installed bytes"
+        assert observer.remove_key_table("installed-keys")
         assert observation.next_event.server_instance == owner
         assert len(observation.sessions) == 1
         assert observation.sessions[0].id == session_id

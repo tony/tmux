@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client/client_selection.hpp"
+#include "commands/command_list.hpp"
 
 #include <tmux_cxx/identity.hpp>
 #include <tmux_cxx/key_table/key_code.hpp>
@@ -8,6 +9,7 @@
 
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace tmux_cxx {
@@ -16,6 +18,12 @@ namespace commands {
 struct CommandInvocation;
 } // namespace commands
 namespace key_table {
+/** @brief Retain one normalized key's immutable command body independently of table mutation. */
+struct KeyBinding {
+    KeyCode key;                     ///< Normalized identity used for lookup and snapshots.
+    commands::CommandList commands;  ///< Shared definitions; each admission owns its execution.
+    std::optional<std::string> note; ///< User-supplied description, independent of command syntax.
+};
 /** @brief Declare one default key's canonical command and literal arguments. */
 struct KeyBindingDescription {
     std::string_view table;   ///< Named table containing this binding.
@@ -37,6 +45,8 @@ struct KeyBindingInvocation {
     bool retry_key_on_backpressure = true; ///< Clear after effects make retrying the key unsafe.
     commands::CommandInvocation *ordered_command = nullptr;
     ///< Invocation-only insertion point preceding later client FIFO work.
+    std::optional<ClientId> command_client = std::nullopt;
+    ///< Effective client captured for clientless insertion, without acquiring its raw input.
 };
 
 /** @brief Report how one successful binding affects subsequent client terminal input. */

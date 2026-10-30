@@ -14,6 +14,7 @@ from ._native import (
     GlobalSessionHooks,
     GlobalWindowHooks,
     HookTableSnapshot,
+    KeyTablesSnapshot,
     NativeRequestScope,
     PaneHooks,
     PaneResizeDirection,
@@ -66,6 +67,53 @@ class AsyncServerConnection:
             request_workers=request_workers,
             wait_workers=wait_workers,
         )
+
+    async def bind_key(
+        self, table: str, key: str, command_text: str, note: str | None = None
+    ) -> None:
+        """Replace a key binding on the connected server after complete body validation."""
+
+        def invoke(scope: NativeRequestScope) -> None:
+            """Invoke key.bind through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).bind_key(table, key, command_text, note)
+
+        return await self._scheduler.submit("key.bind", invoke, may_wait=False)
+
+    async def unbind_key(self, table: str, key: str) -> bool:
+        """Remove one key on the connected server and report whether it existed."""
+
+        def invoke(scope: NativeRequestScope) -> bool:
+            """Invoke key.unbind through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).unbind_key(table, key)
+
+        return await self._scheduler.submit("key.unbind", invoke, may_wait=False)
+
+    async def remove_key_table(self, table: str) -> bool:
+        """Remove a named table and reset clients selecting that exact table object."""
+
+        def invoke(scope: NativeRequestScope) -> bool:
+            """Invoke key_table.remove through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).remove_key_table(table)
+
+        return await self._scheduler.submit("key_table.remove", invoke, may_wait=False)
+
+    async def key_tables(self) -> KeyTablesSnapshot:
+        """Copy the connected server's current named tables and command bodies."""
+
+        def invoke(scope: NativeRequestScope) -> KeyTablesSnapshot:
+            """Invoke key_table.list through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).key_tables()
+
+        return await self._scheduler.submit("key_table.list", invoke, may_wait=False)
+
+    async def select_client_key_table(self, client: int, table: str) -> None:
+        """Select an existing table for one attached client on the connected server."""
+
+        def invoke(scope: NativeRequestScope) -> None:
+            """Invoke client.select_key_table through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).select_client_key_table(client, table)
+
+        return await self._scheduler.submit("client.select_key_table", invoke, may_wait=False)
 
     async def set_hook(
         self,

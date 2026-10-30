@@ -1,3 +1,4 @@
+#include "key_table/server_key_tables.hpp"
 #include <tmux_cxx/pane/operations/toggle_pane_zoom.hpp>
 
 #include "client/client_key_input.hpp"
@@ -251,33 +252,33 @@ TEST(WindowZoomCommands, PrefixZoomYieldsBeforeBackpressuredSuffix) {
     ASSERT_TRUE(client);
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
-    EXPECT_TRUE(catalogs->key_tables.contains("prefix", key_table::KeyCode{'z'}));
+    EXPECT_TRUE(ServerKeyTables::borrow(server).contains("prefix", key_table::KeyCode{'z'}));
     ClientKeyInput input;
     const auto capacity = input.read_capacity();
     constexpr SessionPrefixKeys prefixes{key_table::control_key('b'), std::nullopt};
     const ClientSelection selection{session->id, session->link, session->window, session->pane};
     ASSERT_TRUE(input.append("\x02zxy"));
-    const auto zoomed =
-        input.route_pending(server, *client, selection, prefixes, 0, catalogs->key_tables);
+    const auto zoomed = input.route_pending(server, *client, selection, prefixes, 0,
+                                            ServerKeyTables::borrow(server));
     ASSERT_TRUE(zoomed);
     EXPECT_EQ(*zoomed, key_table::KeyBindingEffect::client_commands_admitted);
     EXPECT_FALSE(server.window_zoom(session->window)->pane);
     EXPECT_EQ(input.read_capacity(), capacity - 2);
     ASSERT_TRUE(test::advance_client_commands(server, *client));
     EXPECT_EQ(server.window_zoom(session->window)->pane, session->pane);
-    const auto blocked =
-        input.route_pending(server, *client, selection, prefixes, 0, catalogs->key_tables);
+    const auto blocked = input.route_pending(server, *client, selection, prefixes, 0,
+                                             ServerKeyTables::borrow(server));
     ASSERT_TRUE(blocked);
     EXPECT_EQ(*blocked, key_table::KeyBindingEffect::client_selection_unchanged);
     EXPECT_EQ(input.read_capacity(), capacity - 2);
-    const auto admitted =
-        input.route_pending(server, *client, selection, prefixes, 2, catalogs->key_tables);
+    const auto admitted = input.route_pending(server, *client, selection, prefixes, 2,
+                                              ServerKeyTables::borrow(server));
     ASSERT_TRUE(admitted);
     EXPECT_EQ(*admitted, key_table::KeyBindingEffect::pane_program_input_changed);
     EXPECT_EQ(input.read_capacity(), capacity);
     ASSERT_TRUE(input.append("\x02z"));
-    const auto restored =
-        input.route_pending(server, *client, selection, prefixes, 0, catalogs->key_tables);
+    const auto restored = input.route_pending(server, *client, selection, prefixes, 0,
+                                              ServerKeyTables::borrow(server));
     ASSERT_TRUE(restored);
     EXPECT_EQ(*restored, key_table::KeyBindingEffect::client_commands_admitted);
     EXPECT_EQ(server.window_zoom(session->window)->pane, session->pane);
