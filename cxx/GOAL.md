@@ -283,9 +283,18 @@ and splitting retain their existing update rules. Native regressions and real
 tmux 3.4/3.7 comparisons pass. The
 [relative-pane checkpoint](docs/progress.md#relative-pane-target-checkpoint)
 records full product verification, a separate documentation traversal
-simplification, and unresolved timing variability. Before expanding tests,
-address the recurring sanitizer timing margin without reducing coverage or
-raising deadlines. Dependable cold-analysis headroom also remains unproven.
+simplification, and the sanitizer timing failures addressed below.
+
+The sanitizer preset now compiles native code, nanobind, and libvterm at `-O1`
+with debug symbols, assertions, fatal ASan/UBSan checks, and fuzz instrumentation
+retained. A complete instrumented rebuild and verification with five compiler
+workers passes in 269.28 seconds under the 300-second budget. The
+[sanitizer checkpoint](docs/progress.md#sanitizer-build-checkpoint)
+records 508 passing CTest entries, deliberate fault probes, and earlier failed
+runs. Application code is unchanged. Resume the H4 prerequisites below;
+dependable cold-analysis headroom remains unproven. Reconcile stale central and
+command-owned hook-limit prose with registered behavior before extending
+compatibility claims.
 
 Continue implementation and verification in this order:
 

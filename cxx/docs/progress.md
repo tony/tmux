@@ -4296,3 +4296,49 @@ ownership, `detach-client`, canonical default definitions, mutable key tables,
 wider hooks, and the complete application objective remain unfinished. Address
 the recurring sanitizer timing margin before expanding tests. Raw studies
 remain uncommitted; nothing was pushed.
+
+## Sanitizer build checkpoint
+
+2026-10-29: sanitizer targets now compile at `-O1`, including nanobind's runtime
+and libvterm. Debug symbols, assertions, frame pointers, fatal ASan/UBSan
+settings, and fuzz instrumentation flags remain enabled. The sanitizer build
+preset uses five compiler workers; test scheduling and deadlines are unchanged.
+The change is committed as `c9a02d913` and follows
+[LLVM's ASan guidance](https://clang.llvm.org/docs/AddressSanitizer.html#usage).
+
+Unoptimized hook-reference runs repeatedly exceeded their five-second deadline.
+With an isolated optimized daemon and the original report implementation,
+three complete runs passed in 2.41–2.91 seconds. Report-lookup experiments added
+no clear benefit under those settings, so application source was restored
+unchanged. The final configured hook-reference suite passes in 2.38 seconds.
+
+The complete rebuild removed all 453 instrumented C++ objects and nine libvterm
+objects first. Compilation took 221.42 seconds; all 508 CTest entries then
+passed in 47.25 seconds. Deliberate memory, signed-overflow, and leak failures
+were detected. Independent review checked the final settings, scope, and
+verification records without finding actionable defects.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Development build and mid checks | PASS | 22.59 |
+| Development CTest | PASS: 508 entries | 23.65 |
+| Dependency-current analysis and installed consumers | PASS | 7.44 |
+| Complete documentation inventory and coverage probes | PASS | 164.03 |
+| Instrumented rebuild, tests, and fault probes | PASS: 508 entries | 269.28 |
+| Protocol, terminal, and format fuzzing | PASS | 1.56 |
+| Installed Python and Node consumers | PASS | 78.14 |
+| Independent source build and installed C++ consumers | PASS | 135.27 |
+| GCC and C++26 checks | PASS: 508 entries each | 59.99 |
+
+The earlier four-worker rebuild exhausted the unchanged 300-second gate during
+CTest entry 499. Its failure remains separate from the five-worker pass.
+Earlier unoptimized suite timeouts and discarded experiments remain recorded;
+their passing checks are not evidence for the final change. Analysis covers
+439 authored sources and three header caches incrementally; dependable cold
+headroom remains unproven.
+
+Paste/prefix continuation ownership, `detach-client`, canonical default
+definitions, mutable key tables, wider hooks, and the full application objective
+remain unfinished. Central and command-owned support notes also contain stale
+hook restrictions that need reconciliation with registered behavior. Raw studies
+remain uncommitted; nothing was pushed.
