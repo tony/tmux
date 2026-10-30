@@ -15,4 +15,9 @@ Result<HookOwner> resolve_hook_assignment_owner(commands::CommandInvocation &inv
  */
 Result<commands::CommandTarget> resolve_hook_target(commands::CommandInvocation &invocation,
                                                     std::optional<std::string_view> text);
+/** @brief Select a command's optional hook target, falling back to queued/client context when
+ * explicit lookup fails. */
+Result<std::optional<commands::CommandTarget>>
+resolve_command_hook_target(commands::CommandInvocation &invocation,
+                            std::optional<std::string_view> text);
 } // namespace tmux_cxx

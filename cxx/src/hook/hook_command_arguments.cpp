@@ -2,71 +2,18 @@
 
 #include "hook/hook_description.hpp"
 
-#include <algorithm>
-#include <array>
 #include <charconv>
 #include <limits>
-#include <utility>
 
 namespace tmux_cxx {
-namespace {
-/** @brief Name the closed set of hook command flags independently of their spelling. */
-enum class HookFlag { global, window, pane, target, append, unset, fire };
-/** @brief Declare one flag's spelling and whether inspection accepts it. */
-struct HookFlagDescription {
-    char spelling;        ///< Stock short flag.
-    HookFlag flag;        ///< Typed syntax behavior.
-    bool assignment_only; ///< Exclude mutation and firing flags from show-hooks.
-};
-constexpr std::array hook_flags{
-    HookFlagDescription{'g', HookFlag::global, false},
-    HookFlagDescription{'w', HookFlag::window, false},
-    HookFlagDescription{'p', HookFlag::pane, false},
-    HookFlagDescription{'t', HookFlag::target, false},
-    HookFlagDescription{'a', HookFlag::append, true},
-    HookFlagDescription{'u', HookFlag::unset, true},
-    HookFlagDescription{'R', HookFlag::fire, true}}; ///< Immutable hook flag catalog.
-} // namespace
-
-Result<HookCommandArguments> read_hook_command_arguments(std::span<const std::string> arguments,
-                                                         HookCommandKind kind) {
-    HookCommandArguments parsed;
-    std::array<bool, hook_flags.size()> present{};
-    while (parsed.next < arguments.size() && arguments[parsed.next].starts_with('-')) {
-        const auto &group = arguments[parsed.next++];
-        if (group == "--")
-            break;
-        if (group.size() == 1)
-            return std::unexpected(
-                TmuxError{TmuxErrorCode::invalid_argument, "empty hook flag group"});
-        for (std::size_t index = 1; index < group.size(); ++index) {
-            const auto flag =
-                std::ranges::find(hook_flags, group[index], &HookFlagDescription::spelling);
-            if (flag == hook_flags.end() ||
-                (kind == HookCommandKind::inspection && flag->assignment_only))
-                return std::unexpected(
-                    TmuxError{TmuxErrorCode::invalid_argument, "unsupported hook flag"});
-            present[std::to_underlying(flag->flag)] = true;
-            if (flag->flag == HookFlag::target) {
-                if (index + 1 < group.size()) {
-                    parsed.target.text = group.substr(index + 1);
-                } else if (parsed.next < arguments.size()) {
-                    parsed.target.text = arguments[parsed.next++];
-                } else {
-                    return std::unexpected(
-                        TmuxError{TmuxErrorCode::invalid_argument, "hook -t requires a target"});
-                }
-                break;
-            }
-        }
-    }
-    parsed.target.global = present[std::to_underlying(HookFlag::global)];
-    parsed.target.window = present[std::to_underlying(HookFlag::window)];
-    parsed.target.pane = present[std::to_underlying(HookFlag::pane)];
-    parsed.append = present[std::to_underlying(HookFlag::append)];
-    parsed.unset = present[std::to_underlying(HookFlag::unset)];
-    parsed.fire = present[std::to_underlying(HookFlag::fire)];
-    return parsed;
+HookCommandTarget read_hook_command_target(const commands::CommandArguments &arguments) {
+    HookCommandTarget target;
+    target.global = arguments.flag('g');
+    target.window = arguments.flag('w');
+    target.pane = arguments.flag('p');
+    if (const auto text = arguments.value('t'))
+        target.text = *text;
+    return target;
 }
 
 Result<HookCommandName> read_hook_command_name(std::string_view text) {

@@ -5100,3 +5100,66 @@ explicit firing, H5, and broader target parity remain open. In particular,
 partial missing display targets still discard resolved ancestor context;
 live-session/missing-window and live-window/missing-pane comparisons remain
 required. Raw research stays uncommitted. Nothing was pushed.
+
+## Assignment command after-hook checkpoint
+
+2026-10-30. `set-option` and `set-hook` declare their after-hooks beside their
+typed adapters. Assignment storage remains independent of the command target:
+global assignments may select a session's hook, and missing optional targets
+fall back through queued/client context. Without a session, global assignments
+remain valid and insert no automatic hook. Assignment failures preserve group
+failure behavior.
+
+The shared command parser retains repeated flags and their original values.
+The final target selects execution; `-g` selects global storage. `set-hook`
+selects its automatic body after assignment, so self-replacement uses the new
+body and local removal exposes an inherited body. Automatic after-hooks precede
+explicitly fired bodies through generic staged-list ordering. Neither stock
+baseline declares a separate `after-set-window-option` hook.
+
+Native tests preserve admitted targets and bodies across selection changes and
+assignment removal. Literal state assertions cover option storage and final
+flag values; registration tests omit each required operation independently.
+Owned tmux 3.4/3.7 comparisons cover fallback, repeated flags, nested suppression,
+self-replacement, inherited removal, errors, and explicit firing order. The
+reference expectations passed before candidate implementation; undeclared hooks
+and incorrect insertion order produced separate failing regressions.
+Independent review approved the final implementation and test routing.
+
+The sanitizer run exposed a structural test-group limit: one five-second CTest
+entry had accumulated 38 reference cases. A verbose diagnostic reproduced the
+timeout, while each stock-release subset passed in about three seconds and no
+individual call exceeded 0.25 seconds. Complementary pytest selections now run
+the baselines separately. Collection confirms 19 cases in each group, with no
+overlap or omission. Per-entry and whole-gate deadlines remain unchanged.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Final development build | PASS | 0.66 |
+| Focused native checks | PASS | 0.24 |
+| Native/language/type/format/generation mid loop | PASS | 13.01 |
+| Development CTest | PASS: 572 entries | 15.56 |
+| Analysis and installed C++ consumers | PASS | 2.57 |
+| Documentation inventory and controlled negatives | PASS | 16.62 |
+| Sanitizer build, CTest, and fault probes | PASS: 572 entries | 58.74 |
+| Protocol, terminal, and format fuzzing | PASS | 1.65 |
+| Installed Python and Node consumers | PASS | 77.02 |
+| Independent source build and installed C++ consumer | PASS | 140.53 |
+| GCC/C++26 configure, build, and tests | PASS: 572 entries each | 153.85 |
+| Development no-op build | PASS | 0.09 |
+| GCC no-op build | PASS | 0.09 |
+| C++26 no-op build | PASS | 0.10 |
+
+Timings include command startup. Expensive checks ran sequentially with both
+bindings enabled. Analysis and documentation initially passed in 178.63 and
+188.21 seconds; the table records their rechecks after only CTest registration
+changed. Compiler builds were incremental. Saved Ninja explanations identify
+the expected shared-header invalidations; process records distinguish owned
+child CPU from elapsed time without claiming an idle-host baseline. All 987
+recorded inputs remain unchanged. Final goal/progress edits are outside those
+inputs. Evidence, including earlier failures and the timeout diagnosis, remains
+in `_build/recovery-20261030/assignment-hooks-*`.
+
+Original CLI flag occurrences, resumed hook suppression and explicit firing,
+H5 binding diagnostics, wider target/option support, and full tmux compatibility
+remain open. Raw research stays uncommitted. Nothing was pushed.

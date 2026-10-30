@@ -351,6 +351,8 @@ void CommandQueue::insert_after_hook(const PreparedCommand &command,
     auto hook = std::make_shared<const HookInvocation>(HookInvocation{
         *description, CommandHookSubject{std::string(command.name()), command.parsed_arguments()},
         invocation.after_hook_targets->lookup});
+    auto &staged = turn_->staged.items;
+    const auto previous_tail = staged.empty() ? staged.end() : std::prev(staged.end());
     if (auto inserted =
             insert_hook_commands(invocation, hook, invocation.after_hook_targets->lookup,
                                  invocation.after_hook_targets->current);
@@ -358,6 +360,9 @@ void CommandQueue::insert_after_hook(const PreparedCommand &command,
         inserted.error().operation = description->name;
         HookDiagnostics::record(invocation.server, *hook, std::move(inserted.error()));
     }
+    // Stock after-hooks precede bodies inserted during the command, including explicit firing.
+    if (previous_tail != staged.end())
+        staged.splice(staged.begin(), staged, std::next(previous_tail), staged.end());
 }
 
 std::optional<CommandQueueEvent> CommandQueue::advance_head(Server &server,

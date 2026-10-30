@@ -379,6 +379,13 @@ Read hooks also follow the target declarations in `cmd-display-message.c`,
 scope does not bypass target resolution. Display's missing session target
 falls back to the queue/client context for its hook while its printed entity
 context stays empty. Owned references verify both distinctions and repeated flags.
+Assignment hooks follow `cmd-set-option.c`, `cmdq_fire_command`, and
+`notify_hook` at the same revisions. Global storage does not discard the
+command target. After-hook lookup follows the assignment, and automatic
+insertion precedes the bodies captured by explicit firing. The C++ queue
+orders its already-bounded staged items without adding command-specific
+dispatch branches. Owned 3.4/3.7 references cover targets, repeated flags,
+self-replacement, removal, errors, nested suppression, and explicit firing order.
 Window-selection hooks additionally follow `cmd-select-window.c` at those
 revisions: assignment lookup uses the target session, while a direct selection
 no-op preserves the caller's context. Real-binary comparisons cover rename,

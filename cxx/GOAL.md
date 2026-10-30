@@ -383,10 +383,16 @@ rows. Their common flag parser preserves repeated values. Independent review,
 real tmux 3.4/3.7 comparisons, and all configured gates pass; the
 [read-hook checkpoint](docs/progress.md#read-command-after-hook-checkpoint)
 records target retention, final-value rendering, and incremental build evidence.
+`set-option` and `set-hook` now declare their after-hooks and distinguish
+assignment storage from command targets. Shared parsing retains repeated flags;
+automatic hooks precede explicitly fired bodies. Independent review, real
+tmux 3.4/3.7 comparisons, and all configured gates pass. The
+[assignment-hook checkpoint](docs/progress.md#assignment-command-after-hook-checkpoint)
+records retained targets, self-replacement, ordering, and the reference-test
+partition that preserves coverage within existing deadlines.
 
-Continue H4 with remaining command hooks, preserving each stock command's
-general after-hook flag or conditional insertion. Supported commands still
-missing their declared hooks are `set-option` and `set-hook`.
+Continue H4 with original CLI arguments and resumed hook execution, preserving
+each command's general after-hook flag or conditional insertion as support grows.
 Local session creation still submits normalized final options; original CLI
 flag occurrences need separate preservation before claiming exact hook-argument
 parity. Then prove automatic

@@ -21,6 +21,12 @@ struct ShowHooksCommand {
         std::optional<HookCommandName>
             hook; ///< Absent selection lists the owner's supported hooks.
     };
+    static constexpr std::array flags{
+        commands::CommandFlag{'g', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'w', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'p', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'t', commands::CommandFlagArgument::required}};
+    ///< Inspection scope and target use the same parser as hook assignments.
     static constexpr std::array operations{
         ReadHooks::description.id, ListClients::description.id, ListSessions::description.id,
         ListWindowLinks::description.id, ListPanes::description.id};
@@ -37,9 +43,11 @@ struct ShowHooksCommand {
         .aliases = {},
         .operations = operations,
         .output = commands::CommandOutput::printed,
-        .notes = notes}; ///< Supported inspection grammar and printed-output contract.
+        .notes = notes,
+        .arguments = commands::CommandArgumentSyntax{flags, 0, 1}};
+    ///< Supported inspection grammar and printed-output contract.
     /** @brief Parse inspection scope and an optional bounded hook member without touching state. */
-    static Result<Request> read(std::span<const std::string> arguments);
+    static Result<Request> read(const commands::CommandArguments &arguments);
     /** @brief Print copied local definitions while preserving empty arrays and indexed empty
      * bodies. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,

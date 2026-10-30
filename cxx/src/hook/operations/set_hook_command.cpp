@@ -56,41 +56,45 @@ Result<void> assign_hook(Server &server, HookOwner owner, SetHookCommand::Reques
 }
 } // namespace
 
-Result<SetHookCommand::Request> SetHookCommand::read(std::span<const std::string> arguments) {
-    auto flags = read_hook_command_arguments(arguments, HookCommandKind::assignment);
-    if (!flags)
-        return std::unexpected(flags.error());
-    const auto values = arguments.subspan(flags->next);
-    if (values.empty() || values.size() > 2 ||
-        (!flags->unset && !flags->fire && values.size() != 2))
+Result<SetHookCommand::Request> SetHookCommand::read(const commands::CommandArguments &arguments) {
+    const bool fire = arguments.flag('R');
+    const bool unset = arguments.flag('u');
+    const auto values = arguments.positional();
+    if (!unset && !fire && values.size() != 2)
         return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
                                          "supported syntax: " + std::string(description.syntax)});
-    auto hook = flags->fire ? Result<HookCommandName>{{values.front(), std::nullopt}}
-                            : read_hook_command_name(values.front());
+    auto hook = fire ? Result<HookCommandName>{{values.front(), std::nullopt}}
+                     : read_hook_command_name(values.front());
     if (!hook)
         return std::unexpected(hook.error());
-    return Request{std::move(flags->target), std::move(*hook),
-                   flags->fire     ? Action::fire
-                   : flags->unset  ? Action::unset
-                   : flags->append ? Action::append
-                                   : Action::replace,
+    return Request{read_hook_command_target(arguments), std::move(*hook),
+                   fire                  ? Action::fire
+                   : unset               ? Action::unset
+                   : arguments.flag('a') ? Action::append
+                                         : Action::replace,
                    values.size() == 2 ? values[1] : std::string{}};
 }
 
 Result<commands::CommandOutcome> SetHookCommand::execute(commands::CommandInvocation &invocation,
                                                          Request request) {
+    const auto target = resolve_command_hook_target(invocation, request.target.text);
+    if (!target)
+        return std::unexpected(target.error());
     if (request.action == Action::fire) {
         auto fired = fire_hook(invocation, request.target.text, request.hook.name);
         if (!fired)
             return std::unexpected(fired.error());
-        return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
+    } else {
+        const auto owner =
+            resolve_hook_assignment_owner(invocation, request.target, request.hook.name);
+        if (!owner)
+            return std::unexpected(owner.error());
+        const auto assigned = assign_hook(invocation.server, *owner, std::move(request));
+        if (!assigned)
+            return std::unexpected(assigned.error());
     }
-    const auto owner = resolve_hook_assignment_owner(invocation, request.target, request.hook.name);
-    if (!owner)
-        return std::unexpected(owner.error());
-    const auto assigned = assign_hook(invocation.server, *owner, std::move(request));
-    if (!assigned)
-        return std::unexpected(assigned.error());
+    if (*target)
+        invocation.after_hook_targets = commands::AfterHookTargets{**target, **target};
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

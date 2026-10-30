@@ -2,7 +2,7 @@
 
 namespace tmux_cxx {
 Result<SetWindowOptionCommand::Request>
-SetWindowOptionCommand::read(std::span<const std::string> arguments) {
+SetWindowOptionCommand::read(const commands::CommandArguments &arguments) {
     return SetOptionCommand::read_window(arguments);
 }
 Result<commands::CommandOutcome>

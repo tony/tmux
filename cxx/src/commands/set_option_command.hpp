@@ -6,8 +6,13 @@
 #include "window/window_options.hpp"
 #include "window_link/window_target.hpp"
 
+#include <tmux_cxx/client/operations/list_clients.hpp>
+#include <tmux_cxx/pane/operations/list_panes.hpp>
+#include <tmux_cxx/session/operations/list_sessions.hpp>
 #include <tmux_cxx/session/operations/set_session_option.hpp>
+#include <tmux_cxx/window/operations/read_window.hpp>
 #include <tmux_cxx/window/operations/set_window_option.hpp>
+#include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <array>
 #include <string>
@@ -37,31 +42,44 @@ struct SetOptionCommand {
         std::string name;    ///< Canonical implemented window option name.
         std::string value;   ///< Tmux text parsed by the window option catalog.
     };
-    /** @brief Preserve the concrete option owner across parsing and target resolution. */
-    using Request = std::variant<SessionAssignment, WindowAssignment>;
+    /** @brief Retain an assignment's storage owner independently of its command hook target. */
+    struct Request {
+        std::variant<SessionAssignment, WindowAssignment> assignment; ///< Concrete option owner.
+        std::optional<std::string> target; ///< Original final target, including global assignments.
+    };
     static constexpr std::array<std::string_view, 1> aliases{"set"}; ///< Stock tmux alias.
+    static constexpr std::array flags{
+        commands::CommandFlag{'g', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'w', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'t', commands::CommandFlagArgument::required}};
+    ///< Storage scope and command target share stock flag parsing.
     static constexpr std::array operations{
-        SetSessionOption::description.id,
-        SetWindowOption::description.id}; ///< Required operations.
+        SetSessionOption::description.id, SetWindowOption::description.id,
+        ListClients::description.id,      ListSessions::description.id,
+        ListWindowLinks::description.id,  ListPanes::description.id,
+        ReadWindow::description.id};
+    ///< Assignment and retained hook-target prerequisites.
     /** @brief Supported scopes and value grammar borrowed from option owners. */
     static constexpr std::array<std::string_view, 4> notes{
         session_options::support, window_options::support, key_table::single_byte_key_support,
-        "set-option supports global or exact targeted assignments; -w forces window scope; -t must "
-        "end its flag group and consume a following target; unset and implicit targets are "
-        "unsupported"};
+        "set-option supports global or exact targeted assignments; -w forces window scope; "
+        "repeated targets retain their values for hooks while the last selects execution; "
+        "-g selects storage independently of -t; unset and implicit assignments are unsupported"};
     /** @brief Declare set-option spellings and every scoped operation its definitions may select.
      */
     static constexpr commands::CommandDescription description{
         .name = "set-option",
-        .syntax = "set-option [-w] (-g | -t target) [--] option value",
+        .syntax = "set-option [-w] (-g [-t target] | -t target) [--] option value",
         .aliases = aliases,
         .operations = operations,
-        .notes = notes};
+        .notes = notes,
+        .after_hook = HookDescription{"after-set-option", HookScope::session},
+        .arguments = commands::CommandArgumentSyntax{flags, 2, 2}};
     /** @brief Require explicit global or targeted assignment and select its definition-owned scope.
      */
-    static Result<Request> read(std::span<const std::string> arguments);
+    static Result<Request> read(const commands::CommandArguments &arguments);
     /** @brief Parse the same flags while requiring a window-scoped option definition. */
-    static Result<WindowAssignment> read_window(std::span<const std::string> arguments);
+    static Result<WindowAssignment> read_window(const commands::CommandArguments &arguments);
     /** @brief Resolve the assignment's current owner and invoke its typed operation. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
                                                     Request request);

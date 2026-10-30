@@ -244,6 +244,16 @@ They remain usable without sessions, when no automatic hook is inserted.
 Repeated buffer names and listing formats retain all hook flag values while
 the last value controls the operation.
 
+`set-option` and `set-hook` run `after-set-option` and `after-set-hook` after
+successful assignments. Their command target selects the hook independently
+of the changed option or hook table: `-g` may accompany `-t`. Missing optional
+targets fall back to queued defaults, attachment, then session activity.
+Global assignments remain valid without a session and insert no automatic hook.
+Replacing `after-set-hook` uses the newly assigned body; removing it resolves
+the remaining inherited assignment. `set-hook -R` runs its automatic after-hook
+before the explicitly fired body. Neither baseline declares a separate
+`after-set-window-option` hook for `setw`.
+
 Hooks run with an independent command context. Each indexed member keeps its
 own failure group; a failed member preserves later members and the caller's
 remaining commands. Automatic after-hooks are suppressed within hook bodies.
@@ -1202,7 +1212,9 @@ follow tmux's `VISUAL`, then `EDITOR`, basename matching.
 Stock `set-option`/`set` selects the option's declared scope. `-w` forces
 window scope; `set-window-option`/`setw` also requires window definitions.
 Assignments require `-g` or one explicit `-t` target. Window targets use
-`session:index`; grouped flags place `-t` last and supply its target next.
+`session:index`. Grouped flags, attached values, and repeated targets use the
+shared command parser; the last target selects execution. `-g` selects global
+storage independently of an optional command target used by after-hooks.
 Only session `prefix`/`prefix2` and window `mode-keys` are implemented.
 Unset, implicit targets, and stock option listing remain open.
 

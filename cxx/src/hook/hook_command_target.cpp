@@ -189,4 +189,23 @@ Result<commands::CommandTarget> resolve_hook_target(commands::CommandInvocation 
     }
     return commands::CommandTarget{*session, membership, window, pane};
 }
+Result<std::optional<commands::CommandTarget>>
+resolve_command_hook_target(commands::CommandInvocation &invocation,
+                            std::optional<std::string_view> text) {
+    if (text && text->empty())
+        text.reset();
+    const auto target = resolve_hook_target(invocation, text);
+    if (target)
+        return *target;
+    if (target.error().code != TmuxErrorCode::not_found &&
+        target.error().code != TmuxErrorCode::invalid_argument)
+        return std::unexpected(target.error());
+    const auto fallback =
+        commands::resolve_default_command_target(invocation.server, invocation.context);
+    if (fallback)
+        return *fallback;
+    if (fallback.error().code == TmuxErrorCode::not_found)
+        return std::nullopt;
+    return std::unexpected(fallback.error());
+}
 } // namespace tmux_cxx

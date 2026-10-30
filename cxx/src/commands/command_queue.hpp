@@ -188,7 +188,7 @@ class CommandQueue {
     bool discard_failed_group() noexcept;
     /** @brief Execute one item while leaving hook diagnostic observation to the queue boundary. */
     std::optional<CommandQueueEvent> advance_head(Server &server, const CommandCatalog *catalog);
-    /** @brief Select a declared hook once after successful invocation, retaining failures
+    /** @brief Insert a declared hook before the command's staged children, retaining failures
      * separately. */
     void insert_after_hook(const PreparedCommand &command, CommandInvocation &invocation);
     std::list<Admission>

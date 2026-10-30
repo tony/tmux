@@ -442,8 +442,9 @@ reads and their suffix work. Binding diagnostics remain open.
 
 Command descriptions declare their after-hook beside the typed adapter. The
 adapter supplies assignment lookup and initial context through `AfterHookTargets`.
-A successful or valid waiting reply selects the body once and inserts its members behind
-that command. Resumption does not repeat selection; an already-selected hook
+A successful or valid waiting reply selects the body once and inserts its members
+behind that command, ahead of children staged during its invocation. Resumption
+does not repeat selection; an already-selected hook
 also survives a failed resumption. The hook context is independent of its
 caller, while all indexed members share that new context. Observed command
 completion includes the inserted descendants.
@@ -468,6 +469,20 @@ errors. Display's optional missing target leaves its printed entity context
 empty; hook selection instead falls back through the live queued target,
 invoking attachment, and recent session. Without any live target it inserts
 no hook. All three preserve caller defaults and retain shared-parser flag facts.
+
+`set-option` and `set-hook` retain the command target independently of the
+assignment's storage scope. Global assignment may supply a target for hook
+selection; failed optional lookup falls back through queued defaults,
+attachment, and session activity. Successful assignments without any live
+session insert no automatic hook. Assignment errors preserve the usual group
+failure behavior. Shared parsing retains every target occurrence.
+
+After-hook selection observes the completed assignment, including replacing
+or unsetting `after-set-hook` itself. Explicit `set-hook -R` first captures
+the requested body; its automatic after-hook then precedes that retained body
+without changing either context or the caller's defaults. The queue preserves
+staged-child admission limits and failure groups while ordering those bodies.
+`setw` has no separately declared stock after-hook in either baseline.
 
 `select-window`, `next-window`, and `previous-window` declare the same
 `after-select-window` hook. The selected session owns assignment lookup.

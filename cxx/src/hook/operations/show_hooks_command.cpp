@@ -44,15 +44,10 @@ void append_hook_member(std::string &output, std::string_view name, std::uint32_
 }
 } // namespace
 
-Result<ShowHooksCommand::Request> ShowHooksCommand::read(std::span<const std::string> arguments) {
-    auto flags = read_hook_command_arguments(arguments, HookCommandKind::inspection);
-    if (!flags)
-        return std::unexpected(flags.error());
-    const auto values = arguments.subspan(flags->next);
-    if (values.size() > 1)
-        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
-                                         "supported syntax: " + std::string(description.syntax)});
-    Request request{std::move(flags->target), std::nullopt};
+Result<ShowHooksCommand::Request>
+ShowHooksCommand::read(const commands::CommandArguments &arguments) {
+    const auto values = arguments.positional();
+    Request request{read_hook_command_target(arguments), std::nullopt};
     if (!values.empty()) {
         auto hook = read_hook_command_name(values.front());
         if (!hook)

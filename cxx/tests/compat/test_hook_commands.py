@@ -16,6 +16,126 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Real assignment queues distinguish the changed table, hook target, and inserted body order.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_assignment_after_hooks_match_stock(server: str, fixture: str) -> None:
+    """Match assignment targets, repeated flags, self-replacement, and explicit firing order."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+
+    def run(endpoint: list[str], *arguments: str) -> bytes:
+        """Execute one bounded group against an owned reference or candidate endpoint."""
+        return run_stock_command(endpoint, *arguments, environment=environment)
+
+    cases = (
+        (
+            ["set", "-tignored", "-thooks", "prefix", "C-a"],
+            "after-set-option",
+            "hooks:0",
+            "ignored,hooks",
+        ),
+        (
+            ["set", "-g", "-tignored", "-thooks", "prefix2", "C-x"],
+            "after-set-option",
+            "hooks:0",
+            "ignored,hooks",
+        ),
+        (["set", "-g", "-tmissing", "prefix", "C-a"], "after-set-option", "caller:1", "missing,"),
+        (["set", "-gg", "prefix2", "C-x"], "after-set-option", "caller:1", ","),
+        (["set", "-w", "-thooks:0", "mode-keys", "vi"], "after-set-option", "hooks:0", "hooks:0,"),
+        (
+            ["set", "-gw", "-thooks:0", "mode-keys", "emacs"],
+            "after-set-option",
+            "hooks:0",
+            "hooks:0,",
+        ),
+        (
+            ["set-hook", "-tignored", "-thooks", "session-renamed", ""],
+            "after-set-hook",
+            "hooks:0",
+            "ignored,hooks",
+        ),
+        (
+            ["set-hook", "-g", "-thooks", "session-renamed", ""],
+            "after-set-hook",
+            "hooks:0",
+            "hooks,",
+        ),
+        (
+            ["set-hook", "-g", "-tmissing", "session-renamed", ""],
+            "after-set-hook",
+            "caller:1",
+            "missing,",
+        ),
+        (["set-hook", "-ut", "hooks", "session-renamed"], "after-set-hook", "hooks:0", "hooks,"),
+        (["set-hook", "-R", "-tmissing", "unknown-hook"], "after-set-hook", "caller:1", "missing,"),
+    )
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        connection.create_session("hooks", "/bin/cat")
+        for endpoint in (reference, candidate):
+            run(endpoint, "new-session", "-d", "-scaller", "/bin/cat")
+            run(endpoint, "new-window", "-d", "-tcaller:1", "/bin/cat")
+            prefix = ["select-window", "-tcaller:0", ";", "select-window", "-tcaller:1", ";"]
+            tail = [";", "display", "-p", "tail:#{session_name}:#{window_index}"]
+            for hook in ("after-set-option", "after-set-hook"):
+                for owner in ("hooks", "caller"):
+                    run(
+                        endpoint,
+                        "set-hook",
+                        f"-t{owner}",
+                        hook,
+                        "set-hook -u after-list-panes; display -p "
+                        "'#{hook}:#{session_name}:#{window_index}:"
+                        "#{hook_flag_t_0},#{hook_flag_t_1}'",
+                    )
+            for arguments, hook, owner, flags in cases:
+                assert run(endpoint, *prefix, *arguments, *tail) == (
+                    f"{hook}:{owner}:{flags}\ntail:caller:1\n".encode()
+                ), arguments
+            # Stock's window-option spelling has no assignable after-set-window-option hook.
+            assert run(endpoint, *prefix, "setw", "-thooks:0", "mode-keys", "vi", *tail) == (
+                b"tail:caller:1\n"
+            )
+            run(endpoint, "set-hook", "-thooks", "session-renamed", "display -p 'explicit:#{hook}'")
+            assert run(endpoint, *prefix, "set-hook", "-Rt", "hooks", "session-renamed", *tail) == (
+                b"after-set-hook:hooks:0:hooks,\nexplicit:session-renamed\ntail:caller:1\n"
+            )
+            for arguments in (
+                ["set", "-thooks", "prefix", "NotAKey"],
+                ["set", "-tmissing", "prefix", "C-a"],
+                ["set-hook", "-tmissing", "session-renamed", ""],
+                ["set-hook", "-thooks", "unknown-hook", ""],
+            ):
+                failed = subprocess.run(
+                    [*endpoint, *prefix, *arguments, *tail],
+                    env=environment,
+                    capture_output=True,
+                    timeout=0.9,
+                )
+                assert failed.returncode == 1 and failed.stdout == b"", arguments
+            assert (
+                run(
+                    endpoint,
+                    *prefix,
+                    "set-hook",
+                    "-thooks",
+                    "after-set-hook",
+                    "display -p replaced",
+                    *tail,
+                )
+                == b"replaced\ntail:caller:1\n"
+            )
+            run(endpoint, "set-hook", "-g", "after-set-hook", "display -p inherited")
+            assert run(endpoint, *prefix, "set-hook", "-ut", "hooks", "after-set-hook", *tail) == (
+                b"inherited\ntail:caller:1\n"
+            )
+
+
 # Real command queues distinguish hook targets from enumerated rows and caller defaults.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

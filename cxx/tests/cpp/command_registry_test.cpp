@@ -453,26 +453,37 @@ TEST(CommandRegistry, PrintingAndAttachmentRejectBeforeEffects) {
     EXPECT_TRUE(detached_new->require_separate_printing_and_attachment());
 }
 
-/** @brief Scope-selecting option commands require both concrete assignment operations at startup.
- */
-TEST(CommandRegistry, SetOptionRequiresBothScopedOperations) {
-    for (const bool session_only : {true, false}) {
+/** @brief Option command publication requires both assignment operations and every hook-target
+ * read prerequisite. */
+TEST(CommandRegistry, SetOptionRequiresAssignmentsAndTargetReads) {
+    using protocol::native::OperationId;
+    for (const auto missing :
+         {OperationId{}, SetSessionOption::description.id, SetWindowOption::description.id,
+          ListClients::description.id, ListSessions::description.id,
+          ListWindowLinks::description.id, ListPanes::description.id, ReadWindow::description.id}) {
         protocol::native::OperationRegistry operations;
-        if (session_only) {
-            ASSERT_TRUE(operations.add<SetSessionOption>());
-        } else {
-            ASSERT_TRUE(operations.add<SetWindowOption>());
-        }
+        /** @brief Omit one prerequisite while retaining every other declared capability. */
+        const auto add = [&]<class Operation>() {
+            if (Operation::description.id != missing)
+                ASSERT_TRUE(operations.add<Operation>());
+        };
+        add.template operator()<SetSessionOption>();
+        add.template operator()<SetWindowOption>();
+        add.template operator()<ListClients>();
+        add.template operator()<ListSessions>();
+        add.template operator()<ListWindowLinks>();
+        add.template operator()<ListPanes>();
+        add.template operator()<ReadWindow>();
         auto catalog = std::move(operations).freeze();
         ASSERT_TRUE(catalog);
         commands::CommandRegistry commands;
         ASSERT_TRUE(commands.add<SetOptionCommand>());
-        EXPECT_FALSE(std::move(commands).freeze(*catalog));
+        EXPECT_EQ(std::move(commands).freeze(*catalog).has_value(), missing == OperationId{});
     }
 }
 
-/** @brief Typed assignment parsing rejects malformed flags and cross-scope names before mutation.
- */
+/** @brief Repeated option flags preserve storage ownership; unsupported inputs leave values and
+ * revisions unchanged. */
 TEST(CommandRegistry, OptionAssignmentFlagsPreserveOwnersAndRevisions) {
     auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
@@ -497,14 +508,25 @@ TEST(CommandRegistry, OptionAssignmentFlagsPreserveOwnersAndRevisions) {
                                              "--",   "mode-keys", "vi"};
     ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, separated));
     EXPECT_EQ(server.window_mode_keys(session->window), WindowModeKeys::vi);
+    const std::vector<std::string> global_target{"set",    "-g", "-t", "option-command",
+                                                 "prefix", "C-x"};
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, global_target));
+    EXPECT_EQ(server.session_prefix_keys(session->id)->prefix, key_table::control_key('x'));
+    const std::vector<std::string> repeated_global{"set", "-gg", "prefix", "C-a"};
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, repeated_global));
+    EXPECT_EQ(server.session_prefix_keys(session->id)->prefix, key_table::control_key('a'));
+    const std::vector<std::string> repeated_window{"set", "-gww", "mode-keys", "emacs"};
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, repeated_window));
+    EXPECT_EQ(server.window_options(GlobalWindowOptions{})->mode_keys, WindowModeKeys::emacs);
+    EXPECT_EQ(server.window_mode_keys(session->window), WindowModeKeys::vi);
+    const std::vector<std::string> repeated_target{"set", "-tmissing:0", "-toption-command:0",
+                                                   "mode-keys", "emacs"};
+    ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, repeated_target));
+    EXPECT_EQ(server.window_mode_keys(session->window), WindowModeKeys::emacs);
     const auto revision = server.window(session->window)->revision;
     const auto defaults = server.window_options(GlobalWindowOptions{});
     ASSERT_TRUE(defaults);
     for (const auto &arguments : std::vector<std::vector<std::string>>{
-             {"set", "-g", "-t", "option-command", "prefix", "C-x"},
-             {"set", "-gg", "prefix", "C-x"},
-             {"set", "-gww", "mode-keys", "vi"},
-             {"set", "-t", "option-command:0", "-t", "option-command:0", "mode-keys", "vi"},
              {"set", "-tw", "option-command:0", "mode-keys", "vi"},
              {"set", "-wt", "option-command", "mode-keys", "vi"},
              {"set", "-gw", "prefix", "C-x"},
@@ -516,8 +538,8 @@ TEST(CommandRegistry, OptionAssignmentFlagsPreserveOwnersAndRevisions) {
              {"set", "-g", "--", "mode-keys", "emacs", "extra"}}) {
         EXPECT_FALSE(catalogs->stock_commands.invoke(invocation, arguments));
         EXPECT_EQ(server.window(session->window)->revision, revision);
-        EXPECT_EQ(server.window_mode_keys(session->window), WindowModeKeys::vi);
-        EXPECT_EQ(server.session_prefix_keys(session->id)->prefix, key_table::control_key('b'));
+        EXPECT_EQ(server.window_mode_keys(session->window), WindowModeKeys::emacs);
+        EXPECT_EQ(server.session_prefix_keys(session->id)->prefix, key_table::control_key('a'));
         const auto after = server.window_options(GlobalWindowOptions{});
         ASSERT_TRUE(after);
         EXPECT_EQ(after->mode_keys, defaults->mode_keys);

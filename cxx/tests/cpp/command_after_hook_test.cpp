@@ -7,6 +7,7 @@
 #include "session/operations/rename_session_command.hpp"
 #include "support/control_client.hpp"
 
+#include <tmux_cxx/key_table/key_code.hpp>
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/wait_channel/operations/wait_for_signal.hpp>
 
@@ -14,6 +15,67 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Assignment hooks retain command targets independently of global storage and later
+ * selection changes. */
+TEST(CommandAfterHooks, AssignmentsRetainCommandTargets) {
+    const std::array<std::array<std::string_view, 4>, 6> cases{{
+        {"set -tignored -ttarget prefix C-a", "after-set-option", "target", "ignored,target"},
+        {"set -g -tignored -ttarget prefix C-a", "after-set-option", "target", "ignored,target"},
+        {"set -g -tmissing prefix C-a", "after-set-option", "caller", "missing,"},
+        {"set-hook -tignored -ttarget session-renamed ''", "after-set-hook", "target",
+         "ignored,target"},
+        {"set-hook -g -ttarget session-renamed ''", "after-set-hook", "target", "target,"},
+        {"set-hook -g -tmissing session-renamed ''", "after-set-hook", "caller", "missing,"},
+    }};
+    /** @brief Each assignment retains its admitted hook even when its owner selects another window.
+     */
+    const auto verify = [](const auto &sample) {
+        const auto &[command, hook_name, owner, flags] = sample;
+        SCOPED_TRACE(command);
+        Server server;
+        const auto target = server.create_session("target", "/bin/cat");
+        const auto caller = server.create_session("caller", "/bin/cat");
+        ASSERT_TRUE(target && caller);
+        for (const auto session : {target->id, caller->id})
+            ASSERT_TRUE(server.set_hook(SessionHooks{session}, std::string(hook_name),
+                                        "display -p '#{hook}:#{session_name}:#{window_index}:"
+                                        "#{hook_flag_t_0},#{hook_flag_t_1}'"));
+        const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+        const auto list = commands::CommandList::from_control_text(
+            catalog, std::string(command) + "; display -p tail:#{session_name}:#{window_index}");
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(
+            queue.enqueue(*list,
+                          {std::nullopt, commands::CommandTarget{caller->id, caller->link,
+                                                                 caller->window, caller->pane}},
+                          commands::CommandSource::submitted));
+        const auto primary = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(primary && primary->outcome);
+        if (hook_name == "after-set-option") {
+            EXPECT_EQ(server.session_prefix_keys(target->id)->prefix, key_table::control_key('a'));
+            EXPECT_EQ(server.session_prefix_keys(caller->id)->prefix,
+                      command.starts_with("set -g") ? key_table::control_key('a')
+                                                    : key_table::control_key('b'));
+        }
+        for (const auto session : {target->id, caller->id})
+            ASSERT_TRUE(server.unset_hook(SessionHooks{session}, hook_name));
+        const auto later = server.create_window(owner == "target" ? target->id : caller->id, 4,
+                                                "later", "/bin/cat");
+        ASSERT_TRUE(later && server.select_window(later->id));
+        const auto hook = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(hook && hook->outcome);
+        EXPECT_EQ(hook->outcome->output, std::string(hook_name) + ":" + std::string(owner) +
+                                             ":0:" + std::string(flags) + "\n");
+        const auto tail = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(tail && tail->outcome);
+        EXPECT_EQ(tail->outcome->output, "tail:caller:0\n");
+        EXPECT_TRUE(queue.empty());
+    };
+    for (const auto &sample : cases)
+        verify(sample);
+}
+
 /** @brief Read hooks retain the resolved target and parsed flags across selection changes and
  * assignment removal without replacing caller defaults. */
 TEST(CommandAfterHooks, ReadCommandsRetainResolvedTarget) {
@@ -156,19 +218,21 @@ TEST(CommandAfterHooks, UntargetedCommandsRetainClientTarget) {
 
 /** @brief Server-wide commands remain usable without sessions and insert no targetless automatic
  * hooks. */
-TEST(CommandAfterHooks, UntargetedCommandsNeedNoSession) {
+TEST(CommandAfterHooks, ServerWideCommandsNeedNoSession) {
     Server server;
-    for (const auto name : {"after-bind-key", "after-list-keys", "after-unbind-key",
-                            "after-set-buffer", "after-list-sessions"})
+    for (const auto name :
+         {"after-bind-key", "after-list-keys", "after-unbind-key", "after-set-buffer",
+          "after-list-sessions", "after-set-option", "after-set-hook"})
         ASSERT_TRUE(server.set_hook(GlobalSessionHooks{}, name, "display-message -p unexpected"));
     const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
     const auto list = commands::CommandList::from_control_text(
         catalog, "bind -Tchosen x 'display-message -p bound'; setb -bchosen bytes; "
-                 "ls -F row; lsk -Tchosen; unbind -aTchosen");
+                 "ls -F row; lsk -Tchosen; unbind -aTchosen; set -g prefix C-a; "
+                 "set-hook -g -tmissing session-renamed ''");
     ASSERT_TRUE(list);
     commands::CommandQueue queue;
     ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
-    for (int index = 0; index < 5; ++index) {
+    for (int index = 0; index < 7; ++index) {
         const auto event = queue.advance_one(server, &catalog);
         ASSERT_TRUE(event && event->outcome);
         EXPECT_FALSE(event->hook);
@@ -177,6 +241,9 @@ TEST(CommandAfterHooks, UntargetedCommandsNeedNoSession) {
     EXPECT_TRUE(queue.empty());
     EXPECT_TRUE(server.sessions().empty());
     EXPECT_EQ(server.read_paste_buffer("chosen"), "bytes");
+    const auto later = server.create_session("later", "/bin/cat");
+    ASSERT_TRUE(later);
+    EXPECT_EQ(server.session_prefix_keys(later->id)->prefix, key_table::control_key('a'));
 }
 
 /** @brief Session creation hooks retain the new session while detached commands preserve caller
