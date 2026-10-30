@@ -1421,6 +1421,15 @@ def test_rename_after_hook_matches_stock_failure_groups(server: str, fixture: st
             )
         with pytest.raises(tmux_cxx.TmuxError):
             connection.read_paste_buffer("skipped")
+        diagnostics = connection.hook_diagnostics()
+        assert len(diagnostics.records) == 1 and diagnostics.discarded == 0
+        failure = diagnostics.records[0]
+        assert failure.hook == "after-rename-session" and failure.error.code == "not_found"
+        assert isinstance(failure.subject, tmux_cxx.CommandHookSnapshot)
+        assert failure.subject.name == "rename-session"
+        assert failure.subject.arguments == [b"primary"]
+        assert failure.subject.flags[0].name == "t"
+        assert failure.subject.flags[0].values == [b"hooks"]
         connection.set_hook(
             tmux_cxx.SessionHooks(session.id),
             "after-rename-session",
@@ -1932,10 +1941,19 @@ def test_waiting_hook_retains_its_body_while_other_clients_progress(
             tmux_cxx.SessionHooks(session.id),
             "session-renamed",
             f"source-file '{configuration}'; "
-            "set-buffer -b retained original; wait-for -S retained-done",
+            "set-buffer -b retained original; has-session -t missing-hook-target",
         )
-        connection.rename_session(session.id, "first")
+        connection.set_hook_member(
+            tmux_cxx.SessionHooks(session.id), "session-renamed", 7, "wait-for -S retained-done"
+        )
+        with tmux_cxx.ServerConnection(server) as mutator:
+            scope = tmux_cxx.NativeRequestScope()
+            mutator.scoped_request(scope).rename_session(session.id, "first")
+            scope.cancel()
+            assert scope.effects() == tmux_cxx.NativeRequestEffects.REPORTED_SUCCESS
         with configuration_writer(configuration) as writer:
+            assert sibling.sessions()[0].name == "first"
+            assert sibling.hook_diagnostics().records == []
             sibling.set_paste_buffer("native-progress", b"ready")
             run_stock_command(
                 endpoint,
@@ -1966,6 +1984,12 @@ def test_waiting_hook_retains_its_body_while_other_clients_progress(
         connection.wait_for_signal("replacement-done", 500)
         assert connection.read_paste_buffer("retained") == b"original"
         assert connection.read_paste_buffer("replacement") == b"later"
+        diagnostics = connection.hook_diagnostics()
+        assert len(diagnostics.records) == 1 and diagnostics.discarded == 0
+        captured = diagnostics.records[0].subject
+        assert isinstance(captured, tmux_cxx.SessionHookSubject)
+        assert captured.name == "first"
+        assert diagnostics.records[0].error.code == "not_found"
         connection.set_hook(
             tmux_cxx.SessionHooks(session.id),
             "session-renamed",

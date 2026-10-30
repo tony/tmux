@@ -352,8 +352,9 @@ snapshot. Catalogs advertise at most 128 supported declarations.
 Assignment completion commits the local table; it does not execute the body.
 Entity mutation completion reports the primary effect, while automatic hooks
 run separately. A body can finish with `wait-for -S name`, and a consumer can
-await `wait_for_signal` or `waitForSignal` to observe that point. Hook failures
-remain in the internal bounded diagnostics; binding diagnostics are pending.
+await `wait_for_signal` or `waitForSignal` to observe that point. A separate
+indexed signal member can survive another member's failure. Hook failures
+are copied through `hook_diagnostics` in C++/Python and `hookDiagnostics` in Node.
 Hook bodies can suspend on `source-file` acquisition. The server queue retains
 their selected definitions while other clients continue. Clientless `wait-for`
 waits and locks fail before channel effects, matching stock tmux; signaling
@@ -436,7 +437,35 @@ failure. Automatic daemon exit waits for the server command queue, including
 suspended final-session hooks, even after all client connections close. A
 closing hook can execute targetless commands using its captured event facts;
 it does not retain the deleted session. Shutdown cancels outstanding source
-reads and their suffix work. Binding diagnostics remain open.
+reads and their suffix work.
+
+`HookDiagnosticsSnapshot` qualifies captured identities with the server lifetime.
+Its records own their names, subject facts, target identities, and `TmuxError`
+values. The target is the candidate captured at invocation, independently of
+later fallback or the command that failed. Command subjects copy parsed flags
+in ASCII order, occurrence counts, exact repeated value bytes, and positional
+bytes; they do not reconstruct the original command-line spelling. Explicit
+firing remains distinct from entity events and command hooks.
+
+Inspection reports retained failures at the read boundary without consuming them
+or advancing hook execution. The first retained failures persist until server exit;
+omitted failures increment a saturating `uint64_t` counter. Cancellation of
+unstarted suffix work does not manufacture a failure record or increment that
+retention-loss count. Error text uses the same bounded escaping as startup
+diagnostics; escaping is charged before retention. Raw command values remain
+unchanged.
+
+The native operation is `hook.diagnostics` (identity 74), requiring the separate
+`hook_diagnostics` capability. Its adapter checks the replying server identity,
+subject and scope tags, identities, counts, flag order, and aggregate text bound.
+Native negotiation retains its closed capability set; clients must recognize
+every capability advertised by the daemon.
+Async Python and Node use their existing bounded request schedulers and return
+copied values; synchronous Python calls native code directly. Node translates
+identities and the loss counter to `bigint`. Diagnostic
+errors are values with conservative possible-effects metadata, separate from a
+failed inspection request. Successful mutation results retain their primary-effect
+meaning even when the resulting hook later waits, fails, or is cancelled.
 
 ### Command hooks
 
@@ -643,9 +672,9 @@ Preserve those routes rather than introducing one global recursion switch.
 
 Native queries remain queries. Native entity mutations produce domain events;
 they do not fabricate a stock compound command or its argument formats.
-Explicit command execution can invoke command after-hooks. Before adding
-public APIs, specify whether native completion covers only primary effects
-or also a hook chain, and how users observe hook completion and diagnostics.
+Explicit command execution can invoke command after-hooks. Native completion
+covers primary effects; an explicit hook signal observes a chosen execution
+point, and copied diagnostics report failures retained so far.
 A hook failure after mutation cannot imply rollback or return effect-free
 backpressure into a retryable key path.
 

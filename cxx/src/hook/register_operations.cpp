@@ -1,6 +1,7 @@
 #include "hook/register_operations.hpp"
 
 #include <tmux_cxx/hook/operations/append_hook.hpp>
+#include <tmux_cxx/hook/operations/read_hook_diagnostics.hpp>
 #include <tmux_cxx/hook/operations/read_hooks.hpp>
 #include <tmux_cxx/hook/operations/remove_hook_member.hpp>
 #include <tmux_cxx/hook/operations/set_hook.hpp>
@@ -19,6 +20,8 @@ Result<void> register_hook_operations(protocol::native::OperationRegistry &regis
         return registered;
     if (auto registered = registry.add<UnsetHook>(); !registered)
         return registered;
-    return registry.add<ReadHooks>();
+    if (auto registered = registry.add<ReadHooks>(); !registered)
+        return registered;
+    return registry.add<ReadHookDiagnostics>();
 }
 } // namespace tmux_cxx

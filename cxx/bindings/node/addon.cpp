@@ -1,3 +1,4 @@
+#include "hook_diagnostics.hpp"
 #include "node_operation_contracts.hpp"
 #include "node_request_delivery.hpp"
 #include <tmux_cxx/connection/server_connection.hpp>
@@ -81,7 +82,8 @@ using NodeOperationValue = std::variant<
     tmux_cxx::WindowOptionsSnapshot, tmux_cxx::WindowZoomSnapshot, tmux_cxx::WindowLayoutSnapshot,
     tmux_cxx::PaneStatusSnapshot, tmux_cxx::CopyModeSnapshot,
     tmux_cxx::StartupConfigurationSnapshot, std::shared_ptr<tmux_cxx::SessionEventStream>,
-    tmux_cxx::HookTableSnapshot, tmux_cxx::KeyTablesSnapshot, std::uint32_t, bool, std::string>;
+    tmux_cxx::HookTableSnapshot, tmux_cxx::HookDiagnosticsSnapshot, tmux_cxx::KeyTablesSnapshot,
+    std::uint32_t, bool, std::string>;
 
 /** @brief Copy a hook owner as a discriminated value with exact bigint entity identities. */
 Napi::Object hook_owner_object(Napi::Env env, tmux_cxx::HookOwner owner) {
@@ -626,6 +628,8 @@ Napi::Value to_javascript(Napi::Env env, const NodeOperationValue &operation_val
         return key_tables_object(env, *tables);
     if (auto hooks = std::get_if<tmux_cxx::HookTableSnapshot>(&operation_value))
         return hook_table_object(env, *hooks);
+    if (auto diagnostics = std::get_if<tmux_cxx::HookDiagnosticsSnapshot>(&operation_value))
+        return tmux_cxx::node_binding::hook_diagnostics_object(env, *diagnostics);
     if (auto index = std::get_if<std::uint32_t>(&operation_value))
         return Napi::Number::New(env, *index);
     if (auto changed = std::get_if<bool>(&operation_value))
@@ -1127,6 +1131,7 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
                     InstanceMethod("removeHookMember", &NodeServerConnection::remove_hook_member),
                     InstanceMethod("unsetHook", &NodeServerConnection::unset_hook),
                     InstanceMethod("hooks", &NodeServerConnection::hooks),
+                    InstanceMethod("hookDiagnostics", &NodeServerConnection::hook_diagnostics),
                     InstanceMethod("startupConfiguration",
                                    &NodeServerConnection::startup_configuration),
                     InstanceMethod("sessionWindowSelection",
@@ -1354,6 +1359,12 @@ class NodeServerConnection : public Napi::ObjectWrap<NodeServerConnection> {
             [owner, name = std::move(name)](tmux_cxx::ServerConnection &connection) mutable {
                 return connection.unset_hook(owner, std::move(name));
             });
+    }
+    /** @copybrief tmux_cxx::ServerConnection::hook_diagnostics */
+    Napi::Value hook_diagnostics(const Napi::CallbackInfo &info) {
+        return queue_operation<tmux_cxx::ReadHookDiagnostics>(
+            info, /** @copybrief tmux_cxx::ServerConnection::hook_diagnostics */
+            [](tmux_cxx::ServerConnection &connection) { return connection.hook_diagnostics(); });
     }
     /** @copybrief tmux_cxx::ServerConnection::hooks */
     Napi::Value hooks(const Napi::CallbackInfo &info) {

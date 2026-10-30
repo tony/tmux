@@ -22,7 +22,7 @@ constexpr std::uint64_t known_capabilities =
     capability_mask(Capability::copy_mode) | capability_mask(Capability::pane_zoom) |
     capability_mask(Capability::wait_channels) |
     capability_mask(Capability::startup_configuration) | capability_mask(Capability::hooks) |
-    capability_mask(Capability::key_tables);
+    capability_mask(Capability::key_tables) | capability_mask(Capability::hook_diagnostics);
 ///< Declared native capability bits in version two.
 
 /** @brief Own a server-advertised operation without retaining received traffic. */

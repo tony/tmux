@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tmux_cxx/client/client_snapshot.hpp>
+#include <tmux_cxx/hook/hook_diagnostics_snapshot.hpp>
 #include <tmux_cxx/hook/hook_table_snapshot.hpp>
 #include <tmux_cxx/key_table/key_tables_snapshot.hpp>
 #include <tmux_cxx/pane/copy_cursor_destination.hpp>
@@ -107,6 +108,10 @@ class Server {
      * are not materialized.
      */
     Result<HookTableSnapshot> hooks(HookOwner owner) const;
+    /** @brief Copy retained hook failures and cumulative losses without waiting or consuming them.
+     * @details Retains at most 64 records and 128 KiB of trigger/error text. Reading does not run
+     * pending hooks or establish their completion; successful mutations remain committed. */
+    HookDiagnosticsSnapshot hook_diagnostics() const;
     /** @brief Consume a remembered signal or own one bounded or indefinite wait registration. */
     Result<WaitChannelWait> wait_for_signal(std::string_view channel,
                                             std::optional<std::uint32_t> timeout_ms = 750);

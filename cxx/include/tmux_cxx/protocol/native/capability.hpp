@@ -29,6 +29,7 @@ enum class Capability : std::uint64_t {
     startup_configuration = 524288,
     hooks = 1048576,
     key_tables = 2097152,
+    hook_diagnostics = 4194304,
 };
 /** @brief Convert a declared native capability to its stable wire bit. */
 constexpr std::uint64_t capability_mask(Capability capability) {

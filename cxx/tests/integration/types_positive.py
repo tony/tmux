@@ -2,6 +2,7 @@ from tmux_cxx import (
     AsyncServerConnection,
     AsyncSessionEventStream,
     ClientSnapshot,
+    CommandHookSnapshot,
     CommandOutputSource,
     CopyCursorDestination,
     CopyCursorDirection,
@@ -13,8 +14,10 @@ from tmux_cxx import (
     CopySelectionDisposition,
     CopySelectionSnapshot,
     GlobalSessionHooks,
+    HookDiagnosticsSnapshot,
     HookOwner,
     HookScope,
+    HookSubjectSnapshot,
     HookTableSnapshot,
     KeyBindingSnapshot,
     KeyTableSnapshot,
@@ -90,6 +93,16 @@ def consumer(client: ServerConnection) -> SessionSnapshot:
         arguments: list[bytes] = hook_members[0].commands[0].arguments
         del arguments
     del hook_removed, hook_unset, scope
+    diagnostics: HookDiagnosticsSnapshot = client.hook_diagnostics()
+    subject: HookSubjectSnapshot = diagnostics.records[0].subject
+    failure: TmuxError = diagnostics.records[0].error
+    discarded: int = diagnostics.discarded
+    if isinstance(subject, CommandHookSnapshot):
+        flag_values: list[bytes] = subject.flags[0].values
+        flag_count: int = subject.flags[0].count
+        positional: list[bytes] = subject.arguments
+        del flag_values, flag_count, positional
+    del failure, discarded
     startup: StartupConfigurationSnapshot = client.startup_configuration()
     startup_phase: StartupConfigurationPhase = startup.phase
     startup_causes: list[str] = startup.causes

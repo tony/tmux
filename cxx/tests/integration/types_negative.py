@@ -1,5 +1,6 @@
 from tmux_cxx import (
     AsyncServerConnection,
+    CommandHookSnapshot,
     CopyModeSource,
     PaneSplitOrientation,
     ProgramHistorySource,
@@ -26,6 +27,14 @@ def consumer(client: ServerConnection) -> None:
         wrong_arguments: list[str] = hook_members[0].commands[0].arguments
         del wrong_arguments
     del wrong_hook
+    diagnostics = client.hook_diagnostics()
+    diagnostics.discarded = 0
+    wrong_failure: str = diagnostics.records[0].error
+    subject = diagnostics.records[0].subject
+    if isinstance(subject, CommandHookSnapshot):
+        wrong_flag_values: list[str] = subject.flags[0].values
+        del wrong_flag_values
+    del wrong_failure
     client.rename_session("not-an-id", "next")
     client.wait_for_signal(1)
     client.wait_for_signal("gate", "soon")

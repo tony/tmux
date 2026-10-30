@@ -11,9 +11,10 @@ This is an implementation goal, not a scaffolding exercise. A successful
 configure, a renamed source tree, an importable extension, or mocked binding
 tests do not constitute completion. Follow `cxx/AGENTS.md` throughout.
 
-## Current work: hook ownership and execution
+## Current work: verification headroom and target parity
 
-On resumption, extend the shared command engine within the complete objective.
+Restore broad analysis headroom before extending the command set, then compare
+partial missing read targets against both declared stock baselines.
 The [hook execution contract](docs/command_execution.md#hook-delivery-follows-the-mutation-boundary)
 records the storage and execution boundaries measured on tmux 3.4 and 3.7.
 
@@ -36,7 +37,7 @@ records the storage and execution boundaries measured on tmux 3.4 and 3.7.
   provide hook formats, and preserve explicit firing and queue-local suppression.
   Route configurable key command lists through observed admissions. Exercise
   mutations inside resumed hook continuations against the suppression rules.
-- [ ] H5: Expose native primary-effect completion and separate bounded hook
+- [x] H5: Expose native primary-effect completion and separate bounded hook
   diagnostics through both bindings. Prove installed consumers, cancellation,
   pending definition replacement, native/stock/key mutation parity, and all gates.
 
@@ -56,6 +57,14 @@ suppression, automatic-hook suppression, and explicit firing. Independent review
 and all configured gates pass; the
 [resumption checkpoint](docs/progress.md#hook-resumption-checkpoint) records
 the execution evidence and declaration audit.
+
+H5 exposes copied hook diagnostics through C++, synchronous and asynchronous
+Python, and Node promises. Primary mutations retain their completion semantics;
+diagnostic records preserve captured facts and report bounded retention loss.
+Native, stock, key, cancellation, replacement, and installed-consumer checks pass.
+Independent review and the final configured gates pass; the
+[diagnostics checkpoint](docs/progress.md#hook-diagnostics-checkpoint) also
+retains the broad analysis timeout and its incomplete CPU accounting.
 
 Window-selection hooks separate assignment lookup ownership from execution
 context. Focused native
@@ -407,10 +416,10 @@ spellings. Both baselines reject `after-delete-buffer`, `after-show-hooks`,
 `after-send-prefix`, and `after-set-window-option`; a general after-hook command
 flag does not itself declare an assignable hook.
 
-Continue H5 with native primary-effect completion and separate bounded hook
-diagnostics through both bindings. Specify copied ownership, retained and lost
-failures, and cancellation without rollback. Verify installed consumers,
-pending definition replacement, native/stock/key mutation parity, and all gates.
+Investigate broad analysis rebuilds with process-specific accounting and
+concurrent host activity recorded. Final incremental coverage passes, but it
+does not resolve the earlier broad-rebuild budget failure. Keep the existing
+deadline and ordinary development without precompiled headers.
 Broader read-target parity remains open: partial missing display targets still
 discard resolved ancestor context. Compare live-session/missing-window and
 live-window/missing-pane cases with both stock releases before extending that
@@ -424,7 +433,7 @@ also has release-sensitive presentation. Declare supported behavior without
 turning those differences into ambiguous native results.
 
 These checkpoints verify the current command set. Wider command and key
-support, H5, and the complete application objective remain required. This work
+support and the complete application objective remain required. This work
 does not require a stdexec dependency.
 
 ## Verified checkpoint: client command prompt

@@ -813,6 +813,14 @@ async function committedMutationCancellation(): Promise<void> {
   let connection: InstanceType<typeof ServerConnection> | undefined;
   try {
     const session = await observer.createSession("before-lost-reply", "/bin/cat");
+    const hookOwner = { kind: "session" as const, session: session.id };
+    await observer.setHook(hookOwner, "session-renamed", "has-session -t missing-hook-target");
+    await observer.setHookMember(
+      hookOwner,
+      "session-renamed",
+      7,
+      "wait-for -S lost-reply-hook-done",
+    );
     const baseline = (await observer.observeSessions()).nextEvent;
     let signalCommitted: ((frame: NativeFrame) => void) | undefined;
     const committed = new Promise<NativeFrame>(
@@ -883,6 +891,14 @@ async function committedMutationCancellation(): Promise<void> {
     ).toEqual([0, 3]);
     expect((await observer.sessions())[0].name).toBe("committed-lost-reply");
     expect((await observer.readSessionEvents(baseline)).records).toHaveLength(1);
+    await observer.waitForSignal("lost-reply-hook-done", 500);
+    const diagnostics = await observer.hookDiagnostics();
+    expect(diagnostics.records).toHaveLength(1);
+    expect(diagnostics.records[0]).toMatchObject({
+      hook: "session-renamed",
+      subject: { kind: "session", id: session.id, name: "committed-lost-reply" },
+      error: { code: "not_found", effects: "possible" },
+    });
   } finally {
     await connection?.closeAsync();
     await observer.closeAsync();

@@ -7,6 +7,37 @@
 #include <poll.h>
 
 namespace tmux_cxx {
+/** @brief Retain key-triggered hook failures without rejecting the primary mutation or caller
+ * suffix. */
+TEST(ClientKeyOrdering, HookDiagnosticsPreservePrimaryEffects) {
+    Server server;
+    const auto session = server.create_session("key-diagnostics", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto terminal = test::attach_terminal(server, session->id);
+    ASSERT_TRUE(terminal);
+    ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "after-rename-session",
+                                "has-session -t missing-hook-target"));
+    ASSERT_TRUE(server.bind_key(
+        "root", "x", "rename-session -t key-diagnostics committed; set-buffer -b caller survived"));
+    ASSERT_EQ(::write(terminal->master.get(), "x", 1), 1);
+    ASSERT_EQ(test::route_client_io(server, terminal->client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
+    EXPECT_EQ(server.sessions().front().name, "committed");
+    const auto suffix = server.read_paste_buffer("caller");
+    ASSERT_TRUE(suffix);
+    EXPECT_EQ(*suffix, "survived");
+    const auto snapshot = server.hook_diagnostics();
+    ASSERT_EQ(snapshot.records.size(), 1U);
+    const auto &failure = snapshot.records.front();
+    EXPECT_EQ(failure.hook, "after-rename-session");
+    EXPECT_EQ(failure.error.code, TmuxErrorCode::not_found);
+    ASSERT_TRUE(failure.target);
+    EXPECT_EQ(failure.target->session, session->id);
+    const auto &subject = std::get<CommandHookSnapshot>(failure.subject);
+    EXPECT_EQ(subject.name, "rename-session");
+    EXPECT_EQ(subject.arguments, std::vector<std::string>{"committed"});
+}
+
 /** @brief Resolve a terminal key after earlier waiting commands and before later admissions. */
 TEST(ClientKeyOrdering, EarlierSelectionDeterminesTheSplitTarget) {
     Server server;

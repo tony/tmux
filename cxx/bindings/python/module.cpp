@@ -1,4 +1,5 @@
 #include "binding_documentation.hpp"
+#include "hook_diagnostics.hpp"
 #include <tmux_cxx/connection/native_request_scope.hpp>
 #include <tmux_cxx/connection/server_connection.hpp>
 #include <tmux_cxx/window/layout_preset.hpp>
@@ -248,6 +249,7 @@ NB_MODULE(_native, module) {
         .value("CANCEL_MODE", CopySelectionDisposition::cancel_mode);
     auto tmux_error_type = nb::exception<PythonTmuxError>(module, "TmuxError", PyExc_RuntimeError);
     tmux_error_type.attr("effects") = nb::none();
+    tmux_cxx::python_binding::bind_hook_diagnostics(module, tmux_error_type);
     nb::register_exception_translator(
         /** @brief Attach the native error classification and operation while holding the GIL. */
         [](const std::exception_ptr &error, void *payload) {
@@ -688,6 +690,10 @@ NB_MODULE(_native, module) {
              docs::scoped_request)
         .def("observed_server_instance", &ServerConnection::observed_server_instance,
              docs::observed_server_instance)
+        .def(
+            "hook_diagnostics", /** @copybrief tmux_cxx::ServerConnection::hook_diagnostics */
+            [](ServerConnection &self) { return unwrap(self.hook_diagnostics()); },
+            docs::hook_diagnostics, nb::call_guard<nb::gil_scoped_release>())
         .def(
             "startup_configuration",
             /** @copybrief tmux_cxx::ServerConnection::startup_configuration */

@@ -1,5 +1,6 @@
 #include "hook/hook_diagnostics.hpp"
 #include "server/state.hpp"
+#include "text/diagnostic_text.hpp"
 
 #include <limits>
 
@@ -12,13 +13,15 @@ void HookDiagnostics::retain(const HookInvocation &invocation, TmuxError error) 
     auto bytes = invocation.text_bytes();
     const auto available = hook_diagnostic_byte_limit - bytes_;
     bool fits = records_.size() < hook_diagnostic_count_limit && bytes <= available;
-    for (const auto text : {std::string_view(error.message), std::string_view(error.operation),
-                            std::string_view(error.server_instance)}) {
-        if (!fits || text.size() >= available - bytes) {
+    for (auto *value : {&error.message, &error.operation, &error.server_instance}) {
+        std::string rendered;
+        if (!fits || bytes == available ||
+            !text::append_diagnostic_text(rendered, *value, available - bytes - 1)) {
             fits = false;
             break;
         }
-        bytes += text.size() + 1;
+        bytes += rendered.size() + 1;
+        *value = std::move(rendered);
     }
     if (!fits) {
         if (discarded_ != std::numeric_limits<std::uint64_t>::max())

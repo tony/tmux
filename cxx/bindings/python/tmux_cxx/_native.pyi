@@ -296,6 +296,151 @@ class TmuxError(RuntimeError):
 
     effects: NativeRequestEffects | None
 
+class SessionHookSubject:
+    """
+    Preserve session facts independently of its later name or continued existence.
+    """
+
+    @property
+    def id(self) -> int:
+        """Session whose committed change produced the event."""
+
+    @property
+    def name(self) -> str:
+        """Name captured at that change."""
+
+class WindowHookSubject:
+    """
+    Preserve shared-window facts independently of its memberships and later name.
+    """
+
+    @property
+    def id(self) -> int:
+        """Shared window whose state changed."""
+
+    @property
+    def name(self) -> str:
+        """Window name at the committed change."""
+
+class PaneHookSubject:
+    """Preserve a pane identity and its shared window's event-time facts."""
+
+    @property
+    def id(self) -> int:
+        """Pane whose mode changed."""
+
+    @property
+    def window(self) -> WindowHookSubject:
+        """Shared window captured without borrowing its lifetime."""
+
+class ExplicitHookSubject:
+    """
+    Mark explicit firing, which supplies no entity-event or command-argument facts.
+    """
+
+class HookCommandFlag:
+    """
+    Copy one parsed command flag without losing repeated occurrences or byte values.
+    """
+
+    @property
+    def name(self) -> str:
+        """Case-sensitive ASCII letter or digit."""
+
+    @property
+    def count(self) -> int:
+        """Occurrences, including repeated valueless flags."""
+
+    @property
+    def values(self) -> list[bytes]:
+        """Exact value bytes in input order; empty for presence flags."""
+
+class CommandHookSnapshot:
+    """
+    Copy the command facts used by hook formats independently of parser storage.
+    """
+
+    @property
+    def name(self) -> str:
+        """Canonical command spelling after alias resolution."""
+
+    @property
+    def flags(self) -> list[HookCommandFlag]:
+        """Present flags in ASCII spelling order."""
+
+    @property
+    def arguments(self) -> list[bytes]:
+        """Exact positional argument bytes after flag parsing."""
+
+class HookTargetSnapshot:
+    """
+    Retain a hook's captured membership without promising those entities still exist.
+    """
+
+    @property
+    def session(self) -> int:
+        """Captured session owning the membership."""
+
+    @property
+    def window_link(self) -> int:
+        """Session-local membership at capture."""
+
+    @property
+    def window(self) -> int:
+        """Shared window reached through that membership."""
+
+    @property
+    def pane(self) -> int:
+        """Captured pane, independent of later selection."""
+
+class HookDiagnostic:
+    """Copy a hook failure independently of the mutation that triggered it."""
+
+    @property
+    def hook(self) -> str:
+        """Supported hook name at invocation."""
+
+    @property
+    def scope(self) -> HookScope:
+        """Declared assignment and inheritance scope."""
+
+    @property
+    def subject(
+        self,
+    ) -> (
+        SessionHookSubject
+        | WindowHookSubject
+        | PaneHookSubject
+        | CommandHookSnapshot
+        | ExplicitHookSubject
+    ):
+        """Trigger-time facts, not the failing command's live target."""
+
+    @property
+    def target(self) -> HookTargetSnapshot | None:
+        """Candidate target captured before hook delivery."""
+
+    @property
+    def error(self) -> TmuxError:
+        """Hook failure; earlier effects remain committed."""
+
+class HookDiagnosticsSnapshot:
+    """
+    Copy retained failures and cumulative losses without consuming records or awaiting hooks.
+    """
+
+    @property
+    def server_instance(self) -> str:
+        """Server lifetime qualifying every captured identity."""
+
+    @property
+    def records(self) -> list[HookDiagnostic]:
+        """Earliest retained failures in observation order."""
+
+    @property
+    def discarded(self) -> int:
+        """Omitted failures since startup, saturating at UINT64_MAX."""
+
 class SessionSnapshot:
     """A session value that survives deletion and connection disposal."""
 
@@ -1105,6 +1250,11 @@ class ServerConnection:
 
     def observed_server_instance(self) -> str:
         """Copy the pinned server identity without sending a request."""
+
+    def hook_diagnostics(self) -> HookDiagnosticsSnapshot:
+        """
+        Read retained hook failures and cumulative losses from the connected server.
+        """
 
     def startup_configuration(self) -> StartupConfigurationSnapshot:
         """Copy startup progress and retained causes without consuming them."""

@@ -13,6 +13,7 @@ from ._native import (
     CopySelectionDisposition,
     GlobalSessionHooks,
     GlobalWindowHooks,
+    HookDiagnosticsSnapshot,
     HookTableSnapshot,
     KeyTablesSnapshot,
     NativeRequestScope,
@@ -67,6 +68,15 @@ class AsyncServerConnection:
             request_workers=request_workers,
             wait_workers=wait_workers,
         )
+
+    async def hook_diagnostics(self) -> HookDiagnosticsSnapshot:
+        """Read retained hook failures and cumulative losses from the connected server."""
+
+        def invoke(scope: NativeRequestScope) -> HookDiagnosticsSnapshot:
+            """Invoke hook.diagnostics through this request's native scope."""
+            return self._scheduler.scoped_connection(scope).hook_diagnostics()
+
+        return await self._scheduler.submit("hook.diagnostics", invoke, may_wait=False)
 
     async def bind_key(
         self, table: str, key: str, command_text: str, note: str | None = None

@@ -1,6 +1,81 @@
 schema = 3
 
 [[operations]]
+type = "ReadHookDiagnostics"
+header = "hook/operations/read_hook_diagnostics.hpp"
+method = "hook_diagnostics"
+node = "hookDiagnostics"
+id = 74
+identity = "hook.diagnostics"
+result = "hook_diagnostics"
+parameters = []
+
+[[snapshots]]
+type = "HookDiagnosticsSnapshot"
+header = "hook/hook_diagnostics_snapshot.hpp"
+prefix = "hook_diagnostics"
+fields = [{ name = "server_instance", node = "serverInstance", kind = "text" }, { name = "records", kind = "hook_diagnostic_records" }, { name = "discarded", kind = "revision" }]
+
+[[snapshots]]
+type = "HookDiagnostic"
+header = "hook/hook_diagnostics_snapshot.hpp"
+prefix = "hook_diagnostic"
+fields = [{ name = "hook", kind = "text" }, { name = "scope", kind = "hook_scope" }, { name = "subject", kind = "hook_subject" }, { name = "target", kind = "optional_hook_target" }, { name = "error", kind = "tmux_error" }]
+
+[[snapshots]]
+type = "HookTargetSnapshot"
+header = "hook/hook_diagnostics_snapshot.hpp"
+prefix = "hook_target"
+fields = [{ name = "session", kind = "session_id" }, { name = "window_link", node = "windowLink", kind = "window_link_id" }, { name = "window", kind = "window_id" }, { name = "pane", kind = "pane_id" }]
+
+[[snapshots]]
+type = "SessionHookSubject"
+header = "hook/hook_subject.hpp"
+prefix = "session_hook_subject"
+fields = [{ name = "id", kind = "session_id" }, { name = "name", kind = "text" }]
+
+[[snapshots]]
+type = "WindowHookSubject"
+header = "hook/hook_subject.hpp"
+prefix = "window_hook_subject"
+fields = [{ name = "id", kind = "window_id" }, { name = "name", kind = "text" }]
+
+[[snapshots]]
+type = "PaneHookSubject"
+header = "hook/hook_subject.hpp"
+prefix = "pane_hook_subject"
+fields = [{ name = "id", kind = "pane_id" }, { name = "window", kind = "window_hook_subject" }]
+
+[[snapshots]]
+type = "ExplicitHookSubject"
+header = "hook/hook_subject.hpp"
+prefix = "explicit_hook_subject"
+fields = []
+
+[[snapshots]]
+type = "HookCommandFlag"
+header = "hook/hook_subject.hpp"
+prefix = "hook_command_flag"
+fields = [{ name = "name", kind = "character" }, { name = "count", kind = "index" }, { name = "values", kind = "byte_strings" }]
+
+[[snapshots]]
+type = "CommandHookSnapshot"
+header = "hook/hook_subject.hpp"
+prefix = "command_hook"
+fields = [{ name = "name", kind = "text" }, { name = "flags", kind = "hook_command_flags" }, { name = "arguments", kind = "byte_strings" }]
+
+[[variants]]
+type = "HookSubjectSnapshot"
+header = "hook/hook_subject.hpp"
+alternatives = [
+  { type = "SessionHookSubject", kind = "session" },
+  { type = "WindowHookSubject", kind = "window" },
+  { type = "PaneHookSubject", kind = "pane" },
+  { type = "CommandHookSnapshot", kind = "command" },
+  { type = "ExplicitHookSubject", kind = "explicit" },
+]
+
+[[operations]]
 type = "BindKey"
 header = "key_table/operations/bind_key.hpp"
 method = "bind_key"

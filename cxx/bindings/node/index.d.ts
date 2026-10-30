@@ -21,6 +21,89 @@ export interface ConnectionOptions {
   readonly waitWorkers?: number;
 }
 
+/** Copy retained failures and cumulative losses without consuming records or awaiting hooks. */
+export interface HookDiagnosticsSnapshot {
+  /** Server lifetime qualifying every captured identity. */
+  readonly serverInstance: string;
+  /** Earliest retained failures in observation order. */
+  readonly records: HookDiagnostic[];
+  /** Omitted failures since startup, saturating at UINT64_MAX. */
+  readonly discarded: bigint;
+}
+
+/** Copy a hook failure independently of the mutation that triggered it. */
+export interface HookDiagnostic {
+  /** Supported hook name at invocation. */
+  readonly hook: string;
+  /** Declared assignment and inheritance scope. */
+  readonly scope: "session" | "window" | "pane";
+  /** Trigger-time facts, not the failing command's live target. */
+  readonly subject: HookSubjectSnapshot;
+  /** Candidate target captured before hook delivery. */
+  readonly target: HookTargetSnapshot | null;
+  /** Hook failure; earlier effects remain committed. */
+  readonly error: TmuxError;
+}
+
+/** Retain a hook's captured membership without promising those entities still exist. */
+export interface HookTargetSnapshot {
+  /** Captured session owning the membership. */
+  readonly session: bigint;
+  /** Session-local membership at capture. */
+  readonly windowLink: bigint;
+  /** Shared window reached through that membership. */
+  readonly window: bigint;
+  /** Captured pane, independent of later selection. */
+  readonly pane: bigint;
+}
+
+/** Preserve session facts independently of its later name or continued existence. */
+export interface SessionHookSubject {
+  /** Session whose committed change produced the event. */
+  readonly id: bigint;
+  /** Name captured at that change. */
+  readonly name: string;
+}
+
+/** Preserve shared-window facts independently of its memberships and later name. */
+export interface WindowHookSubject {
+  /** Shared window whose state changed. */
+  readonly id: bigint;
+  /** Window name at the committed change. */
+  readonly name: string;
+}
+
+/** Preserve a pane identity and its shared window's event-time facts. */
+export interface PaneHookSubject {
+  /** Pane whose mode changed. */
+  readonly id: bigint;
+  /** Shared window captured without borrowing its lifetime. */
+  readonly window: WindowHookSubject;
+}
+
+/** Mark explicit firing, which supplies no entity-event or command-argument facts. */
+export interface ExplicitHookSubject {}
+
+/** Copy one parsed command flag without losing repeated occurrences or byte values. */
+export interface HookCommandFlag {
+  /** Case-sensitive ASCII letter or digit. */
+  readonly name: string;
+  /** Occurrences, including repeated valueless flags. */
+  readonly count: number;
+  /** Exact value bytes in input order; empty for presence flags. */
+  readonly values: Buffer[];
+}
+
+/** Copy the command facts used by hook formats independently of parser storage. */
+export interface CommandHookSnapshot {
+  /** Canonical command spelling after alias resolution. */
+  readonly name: string;
+  /** Present flags in ASCII spelling order. */
+  readonly flags: HookCommandFlag[];
+  /** Exact positional argument bytes after flag parsing. */
+  readonly arguments: Buffer[];
+}
+
 /** Copy one normalized key and its complete retained command body. */
 export interface KeyBindingSnapshot {
   /** Canonical spelling accepted by bind_key. */
@@ -491,6 +574,13 @@ export interface CopyModeSnapshot {
   readonly mode: CopyModeStateSnapshot | null;
 }
 
+export type HookSubjectSnapshot =
+  | (SessionHookSubject & { readonly kind: "session" })
+  | (WindowHookSubject & { readonly kind: "window" })
+  | (PaneHookSubject & { readonly kind: "pane" })
+  | (CommandHookSnapshot & { readonly kind: "command" })
+  | (ExplicitHookSubject & { readonly kind: "explicit" });
+
 export type HookOwner =
   | (GlobalSessionHooks & { readonly kind: "global_session" })
   | (GlobalWindowHooks & { readonly kind: "global_window" })
@@ -547,6 +637,8 @@ export interface TmuxError extends Error {
 export class ServerConnection {
   /** Bind native requests to the named server endpoint without starting a daemon. */
   constructor(socket: string, options?: ConnectionOptions);
+  /** Read retained hook failures and cumulative losses from the connected server. */
+  hookDiagnostics(options?: RequestOptions): Promise<HookDiagnosticsSnapshot>;
   /** Replace a key binding on the connected server after complete body validation. */
   bindKey(
     table: string,

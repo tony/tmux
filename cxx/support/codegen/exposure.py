@@ -15,6 +15,14 @@ REQUEST_KINDS = {
     "optional_text": "std::optional<std::string>",
 }
 KINDS = {
+    "hook_diagnostics": ("HookDiagnosticsSnapshot", "HookDiagnosticsSnapshot"),
+    "hook_diagnostic_records": ("std::vector<HookDiagnostic>", "HookDiagnostic[]"),
+    "hook_subject": ("HookSubjectSnapshot", "HookSubjectSnapshot"),
+    "optional_hook_target": ("std::optional<HookTargetSnapshot>", "HookTargetSnapshot | null"),
+    "window_hook_subject": ("WindowHookSubject", "WindowHookSubject"),
+    "hook_command_flags": ("std::vector<HookCommandFlag>", "HookCommandFlag[]"),
+    "character": ("char", "string"),
+    "tmux_error": ("TmuxError", "TmuxError"),
     "key_tables": ("KeyTablesSnapshot", "KeyTablesSnapshot"),
     "key_table_entries": ("std::vector<KeyTableSnapshot>", "KeyTableSnapshot[]"),
     "key_bindings": ("std::vector<KeyBindingSnapshot>", "KeyBindingSnapshot[]"),

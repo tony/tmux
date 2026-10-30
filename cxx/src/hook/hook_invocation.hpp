@@ -3,6 +3,7 @@
 #include "commands/command_arguments.hpp"
 #include "commands/command_context.hpp"
 #include "hook/hook_description.hpp"
+#include <tmux_cxx/hook/hook_subject.hpp>
 
 #include <string>
 #include <variant>
@@ -12,21 +13,6 @@ namespace tmux_cxx {
 namespace commands {
 struct CommandInvocation;
 }
-/** @brief Preserve session facts independently of its later name or continued existence. */
-struct SessionHookSubject {
-    SessionId id;     ///< Session whose committed change produced the event.
-    std::string name; ///< Name captured at that change.
-};
-/** @brief Preserve shared-window facts independently of its memberships and later name. */
-struct WindowHookSubject {
-    WindowId id;      ///< Shared window whose state changed.
-    std::string name; ///< Window name at the committed change.
-};
-/** @brief Preserve a pane identity and its shared window's event-time facts. */
-struct PaneHookSubject {
-    PaneId id;                ///< Pane whose mode changed.
-    WindowHookSubject window; ///< Shared window captured without borrowing its lifetime.
-};
 /** @brief Retain command arguments independently of parser storage, suspension, and entity changes.
  */
 struct CommandHookSubject {
@@ -34,8 +20,6 @@ struct CommandHookSubject {
     std::shared_ptr<const commands::CommandArguments> arguments;
     ///< Non-null parsed arguments shared immutably with the triggering command.
 };
-/** @brief Mark explicit firing, which supplies no entity-event or command-argument facts. */
-struct ExplicitHookSubject {};
 /** @brief Own a hook's triggering facts independently of its selected execution context. */
 struct HookInvocation {
     HookDescription description; ///< Declaration backed by static catalog names.

@@ -8,6 +8,36 @@ import pytest
 import tmux_cxx
 
 
+def test_hook_diagnostics_preserve_committed_effects(server: str) -> None:
+    """Copy hook failures without consuming them or rejecting the mutation that triggered them."""
+    with tmux_cxx.ServerConnection(server) as connection:
+        session = connection.create_session("diagnostics", "/bin/cat")
+        owner = tmux_cxx.SessionHooks(session.id)
+        connection.set_hook(owner, "session-renamed", "kill-session -t missing-hook-target")
+        connection.set_hook_member(owner, "session-renamed", 7, "wait-for -S diagnostics-done")
+        connection.rename_session(session.id, "committed")
+        connection.wait_for_signal("diagnostics-done", 500)
+        assert connection.sessions()[0].name == "committed"
+        snapshot = connection.hook_diagnostics()
+        assert snapshot.server_instance == connection.hooks(owner).server_instance
+        assert snapshot.discarded == 0 and len(snapshot.records) == 1
+        failure = snapshot.records[0]
+        assert failure.hook == "session-renamed"
+        assert failure.scope == tmux_cxx.HookScope.SESSION
+        assert isinstance(failure.subject, tmux_cxx.SessionHookSubject)
+        assert failure.subject.id == session.id and failure.subject.name == "committed"
+        assert failure.target is not None and failure.target.session == session.id
+        assert isinstance(failure.error, tmux_cxx.TmuxError)
+        assert failure.error.code == "not_found" and str(failure.error)
+        connection.rename_session(session.id, "later")
+        connection.wait_for_signal("diagnostics-done", 500)
+        assert len(connection.hook_diagnostics().records) == 2
+        connection.kill_session(session.id)
+    assert len(snapshot.records) == 1
+    assert failure.subject.name == "committed"
+    assert failure.error.code == "not_found"
+
+
 def test_hook_assignments_and_inherited_execution(server: str) -> None:
     """Preserve empty assignments and rejected updates, then observe inherited hook execution."""
     with tmux_cxx.ServerConnection(server) as connection:
@@ -64,6 +94,26 @@ def test_hook_assignments_and_inherited_execution(server: str) -> None:
         assert stale.value.code == "not_found"
 
 
+def test_hook_diagnostic_losses_preserve_earlier_failures(server: str) -> None:
+    """Report bounded diagnostic loss while retaining earlier facts and every primary mutation."""
+    with tmux_cxx.ServerConnection(server) as connection:
+        session = connection.create_session("bounded-diagnostics", "/bin/cat")
+        owner = tmux_cxx.SessionHooks(session.id)
+        connection.set_hook(owner, "session-renamed", "kill-session -t missing-hook-target")
+        connection.set_hook_member(owner, "session-renamed", 7, "wait-for -S failure-recorded")
+        for index in range(67):
+            connection.rename_session(session.id, f"committed-{index}")
+            connection.wait_for_signal("failure-recorded", 500)
+        snapshot = connection.hook_diagnostics()
+        assert len(snapshot.records) == 64 and snapshot.discarded == 3
+        first, last = snapshot.records[0].subject, snapshot.records[-1].subject
+        assert isinstance(first, tmux_cxx.SessionHookSubject)
+        assert isinstance(last, tmux_cxx.SessionHookSubject)
+        assert first.name == "committed-0" and last.name == "committed-63"
+        assert connection.sessions()[0].name == "committed-66"
+        assert connection.hook_diagnostics().discarded == 3
+
+
 def test_async_hook_operations_share_native_state(server: str) -> None:
     """Await native hook assignment and inspection through the bounded asyncio scheduler."""
 
@@ -78,6 +128,9 @@ def test_async_hook_operations_share_native_state(server: str) -> None:
             snapshot = await connection.hooks(owner)
             assert isinstance(snapshot.owner, tmux_cxx.SessionHooks)
             assert snapshot.owner.session == session.id
+            diagnostics = await connection.hook_diagnostics()
+            assert diagnostics.server_instance == snapshot.server_instance
+            assert diagnostics.records == [] and diagnostics.discarded == 0
             assert await connection.unset_hook(owner, "session-renamed")
 
     asyncio.run(exercise())

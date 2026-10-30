@@ -188,6 +188,27 @@ Selected bodies survive assignment replacement; closing hooks finish before
 automatic daemon exit. As in stock tmux, clientless `wait-for` waits and locks
 are rejected; signaling remains available.
 
+`hook_diagnostics()` (`hookDiagnostics()` in Node) copies the server's retained
+hook failures and cumulative `discarded` count. Each record has a hook name,
+scope, captured subject and candidate target, and a structured `TmuxError`.
+Entity subjects retain their event-time identities and names. Command subjects
+retain parsed flags, repeated values, and positional arguments as Python `bytes`
+or Node `Buffer` values. Explicit firing has its own subject alternative.
+
+The server retains at most 64 failures within 128 KiB of trigger and error
+text. Failures exceeding either bound increment `discarded`, which saturates
+at `UINT64_MAX`; a later smaller failure may still fit the byte budget.
+Reads preserve those records; copied values remain usable after entity deletion
+or connection closure. Invalid UTF-8 and control bytes in error text are escaped.
+Node exposes identities and the loss count as `bigint`.
+
+Mutation results cover primary effects. Diagnostic reads report failures already
+observed at the read boundary; they do not establish hook completion. Use an
+explicit signal in a separate hook member to observe progress after another
+member fails. Cancellation or connection disposal preserves committed mutations
+and their server-owned hook work. Hook failure values conservatively report
+possible earlier effects; retrying the mutation can repeat those effects.
+
 `after-rename-session` and `after-rename-window` run after their successful
 stock commands, including the `rename` and `renamew` aliases. A window rename
 uses its targeted membership for hook lookup and execution without changing
@@ -278,7 +299,7 @@ Assignment flags and body text are ignored, and brackets remain literal parts
 of the expanded hook name. Unknown names insert no work. Name expansion retains
 resolved target ancestors and attached-client defaults; a failed execution
 target separately falls back to the most recent session.
-Other command after-hooks and public failure diagnostics remain unfinished.
+After-hooks for commands outside the registered subset remain unfinished.
 See [hook contracts](docs/command_execution.md#hook-delivery-follows-the-mutation-boundary)
 for supported events, inheritance, empty states, and storage bounds.
 

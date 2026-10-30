@@ -3,6 +3,10 @@
 #include <cstddef>
 
 namespace tmux_cxx {
+inline constexpr std::size_t hook_diagnostic_count_limit = 64;
+///< Maximum retained hook failures independent of primary outcomes.
+inline constexpr std::size_t hook_diagnostic_byte_limit = 128U * 1024U;
+///< Maximum retained hook and error text, including terminators.
 inline constexpr std::size_t hook_catalog_name_limit = 128;
 ///< Maximum supported declarations advertised by one server.
 inline constexpr std::size_t hook_table_name_limit = 128;

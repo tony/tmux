@@ -46,10 +46,20 @@ async function exerciseInstalledServer(): Promise<void> {
     const assignedHook = hookTable.hooks[2];
     assert.equal(assignedHook.name, "session-renamed");
     assert(assignedHook.members !== null);
-    assert.equal(assignedHook.members[0].commands[0].name, "wait-for");
+    assert.equal(assignedHook.members[0].commands[0].name, "kill-session");
     assert(Buffer.isBuffer(assignedHook.members[0].commands[0].arguments[0]));
     const hookSignal = `installed-node-hook-${process.pid}`;
-    await connection.setHook(hookOwner, "session-renamed", `wait-for -S ${hookSignal}`);
+    const previousDiagnostics = await connection.hookDiagnostics();
+    assert.equal(previousDiagnostics.serverInstance, owner);
+    assert.equal(previousDiagnostics.discarded, 0n);
+    assert(previousDiagnostics.records.length > 0);
+    assert.equal(previousDiagnostics.records[0].error.code, "not_found");
+    await connection.setHook(
+      hookOwner,
+      "session-renamed",
+      "kill-session -t missing-installed-hook-target",
+    );
+    await connection.setHookMember(hookOwner, "session-renamed", 7, `wait-for -S ${hookSignal}`);
     const keyTables = await connection.keyTables();
     assert.equal(keyTables.serverInstance, owner);
     const keyTable = keyTables.tables.find(
@@ -245,6 +255,13 @@ async function exerciseInstalledServer(): Promise<void> {
     );
     await connection.renameSession(session, `installed-hook-probe-${process.pid}`);
     await connection.waitForSignal(hookSignal, 500);
+    const diagnostics = await connection.hookDiagnostics();
+    const failure = diagnostics.records.at(-1);
+    assert(failure && failure.subject.kind === "session");
+    assert.equal(failure.subject.id, session);
+    assert.equal(failure.subject.name, `installed-hook-probe-${process.pid}`);
+    assert.equal(failure.error.code, "not_found");
+    assert(diagnostics.records.length > previousDiagnostics.records.length);
     await connection.renameSession(session, "installed-node");
     const buffers = await connection.pasteBuffers();
     assert(

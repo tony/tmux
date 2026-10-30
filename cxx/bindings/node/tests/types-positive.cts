@@ -3,6 +3,8 @@ import {
   type ConnectionOptions,
   type HookOwner,
   type HookTableSnapshot,
+  type HookDiagnosticsSnapshot,
+  type HookSubjectSnapshot,
   type KeyBindingSnapshot,
   type KeyTableSnapshot,
   type KeyTablesSnapshot,
@@ -60,6 +62,17 @@ async function consumer(client: ServerConnection): Promise<SessionSnapshot> {
   }
   const hookArguments: Buffer[] = hooks.hooks[0].members?.[0]?.commands[0]?.arguments ?? [];
   void [removedHook, unsetHook, hookArguments];
+  const diagnostics: HookDiagnosticsSnapshot = await client.hookDiagnostics();
+  const subject: HookSubjectSnapshot = diagnostics.records[0].subject;
+  const failure: TmuxError = diagnostics.records[0].error;
+  const discardedHookFailures: bigint = diagnostics.discarded;
+  if (subject.kind === "command") {
+    const flagValues: Buffer[] = subject.flags[0].values;
+    const flagCount: number = subject.flags[0].count;
+    const positional: Buffer[] = subject.arguments;
+    void [flagValues, flagCount, positional];
+  }
+  void [failure, discardedHookFailures];
   const startup: StartupConfigurationSnapshot = await client.startupConfiguration();
   const startupPhase: "disabled" | "configured" | "running" | "complete" = startup.phase;
   const startupCauses: string[] = startup.causes;

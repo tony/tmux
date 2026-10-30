@@ -5252,3 +5252,61 @@ restored passes, catalog audit, and gate results remain under
 H4 execution requirements are complete for the registered commands. H5 binding
 diagnostics, wider command/key/target support, and full tmux compatibility remain
 open. Research remains uncommitted. Nothing was pushed.
+
+## Hook diagnostics checkpoint
+
+`hook.diagnostics` now returns copied failures separately from primary mutation
+results. C++, synchronous/async Python, and Node promises expose the same owned
+subjects, candidate targets, structured errors, and cumulative loss count.
+Command flags and positional values preserve their bytes. Retention keeps at
+most 64 failures within 128 KiB of text; reads neither drain records nor await
+pending hooks. Invalid error bytes use the existing startup escaping helper,
+with rendered bytes charged before retention.
+
+Native, stock 3.4/3.7, and terminal-key checks preserve committed effects when
+hooks fail. A held FIFO proves independent progress and preservation of pending
+bodies after replacement, cancellation after primary success, and connection
+closure. A real-daemon proxy separately withholds a successful mutation reply:
+cancellation reports possible effects, preserves exactly one mutation and its
+hook failure, and causes no retry. Installed Python and Node consumers observe
+those diagnostics through packaged products. Independent review has no remaining
+findings.
+
+A controlled loss-count defect fails its assertion and restoration passes.
+Malformed-wire coverage also rejects a 16-bit scope whose high byte would be
+lost by early enum narrowing; that case failed before the correction. The
+invalid-UTF-8 regression and duplicate-documentation failure remain recorded
+alongside their restored checks.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Native/language/type/format/generation mid loop | PASS | 12.43 |
+| Development CTest | PASS: 576 entries | 15.19 |
+| Analysis and installed C++ consumers | PASS | 41.11 |
+| Documentation inventory and controlled negatives | PASS | 191.01 |
+| Sanitizer build, CTest, and fault probes | PASS: 576 entries | 186.78 |
+| Protocol, terminal, and format fuzzing | PASS | 1.59 |
+| Installed Python and Node consumers | PASS | 112.05 |
+| Independent source build and installed C++ consumer | PASS | 137.89 |
+| GCC/C++26 configure, build, and tests | PASS: 576 entries each | 250.40 |
+| Development/GCC/C++26 no-op builds | PASS | 0.96 / 0.09 / 0.09 |
+
+Timings include startup and setup. Expensive gates ran sequentially; the
+compiler builds were incremental and their combined budget remained 300 seconds.
+Standalone validation built an independent source tree. Normal development
+retains C++23, both bindings, and no precompiled headers. All 1,019 first-party
+inputs retained their hashes and file set; research and final goal/progress
+edits are outside that audit.
+
+The earlier broad analysis rebuild failed at 300.10 seconds after 435 of 444
+steps. The local verification wrapper terminated the check driver before its
+separate Ninja session was cleaned up, allowing those workers to finish later.
+That run's child CPU total is incomplete. The wrapper now allows the check's
+own deadline cleanup and still rejects elapsed overruns. Final coverage passes;
+its incremental timing does not establish broad-rebuild headroom or quantify
+other-agent contention. The failed and interrupted runs remain under
+`_build/recovery-20261030/hook-diagnostics-*` and `h5-*`.
+
+H5 is complete for the supported hooks and commands. Broad analysis headroom,
+wider command/key/target support, and full tmux compatibility remain open.
+Research remains uncommitted. Nothing was pushed.

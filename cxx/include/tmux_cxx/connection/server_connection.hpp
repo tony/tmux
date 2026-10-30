@@ -2,6 +2,7 @@
 
 #include <tmux_cxx/client/client_snapshot.hpp>
 #include <tmux_cxx/connection/native_request_scope.hpp>
+#include <tmux_cxx/hook/hook_diagnostics_snapshot.hpp>
 #include <tmux_cxx/hook/hook_table_snapshot.hpp>
 #include <tmux_cxx/key_table/key_tables_snapshot.hpp>
 #include <tmux_cxx/pane/copy_cursor_destination.hpp>
@@ -91,6 +92,9 @@ class ServerConnection {
     /** @brief Inspect supported hooks and local overrides on the connected server.
      * @see tmux_cxx::Server::hooks for inheritance and snapshot ownership. */
     Result<HookTableSnapshot> hooks(HookOwner owner);
+    /** @brief Read retained hook failures and cumulative losses from the connected server.
+     * @see tmux_cxx::Server::hook_diagnostics for retention and completion semantics. */
+    Result<HookDiagnosticsSnapshot> hook_diagnostics();
     /** @brief Create a persistent PTY-backed session with a valid UTF-8 name on the connected
      * server.
      *

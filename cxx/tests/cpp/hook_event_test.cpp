@@ -483,11 +483,16 @@ TEST(HookEvents, QueuePressureDoesNotReversePrimaryEffects) {
     EXPECT_EQ(diagnostics.records().size() + diagnostics.discarded(), changes);
     ASSERT_FALSE(diagnostics.records().empty());
     EXPECT_EQ(diagnostics.records().front().error.code, TmuxErrorCode::backpressure);
+    const auto copied = server.hook_diagnostics();
+    EXPECT_EQ(copied.records.size(), diagnostics.records().size());
+    EXPECT_EQ(copied.discarded, diagnostics.discarded());
+    EXPECT_EQ(std::get<SessionHookSubject>(copied.records.front().subject).name, "committed-0");
     queue.clear();
     ASSERT_TRUE(server.rename_session(session->id, "recovered"));
     const auto recovered = finish_events(server, *catalogs);
     ASSERT_EQ(recovered.size(), 1U);
     EXPECT_TRUE(recovered.front().outcome);
+    EXPECT_EQ(std::get<SessionHookSubject>(copied.records.front().subject).name, "committed-0");
 }
 
 /** @brief Reject a whole oversized hook fanout before any member produces effects. */

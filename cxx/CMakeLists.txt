@@ -180,12 +180,14 @@ add_library(tmux_cxx_connection STATIC
   src/key_table/operations/read_key_tables_native_adapter.cpp
   src/client/operations/select_client_key_table_native_adapter.cpp
   src/hook/hook_native_codec.cpp
+  src/hook/hook_diagnostic_codec.cpp
   src/hook/operations/set_hook_native_adapter.cpp
   src/hook/operations/append_hook_native_adapter.cpp
   src/hook/operations/set_hook_member_native_adapter.cpp
   src/hook/operations/remove_hook_member_native_adapter.cpp
   src/hook/operations/unset_hook_native_adapter.cpp
   src/hook/operations/read_hooks_native_adapter.cpp
+  src/hook/operations/read_hook_diagnostics_native_adapter.cpp
   src/server/operations/read_startup_configuration_native_adapter.cpp
   src/protocol/native/framing.cpp src/connection/native_request_transport.cpp
   src/protocol/native/handshake.cpp
@@ -376,6 +378,7 @@ add_library(tmux_cxx_server STATIC
   src/hook/operations/set_hook.cpp src/hook/operations/append_hook.cpp
   src/hook/operations/set_hook_member.cpp src/hook/operations/remove_hook_member.cpp
   src/hook/operations/unset_hook.cpp src/hook/operations/read_hooks.cpp
+  src/hook/operations/read_hook_diagnostics.cpp
   src/session/register_operations.cpp
   src/session/operations/read_session_window_selection.cpp
   src/session/register_commands.cpp
@@ -577,7 +580,8 @@ if(TMUX_CXX_BUILD_PYTHON_BINDING)
     OUTPUT_VARIABLE nanobind_dir OUTPUT_STRIP_TRAILING_WHITESPACE
     COMMAND_ERROR_IS_FATAL ANY)
   find_package(nanobind CONFIG REQUIRED PATHS "${nanobind_dir}" NO_DEFAULT_PATH)
-  nanobind_add_module(_native NOMINSIZE NOSTRIP bindings/python/module.cpp)
+  nanobind_add_module(_native NOMINSIZE NOSTRIP bindings/python/module.cpp
+    bindings/python/hook_diagnostics.cpp)
   target_link_libraries(_native PRIVATE tmux_cxx_connection)
   tmux_cxx_target(_native)
   # Nanobind's runtime must use the same standard library as the extension.
@@ -629,6 +633,7 @@ if(TMUX_CXX_BUILD_NODE_BINDING)
     message(FATAL_ERROR "Node and node-addon-api are required; run the documented bootstrap")
   endif()
   add_library(tmux_cxx_node MODULE bindings/node/addon.cpp
+    bindings/node/hook_diagnostics.cpp
     bindings/node/node_request_scheduler.cpp bindings/node/node_connection_state.cpp
     bindings/node/node_request_delivery.cpp)
   target_include_directories(tmux_cxx_node SYSTEM PRIVATE "${node_headers}" "${node_api_headers}")

@@ -21,6 +21,16 @@ async function consumer(client: ServerConnection): Promise<void> {
     void wrongArguments;
   }
   void wrongHookResult;
+  const diagnostics = await client.hookDiagnostics();
+  diagnostics.discarded = 0n;
+  const wrongDiscarded: number = diagnostics.discarded;
+  const wrongFailure: string = diagnostics.records[0].error;
+  const subject = diagnostics.records[0].subject;
+  if (subject.kind === "command") {
+    const wrongFlagValues: string[] = subject.flags[0].values;
+    void wrongFlagValues;
+  }
+  void [wrongFailure, wrongDiscarded];
   new ServerConnection("socket", { timeoutMs: "slow" });
   new ServerConnection("socket", { maxPending: "unbounded" });
   new ServerConnection("socket", { requestWorkers: false });

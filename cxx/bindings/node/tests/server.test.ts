@@ -954,6 +954,32 @@ async function hookAssignments(): Promise<void> {
     await connection.renameSession(session.id, "hook-fired");
     await connection.waitForSignal("node-hook-done", 500);
     expect(await connection.readPasteBuffer("hook-result")).toEqual(Buffer.from("two words"));
+    await connection.setHook(owner, "session-renamed", "kill-session -t missing-hook-target");
+    await connection.setHookMember(owner, "session-renamed", 7, "wait-for -S diagnostics-done");
+    await connection.renameSession(session.id, "committed");
+    await connection.waitForSignal("diagnostics-done", 500);
+    expect((await connection.sessions())[0].name).toBe("committed");
+    const diagnostics = await connection.hookDiagnostics();
+    expect(diagnostics.serverInstance).toBe((await connection.hooks(owner)).serverInstance);
+    expect(diagnostics.discarded).toBe(0n);
+    expect(diagnostics.records).toHaveLength(1);
+    expect(diagnostics.records[0]).toMatchObject({
+      hook: "session-renamed",
+      scope: "session",
+      subject: { kind: "session", id: session.id, name: "committed" },
+      target: {
+        session: session.id,
+        windowLink: session.link,
+        window: session.window,
+        pane: session.pane,
+      },
+      error: { name: "TmuxError", code: "not_found", effects: "possible" },
+    });
+    expect(diagnostics.records[0].error).toBeInstanceOf(Error);
+    await connection.renameSession(session.id, "later");
+    await connection.waitForSignal("diagnostics-done", 500);
+    expect((await connection.hookDiagnostics()).records).toHaveLength(2);
+    expect(diagnostics.records).toHaveLength(1);
     const otherOwners = [
       { kind: "global_window" as const },
       { kind: "window" as const, window: session.window },
@@ -972,6 +998,8 @@ async function hookAssignments(): Promise<void> {
     );
     await connection.killSession(session.id);
     await expect(connection.hooks(owner)).rejects.toMatchObject({ code: "not_found" });
+    await connection.closeAsync();
+    expect(diagnostics.records[0].subject).toMatchObject({ name: "committed" });
   } finally {
     connection.close();
   }

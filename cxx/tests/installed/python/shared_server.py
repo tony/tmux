@@ -38,10 +38,23 @@ def create_session(socket: str, record: Path) -> None:
         connection.set_hook(
             tmux_cxx.SessionHooks(session.id),
             "session-renamed",
+            "kill-session -t missing-installed-hook-target",
+        )
+        connection.set_hook_member(
+            tmux_cxx.SessionHooks(session.id),
+            "session-renamed",
+            7,
             "wait-for -S installed-python-hook-done",
         )
         connection.rename_session(session.id, "installed-python")
         connection.wait_for_signal("installed-python-hook-done", 500)
+        diagnostics = connection.hook_diagnostics()
+        assert diagnostics.server_instance == inherited.server_instance
+        assert diagnostics.discarded == 0 and len(diagnostics.records) == 1
+        failure = diagnostics.records[0]
+        assert isinstance(failure.subject, tmux_cxx.SessionHookSubject)
+        assert failure.subject.id == session.id and failure.subject.name == "installed-python"
+        assert failure.error.code == "not_found"
         connection.bind_key("installed-keys", "a", "setb -b key-result 'installed bytes'", "python")
         key_tables = connection.key_tables()
         assert key_tables.server_instance == inherited.server_instance
