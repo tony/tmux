@@ -16,6 +16,91 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Real linked-window selections establish conditional insertion and new-pane hook ownership.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_pane_selection_and_split_hooks_match_stock(server: str, fixture: str) -> None:
+    """Match selection, new-pane ownership, repeated flags, errors, and nested suppression."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+
+    def run(endpoint: list[str], *arguments: str) -> bytes:
+        """Execute against one owned endpoint and require bounded command completion."""
+        return run_stock_command(endpoint, *arguments, environment=environment)
+
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        source = connection.create_session("hooks", "/bin/cat")
+        for endpoint in (reference, candidate):
+            pane = run(endpoint, "display-message", "-pt", "hooks:0", "#{pane_id}").decode().strip()
+            if endpoint is candidate:
+                recent = connection.create_session("recent", "/bin/cat")
+                for index in (7, 9):
+                    connection.link_window(source.window, recent.id, index)
+            else:
+                run(endpoint, "new-session", "-d", "-s", "recent", "/bin/cat")
+                for index in (7, 9):
+                    run(endpoint, "link-window", "-d", "-s", "hooks:0", "-t", f"recent:{index}")
+            run(endpoint, "select-window", "-t", "recent:9")
+            run(endpoint, "split-window", "-h", "-t", pane, "/bin/cat")
+            for hook in ("after-select-pane", "after-split-window"):
+                run(endpoint, "set-hook", "-t", "hooks", hook, "display-message -p wrong-owner")
+                run(
+                    endpoint,
+                    "set-hook",
+                    "-t",
+                    "recent",
+                    hook,
+                    "display-message -p '#{hook} #{session_name}:#{window_index}.#{pane_index} "
+                    "arg=#{hook_argument_0} h=#{hook_flag_h} Z=#{hook_flag_Z} "
+                    "t=#{hook_flag_t_0},#{hook_flag_t_1}'",
+                )
+            tail = [
+                ";",
+                "display-message",
+                "-p",
+                "tail:#{session_name}:#{window_index}.#{pane_index}",
+            ]
+            assert (
+                run(endpoint, "selectp", "-ZZ", "-tignored", f"-t{pane}", *tail)
+                == (
+                    f"after-select-pane recent:9.0 arg= h= Z=1 t=ignored,{pane}\ntail:recent:9.0\n"
+                ).encode()
+            )
+            run(endpoint, "select-window", "-t", "recent:0")
+            assert run(endpoint, "select-pane", "-t", pane, *tail) == b"tail:recent:0.0\n"
+            assert (
+                run(endpoint, "splitw", "-hh", "-ZZ", "-tignored", f"-t{pane}", "/bin/cat", *tail)
+                == (
+                    f"after-split-window recent:7.1 arg=/bin/cat h=1 Z=1 t=ignored,{pane}\n"
+                    "tail:recent:7.1\n"
+                ).encode()
+            )
+            for command in (
+                ("select-pane", "-t", "%999999"),
+                ("split-window", "-h", "-t", "%999999", "/bin/cat"),
+            ):
+                failed = subprocess.run(
+                    [*endpoint, *command, *tail],
+                    env=environment,
+                    capture_output=True,
+                    timeout=0.9,
+                )
+                assert failed.returncode == 1 and failed.stdout == b""
+            run(
+                endpoint,
+                "set-hook",
+                "-t",
+                "recent",
+                "after-split-window",
+                f"select-pane -t '{pane}'; split-window -v /bin/cat; display-message -p nested",
+            )
+            assert run(endpoint, "split-window", "-h", "-t", pane, "/bin/cat") == b"nested\n"
+
+
 # Owned stock servers establish resize/layout hook targets, repeated flags, and suppression.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

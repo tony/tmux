@@ -242,9 +242,9 @@ TEST(CommandTarget, LoneMembershipNavigationPreservesDefaultsOnError) {
     }
 }
 
-/** @brief Pane mutations preserve success for ambiguous links without fabricating membership from
- * command defaults. */
-TEST(CommandTarget, PaneMembershipUsesAttachmentAndDeclaresAmbiguity) {
+/** @brief Exact pane targets choose session activity and current-or-lowest membership independently
+ * of caller defaults and attachment. */
+TEST(CommandTarget, PaneMembershipUsesSessionActivity) {
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
     Server server;
@@ -263,12 +263,16 @@ TEST(CommandTarget, PaneMembershipUsesAttachmentAndDeclaresAmbiguity) {
     const std::array select_split{std::string{"select-pane"}, std::string{"-t"},
                                   "%" + std::to_string(split->id.value)};
     ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, select_split));
-    EXPECT_FALSE(context.current);
+    ASSERT_TRUE(context.current);
+    EXPECT_EQ(context.current->session, other->id);
+    EXPECT_EQ(context.current->window_link, shared->id);
+    EXPECT_EQ(context.current->pane, split->id);
     EXPECT_EQ(server.window(source->window)->pane, split->id);
-    ASSERT_TRUE(server.select_window(duplicate->id));
-    const auto client = attached_control_client(server, other->id);
+    const auto client = attached_control_client(server, source->id);
     ASSERT_TRUE(client);
     context.client = *client;
+    ASSERT_TRUE(attached_control_client(server, other->id));
+    ASSERT_TRUE(server.select_window(duplicate->id));
     const std::array select_original{std::string{"select-pane"}, std::string{"-t"},
                                      "%" + std::to_string(source->pane.value)};
     ASSERT_TRUE(catalogs->stock_commands.invoke(invocation, select_original));

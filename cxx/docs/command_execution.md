@@ -5,8 +5,8 @@ queue items, deferred insertion, and bounded literal source-file execution are
 implemented, including server-owned startup configuration and entity hooks.
 `after-rename-session`, `after-rename-window`, `after-select-window`,
 `after-copy-mode`, `after-send-keys`, `after-paste-buffer`, `after-resize-pane`,
-and `after-select-layout` are implemented; other command declarations and full
-grammar remain pending.
+`after-select-layout`, `after-select-pane`, and `after-split-window` are implemented;
+other command declarations and full grammar remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -361,8 +361,9 @@ their selected definitions while other clients continue. Clientless `wait-for`
 waits and locks fail before channel effects, matching stock tmux; signaling
 and unlocking remain available. `after-rename-session`, `after-rename-window`,
 `after-select-window`, `after-copy-mode`, `after-send-keys`, and
-`after-paste-buffer`, `after-resize-pane`, and `after-select-layout` are supported
-command after-hooks; other command hooks remain unsupported.
+`after-paste-buffer`, `after-resize-pane`, `after-select-layout`, `after-select-pane`,
+and `after-split-window` are supported command after-hooks; other command hooks
+remain unsupported.
 
 `SetHookCommand` and `ShowHooksCommand` register stock assignment, firing, and inspection
 beside the six native hook operations. Scope flags and target text remain
@@ -481,6 +482,14 @@ and repeated values, run their hooks after successful no-ops, and preserve the
 caller's context. Invalid targets or failed operations select no hook.
 `next-layout` and `previous-layout` do not run `after-select-layout`; neither
 declared stock baseline defines after-hooks for their own names.
+
+`select-pane` inserts `after-select-pane` only when active selection changes.
+It then replaces caller defaults with the resolved session membership and pane;
+already-active selection preserves the caller and inserts no hook.
+`split-window` retains its created pane for `after-split-window` and later caller
+commands. Both use the same activity-based exact-pane lookup and retain omitted
+or relative membership. Hook execution preserves that captured target even if
+active selection changes before delivery. Initial errors select no hook.
 
 Default prefix-`n`, prefix-`p`, and digit bindings admit these registered commands
 through `ClientCommandQueue`. Navigation supplies no target flag; digits supply

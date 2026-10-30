@@ -359,6 +359,12 @@ real-reference comparisons, nested waits, cancellation, and passing gates.
 targets for their command-owned hooks. Shared flag parsing preserves repeated
 values. The [layout-hook checkpoint](docs/progress.md#resize-and-layout-after-hook-checkpoint)
 records native and tmux 3.4/3.7 comparisons, independent review, and passing gates.
+`select-pane` now inserts its hook only when active selection changes;
+`split-window` retains its created pane for hooks and later caller commands.
+Both preserve resolved linked-window membership and share flag parsing.
+The [pane-selection checkpoint](docs/progress.md#pane-selection-and-split-after-hook-checkpoint)
+records real-stock comparisons, independent review, all passing gates, and a
+separate correction to the EOF test's descriptor ownership.
 Continue H4 with remaining command hooks, preserving each stock command's
 general after-hook flag or conditional insertion. Then prove automatic
 suppression, server-queue suppression, and explicit firing through resumed key

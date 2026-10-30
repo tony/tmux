@@ -140,13 +140,12 @@ def test_stock_zoom_preserves_hidden_membership_and_layout(server: str, fixture:
             for endpoint, pane in ((candidate, identities[1]), (reference, reference_ids[1])):
                 run(endpoint, "resizep", "-t", f"%{pane}", "-Z")
             for endpoint, pane in ((candidate, identities[2]), (reference, reference_ids[2])):
-                run(endpoint, "selectp", "-Z", "-t", f"%{pane}")
+                run(endpoint, "selectp", "-Z", "-Z", "-t", f"%{pane}")
             compare(zoomed=True)
             frozen = observer.window_zoom(session.window)
             for arguments in (
                 ("resize-pane", "-Z", "-R", "-t", f"%{identities[2]}"),
                 ("resize-pane", "-x", "20", "-y", "0", "-t", f"%{identities[2]}"),
-                ("select-pane", "-Z", "-Z", "-t", f"%{identities[0]}"),
             ):
                 rejected = subprocess.run(
                     [*candidate, *arguments], env=environment, capture_output=True, timeout=0.9
@@ -162,7 +161,7 @@ def test_stock_zoom_preserves_hidden_membership_and_layout(server: str, fixture:
                 run(endpoint, "resize-pane", "-x", "30", "-t", f"%{pane}")
             compare(zoomed=False)
             for endpoint, pane in ((candidate, identities[0]), (reference, reference_ids[0])):
-                run(endpoint, "split-window", "-Z", "-h", "-t", f"%{pane}", program)
+                run(endpoint, "split-window", "-Z", "-Z", "-h", "-t", f"%{pane}", program)
             identities = [pane.id for pane in observer.panes(session.window)]
             reference_ids = [row[0] for row in reference_panes()]
             compare(zoomed=True)

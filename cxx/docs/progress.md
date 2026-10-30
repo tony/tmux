@@ -4887,3 +4887,51 @@ hashes remain unchanged. Evidence is in `_build/recovery-20261030/layout-hooks-*
 Wider command hooks, resumed server-queue suppression, explicit firing, H5,
 and full tmux compatibility remain open. Raw research stays uncommitted.
 Nothing was pushed.
+
+## Pane selection and split after-hook checkpoint
+
+2026-10-30. `select-pane` declares `after-select-pane` beside its typed adapter
+and inserts it only when active selection changes. Already-active selection
+preserves caller defaults. `split-window` declares `after-split-window` and
+retains its created pane for the hook and subsequent caller commands. Both
+use the shared flag parser and session-qualified pane resolver. Exact targets
+select the most active containing session and its current matching or lowest
+window membership; omitted and relative targets preserve queued membership.
+The generic command queue and native pane operations are unchanged.
+
+Native regressions and owned tmux 3.4/3.7 comparisons cover linked ownership,
+created panes, no-ops, repeated flags, errors, and nested suppression. Native
+checks also retain captured targets after active selection changes before
+delivery. The new hook regressions first failed on missing registration;
+independent review approved the implementation. Detached splitting, conflicting
+orientations, and additional pane-selection flags remain unsupported.
+
+The full development suite exposed a separate EOF fixture race: a session
+child could briefly inherit the test's PTY slave before closing descriptors.
+A controlled inheritance probe reproduced the delayed EOF without sleeps.
+Spawning the session before opening the unrelated fixture PTY removes that
+dependency while preserving every closure and prefix-routing assertion.
+This test correction is a separate local commit.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Final development rebuild | PASS | 3.56 |
+| Focused native checks | PASS: 42 tests | 0.14 |
+| Real stock hook comparisons | PASS: both baselines | 2.97 |
+| Native/language/type/format/generation mid loop | PASS | 13.47 |
+| Development CTest | PASS: 563 entries | 16.01 |
+| Analysis and installed C++ consumers | PASS | 47.40 |
+| Documentation inventory and controlled negatives | PASS | 189.43 |
+| Sanitizer build, CTest, and fault probes | PASS | 68.96 |
+| Protocol, terminal, and format fuzzing | PASS | 1.57 |
+| Installed Python and Node consumers | PASS | 73.74 |
+| Independent source build and installed C++ consumer | PASS | 139.18 |
+| GCC/C++26 configure, build, and tests | PASS: 563 entries each | 69.55 |
+
+Timings include command startup. Expensive gates ran sequentially with unchanged
+budgets; analysis and compiler-matrix builds were incremental. Tested input
+hashes remain unchanged. Evidence, including failed runs, is in
+`_build/recovery-20261030/pane-selection-hooks-*`; the descriptor probe is
+`pty-inheritance-probe.log` in that directory. Wider command hooks, resumed
+suppression, explicit firing, H5, and full tmux compatibility remain open.
+Raw research stays uncommitted. Nothing was pushed.

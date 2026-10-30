@@ -139,7 +139,7 @@ TEST(HookOperations, ValidatesBeforeChangingAssignments) {
         EXPECT_EQ(server.hooks(owner).value(), before);
     }
     EXPECT_FALSE(server.read_paste_buffer("retained"));
-    const auto unsupported = server.set_hook(owner, "after-split-window", "");
+    const auto unsupported = server.set_hook(owner, "after-unknown-command", "");
     ASSERT_FALSE(unsupported);
     EXPECT_EQ(unsupported.error().code, TmuxErrorCode::unsupported);
     for (const std::string_view name : {"", "session-renamed[0]", "session renamed"}) {

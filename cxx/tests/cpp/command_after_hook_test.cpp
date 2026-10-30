@@ -13,6 +13,107 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Changed pane selection updates linked command context; already-active selection inserts
+ * no hook and preserves caller defaults. */
+TEST(CommandAfterHooks, PaneSelectionRunsOnlyForChangedPane) {
+    Server server;
+    const auto source = server.create_session("source", "/bin/cat");
+    const auto recent = server.create_session("recent", "/bin/cat");
+    ASSERT_TRUE(source && recent);
+    const auto active =
+        server.split_pane(source->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    const auto shared = server.link_window(source->window, recent->id, 9);
+    ASSERT_TRUE(active && shared);
+    ASSERT_TRUE(server.select_window(shared->id));
+    for (const auto &session : {*source, *recent}) {
+        ASSERT_TRUE(server.set_hook(
+            SessionHooks{session.id}, "after-select-pane",
+            "display-message -p 'owner=" + session.name +
+                " #{session_name}:#{window_index}.#{pane_index} Z=#{hook_flag_Z}'"));
+    }
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog,
+        "selectp -tignored -t%" + std::to_string(source->pane.value) +
+            " -ZZ; display-message -p 'tail:#{session_name}:#{window_index}.#{pane_index}'");
+    ASSERT_TRUE(list);
+    const commands::CommandContext context{
+        std::nullopt,
+        commands::CommandTarget{source->id, source->link, source->window, active->id}};
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list, context, commands::CommandSource::submitted));
+    const auto selected = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(selected && selected->outcome);
+    const auto hook = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(hook && hook->outcome);
+    EXPECT_EQ(hook->outcome->output, "owner=recent recent:9.0 Z=1\n");
+    const auto tail = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(tail && tail->outcome);
+    EXPECT_EQ(tail->outcome->output, "tail:recent:9.0\n");
+    EXPECT_TRUE(queue.empty());
+
+    ASSERT_TRUE(queue.enqueue(*list, context, commands::CommandSource::submitted));
+    const auto unchanged = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(unchanged && unchanged->outcome);
+    const auto original_tail = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(original_tail && original_tail->outcome);
+    EXPECT_EQ(original_tail->outcome->output, "tail:source:0.1\n");
+    EXPECT_TRUE(queue.empty());
+
+    const auto omitted = commands::CommandList::from_control_text(catalog, "select-pane");
+    ASSERT_TRUE(omitted);
+    ASSERT_TRUE(queue.enqueue(*omitted, context, commands::CommandSource::submitted));
+    const auto changed = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(changed && changed->outcome);
+    ASSERT_TRUE(server.select_pane(source->pane));
+    const auto retained = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(retained && retained->outcome);
+    EXPECT_EQ(retained->outcome->output, "owner=source source:0.1 Z=\n");
+    EXPECT_TRUE(queue.empty());
+}
+
+/** @brief Split hooks and caller defaults retain the created pane in its resolved linked
+ * membership, including grouped repeated flags. */
+TEST(CommandAfterHooks, SplitRetainsCreatedPaneAndMembership) {
+    Server server;
+    const auto source = server.create_session("source", "/bin/cat");
+    const auto recent = server.create_session("recent", "/bin/cat");
+    ASSERT_TRUE(source && recent);
+    const auto shared = server.link_window(source->window, recent->id, 7);
+    ASSERT_TRUE(shared);
+    ASSERT_TRUE(server.link_window(source->window, recent->id, 9));
+    ASSERT_TRUE(server.set_hook(SessionHooks{source->id}, "after-split-window",
+                                "display-message -p wrong-owner"));
+    ASSERT_TRUE(
+        server.set_hook(SessionHooks{recent->id}, "after-split-window",
+                        "display-message -p '#{hook} #{session_name}:#{window_index}.#{pane_index} "
+                        "arg=#{hook_argument_0} h=#{hook_flag_h} Z=#{hook_flag_Z}'"));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "splitw -hh -ZZ -tignored -t%" + std::to_string(source->pane.value) +
+                     " /bin/cat; display-message -p "
+                     "'tail:#{session_name}:#{window_index}.#{pane_index}'");
+    ASSERT_TRUE(list);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list,
+                              {std::nullopt, commands::CommandTarget{source->id, source->link,
+                                                                     source->window, source->pane}},
+                              commands::CommandSource::submitted));
+    const auto split = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(split && split->outcome);
+    const auto panes = server.panes(source->window);
+    ASSERT_TRUE(panes && panes->size() == 2);
+    EXPECT_EQ(server.window_zoom(source->window)->pane, panes->back().id);
+    ASSERT_TRUE(server.select_pane(source->pane));
+    const auto hook = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(hook && hook->outcome);
+    EXPECT_EQ(hook->outcome->output, "after-split-window recent:7.1 arg=/bin/cat h=1 Z=1\n");
+    const auto tail = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(tail && tail->outcome);
+    EXPECT_EQ(tail->outcome->output, "tail:recent:7.1\n");
+    EXPECT_TRUE(queue.empty());
+}
+
 /** @brief Resize hooks retain the selected linked pane and repeated flags without replacing caller
  * defaults. */
 TEST(CommandAfterHooks, ResizeRetainsLinkedPaneAndFlags) {

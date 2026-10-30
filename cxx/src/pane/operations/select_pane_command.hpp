@@ -6,6 +6,7 @@
 #include <tmux_cxx/pane/operations/list_panes.hpp>
 #include <tmux_cxx/pane/operations/select_pane.hpp>
 #include <tmux_cxx/session/operations/list_sessions.hpp>
+#include <tmux_cxx/session/operations/read_session_window_selection.hpp>
 #include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <array>
@@ -22,24 +23,34 @@ struct SelectPaneCommand {
     /** @brief Declared alternate stock spelling for this command. */
     static constexpr std::array<std::string_view, 1> aliases{"selectp"};
     static constexpr std::array operations{
-        SelectPane::description.id, ListSessions::description.id, ListClients::description.id,
+        SelectPane::description.id,
+        ListSessions::description.id,
+        ListClients::description.id,
         ListWindowLinks::description.id,
+        ReadSessionWindowSelection::description.id,
         ListPanes::description.id}; ///< Required selection and pre-mutation target observations.
     /** @brief Target and zoom guarantees shared with pane selection. */
-    static constexpr std::array<std::string_view, 2> notes{
-        "select-pane -Z preserves existing zoom; other flags are unsupported", pane_target_support};
+    static constexpr std::array<std::string_view, 3> notes{
+        "select-pane -Z preserves existing zoom; repeated flags retain their values and the last "
+        "target selects execution; other flags are unsupported",
+        pane_target_support, pane_command_target_support};
+    static constexpr std::array flags{
+        commands::CommandFlag{'Z', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'t', commands::CommandFlagArgument::required}};
+    ///< Zoom preservation and target values retained for hook formats.
     /** @brief Borrowed spellings and the required pane operation identity. */
     static constexpr commands::CommandDescription description{
         .name = "select-pane",
         .syntax = "select-pane [-Z] [-t target-pane]",
         .aliases = aliases,
         .operations = operations,
-        .notes = notes};
+        .notes = notes,
+        .after_hook = HookDescription{"after-select-pane", HookScope::session},
+        .arguments = commands::CommandArgumentSyntax{flags, 0, 0}};
     /** @brief Parse an optional pane target and zoom preservation flag. */
-    static Result<Request> read(std::span<const std::string> arguments);
-    /** @brief Select a changed pane and replace its command default when membership is resolved.
-     * @details Already-active selection preserves current; changed ambiguous membership clears it.
-     */
+    static Result<Request> read(const commands::CommandArguments &arguments);
+    /** @brief Select a changed pane, replacing caller defaults and retaining its hook target.
+     * @details Already-active selection preserves caller context and inserts no hook. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
                                                     Request request);
 };

@@ -2,6 +2,7 @@
 
 #include "pane/pane_target.hpp"
 
+#include <algorithm>
 #include <optional>
 
 namespace tmux_cxx {
@@ -13,42 +14,37 @@ TmuxError select_pane_syntax_error() {
 }
 } // namespace
 
-Result<SelectPaneCommand::Request> SelectPaneCommand::read(std::span<const std::string> arguments) {
+Result<SelectPaneCommand::Request>
+SelectPaneCommand::read(const commands::CommandArguments &arguments) {
     std::optional<PaneTarget> target;
-    bool preserve_zoom = false;
-    for (std::size_t index = 0; index < arguments.size(); ++index) {
-        if (arguments[index] == "-Z") {
-            if (preserve_zoom) {
-                return std::unexpected(select_pane_syntax_error());
-            }
-            preserve_zoom = true;
-        } else if (arguments[index] == "-t") {
-            if (target || ++index == arguments.size()) {
-                return std::unexpected(select_pane_syntax_error());
-            }
-            target = parse_pane_target(arguments[index]);
-            if (!target) {
-                return std::unexpected(select_pane_syntax_error());
-            }
-        } else {
+    if (const auto text = arguments.value('t')) {
+        target = parse_pane_target(*text);
+        if (!target)
             return std::unexpected(select_pane_syntax_error());
-        }
     }
-    return Request{target, preserve_zoom};
+    return Request{target, arguments.flag('Z') != nullptr};
 }
 
 Result<commands::CommandOutcome> SelectPaneCommand::execute(commands::CommandInvocation &invocation,
                                                             Request request) {
-    const auto target = resolve_pane_target(invocation, request.target);
+    const auto target = resolve_pane_command_target(invocation, request.target);
     if (!target)
         return std::unexpected(target.error());
+    const auto panes = ListPanes::execute(invocation.server, {target->window});
+    if (!panes)
+        return std::unexpected(panes.error());
+    const auto pane = std::ranges::find(*panes, target->pane, &PaneSnapshot::id);
+    if (pane == panes->end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "pane no longer exists"});
     if (auto selected =
-            SelectPane::execute(invocation.server, {target->pane.id, request.preserve_zoom});
+            SelectPane::execute(invocation.server, {target->pane, request.preserve_zoom});
         !selected) {
         return std::unexpected(selected.error());
     }
-    if (!target->pane.active)
-        invocation.context.current = target->current;
+    if (!pane->active) {
+        invocation.context.current = *target;
+        invocation.after_hook_targets = commands::AfterHookTargets{*target, *target};
+    }
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

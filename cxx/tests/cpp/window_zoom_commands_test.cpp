@@ -184,13 +184,10 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
           {"resize-pane", "-Z", "-t", "%0"},
           {"resize-pane", "-Z", "-t", "%999999"},
           {"select-pane", "-Z", "-t"},
-          {"select-pane", "-Z", "-t", first_target, "-Z"},
           {"select-pane", "-Z", "-t", first_target, "-R"},
           {"select-pane", "-Z", "-t", first_target, "-x", "20"},
           {"select-pane", "-Z", "-t", first_target, "extra"},
-          {"select-pane", "-t", first_target, "-t", second_target},
           {"select-pane", "-Z", "-t", "%999999"},
-          {"split-window", "-Z", "-Z", "-t", first_target},
           {"split-window", "-Z", "-h", "-v", "-t", first_target},
           {"split-window", "-Z", "-t", first_target, "extra", "extra"}}) {
         const auto rejected = catalogs->stock_commands.invoke(invocation, arguments);
@@ -236,7 +233,10 @@ TEST(WindowZoomCommands, ExplicitTargetsPreserveSelectionAndRejectAmbiguity) {
     EXPECT_NE(new_pane, second->id);
     EXPECT_EQ(server.window_zoom(session->window)->pane, new_pane);
     const std::vector<std::string> default_split{"-v", "-t", first_target, "-Z"};
-    const auto parsed_split = SplitWindowCommand::read(default_split);
+    const auto split_arguments = commands::CommandArguments::parse(
+        *SplitWindowCommand::description.arguments, default_split);
+    ASSERT_TRUE(split_arguments);
+    const auto parsed_split = SplitWindowCommand::read(*split_arguments);
     ASSERT_TRUE(parsed_split);
     ASSERT_TRUE(parsed_split->target);
     EXPECT_EQ(std::get<PaneId>(*parsed_split->target), session->pane);

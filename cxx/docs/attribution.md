@@ -176,11 +176,10 @@ Command default relationships and selection transitions reference `cmd-find.c`,
 `cmd-send-keys.c`, and `session.c` at those pinned revisions. The C++ context
 retains copied identities and checks live membership. It preserves selection
 no-ops and detached creation, and rejects stock next/previous navigation of a
-sole membership. Session-sensitive explicit `send-prefix`, `copy-mode`, and
-`send-keys -X` targets follow
+sole membership. Exact `select-pane` and `split-window` targets follow
 `cmd-find.c`'s activity ordering and current-or-first window membership.
-General pane lookup still preserves ambiguous membership rather than guessing;
-neither queue defaults nor mutation revisions substitute for activity.
+Changed pane selection and splitting retain that membership for subsequent commands; neither queue defaults
+nor mutation revisions substitute for activity.
 Omitted format, split, pane-selection, resize, layout,
 and copy-command targets use `cmd-find.c`'s most-recent-session fallback
 through the existing session activity model when
@@ -218,6 +217,13 @@ resolved pane before execution. Neither release declares `after-next-layout`
 or `after-previous-layout`; those commands do not share `after-select-layout`.
 Mixed resize forms and unsupported layout syntax retain their documented
 rejection before effects.
+
+`after-select-pane` and `after-split-window` follow the explicit hook insertion
+in `cmd-select-pane.c` and `cmd-split-window.c` at both pinned releases.
+Selection inserts its hook only when the active pane changes. Splitting captures
+the created pane. Native tests and real references cover linked ownership,
+caller defaults, repeated flags, failures, and nested suppression. Detached
+splitting and the remaining pane-selection flags retain their unsupported status.
 
 Relative pane offsets reference `cmd_find_get_pane_with_window` in `cmd-find.c`
 and `window_pane_next_by_number`/`window_pane_previous_by_number` in `window.c`

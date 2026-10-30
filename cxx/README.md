@@ -223,6 +223,12 @@ omission retains the queued pane. Both commands preserve caller context and
 parsed flags. Neither baseline declares separate `after-next-layout` or
 `after-previous-layout` hooks.
 
+`select-pane` runs `after-select-pane` only when the active pane changes.
+Already-active selection preserves caller defaults and inserts no hook.
+`split-window` runs `after-split-window` for the created pane. Changed selection
+and splitting retain the resolved session membership for both the hook and
+later commands, including windows linked into several sessions.
+
 Hooks run with an independent command context. Each indexed member keeps its
 own failure group; a failed member preserves later members and the caller's
 remaining commands. Automatic after-hooks are suppressed within hook bodies.
@@ -367,10 +373,10 @@ and selection.
 Commands in one group retain an independent default target. Changed selection,
 splitting, navigation, selected window creation, and attachment pass their
 resulting target to later reads. Already selected panes/windows and detached
-creation preserve that default. Bare pane targets choose membership through a
-containing attached session or sole containing session. With ambiguous linked
-membership, pane mutations succeed and clear the default; activity-based
-selection among those linked memberships remains open.
+creation preserve that default. For `select-pane` and `split-window`, exact
+`%pane` targets choose the most active containing session, then its selected
+matching window link or lowest matching index. Their omitted targets and
+relative pane offsets retain the queued membership.
 
 | Command | Supported flags |
 |---|---|
