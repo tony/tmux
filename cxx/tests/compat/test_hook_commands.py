@@ -16,6 +16,104 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Owned reference servers check paste hook ownership, empty buffers, and nested suppression.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_paste_after_hook_preserves_targets_flags_and_suppression(
+    server: str, fixture: str
+) -> None:
+    """Match linked-pane hook lookup, repeated flags, empty default paste, and failed commands."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+
+    def run(endpoint: list[str], *arguments: str) -> bytes:
+        """Execute against one owned endpoint and require bounded command completion."""
+        return run_stock_command(endpoint, *arguments, environment=environment)
+
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        source = connection.create_session("hooks", "/bin/cat")
+        for endpoint in (candidate, reference):
+            pane = run(endpoint, "display-message", "-pt", "hooks:0", "#{pane_id}").decode().strip()
+            if endpoint is candidate:
+                recent = connection.create_session("recent", "/bin/cat")
+                for index in (7, 9):
+                    connection.link_window(source.window, recent.id, index)
+            else:
+                run(endpoint, "new-session", "-d", "-s", "recent", "/bin/cat")
+                for index in (7, 9):
+                    run(endpoint, "link-window", "-d", "-s", "hooks:0", "-t", f"recent:{index}")
+            run(
+                endpoint,
+                "set-hook",
+                "-t",
+                "hooks",
+                "after-paste-buffer",
+                "display-message -p wrong-owner",
+            )
+            run(
+                endpoint,
+                "set-hook",
+                "-t",
+                "recent",
+                "after-paste-buffer",
+                "display-message -p '#{hook}|#{session_name}|#{window_index}|#{pane_index}|"
+                "#{hook_flag_b}|#{hook_flag_b_0}|#{hook_flag_b_1}|#{hook_flag_t}'",
+            )
+            run(endpoint, "set-buffer", "-b", "selected", "payload")
+            assert (
+                run(
+                    endpoint,
+                    "pasteb",
+                    "-b",
+                    "absent",
+                    "-bselected",
+                    f"-t{pane}",
+                    ";",
+                    "display-message",
+                    "-p",
+                    "tail:#{session_name}:#{window_index}",
+                )
+                == (
+                    f"after-paste-buffer|recent|7|0|selected|absent|selected|{pane}\n"
+                    "tail:recent:0\n"
+                ).encode()
+            )
+            assert (
+                run(endpoint, "pasteb", f"-t{pane}")
+                == (f"after-paste-buffer|recent|7|0||||{pane}\n").encode()
+            )
+            failed = subprocess.run(
+                [
+                    *endpoint,
+                    "pasteb",
+                    "-bmissing",
+                    f"-t{pane}",
+                    ";",
+                    "display-message",
+                    "-p",
+                    "tail",
+                ],
+                env=environment,
+                capture_output=True,
+                timeout=0.9,
+            )
+            assert failed.returncode == 1 and failed.stdout == b""
+            assert b"buffer" in failed.stderr
+            run(
+                endpoint,
+                "set-hook",
+                "-t",
+                "recent",
+                "after-paste-buffer",
+                f"pasteb -bselected -t{pane}; display-message -p '#{{hook}}'",
+            )
+            assert run(endpoint, "pasteb", f"-t{pane}") == b"after-paste-buffer\n"
+
+
 # Linked memberships and mode actions are compared with independently owned stock servers.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

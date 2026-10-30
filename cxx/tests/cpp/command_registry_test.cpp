@@ -28,6 +28,7 @@
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/session/operations/list_sessions.hpp>
+#include <tmux_cxx/session/operations/read_session_window_selection.hpp>
 #include <tmux_cxx/window_link/operations/list_window_links.hpp>
 
 #include <algorithm>
@@ -714,6 +715,7 @@ TEST(CommandRegistry, PasteBufferCommandsUseTypedOperations) {
     ASSERT_TRUE(operations.add<ListSessions>());
     ASSERT_TRUE(operations.add<ListWindowLinks>());
     ASSERT_TRUE(operations.add<ListPanes>());
+    ASSERT_TRUE(operations.add<ReadSessionWindowSelection>());
     auto operation_catalog = std::move(operations).freeze();
     ASSERT_TRUE(operation_catalog);
     commands::CommandRegistry command_registry;

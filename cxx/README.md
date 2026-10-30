@@ -208,6 +208,13 @@ the last target and repeat count take effect. A present `hook_flag_X` is `1`,
 including repeated `-X` flags. tmux 3.4 and 3.7 do not declare an
 `after-send-prefix` hook.
 
+`paste-buffer` and `pasteb` run `after-paste-buffer`, including when no automatic
+buffer exists. They use the same pane-membership lookup and repeated-flag rules.
+A paste waiting for input capacity retains its bytes, pane, parsed arguments,
+and selected hook body. Replacing buffers or hooks does not alter that work.
+Initial errors select no hook; a selected hook survives a later admission error.
+Cancelling the command queue discards its pending paste and hook work.
+
 Hooks run with an independent command context. Each indexed member keeps its
 own failure group; a failed member preserves later members and the caller's
 remaining commands. Automatic after-hooks are suppressed within hook bodies.

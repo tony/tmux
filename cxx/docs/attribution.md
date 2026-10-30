@@ -202,6 +202,14 @@ queue. Real references verify repeated-flag formatting, nested suppression,
 and failure ordering. Neither baseline declares `after-send-prefix`, despite
 the command's general after-hook flag.
 
+`after-paste-buffer` follows `cmd-paste-buffer.c`, `cmd-queue.c`, and
+`options-table.c` at the same pinned releases. Owned reference comparisons cover
+empty automatic buffers, repeated buffer flags, linked-pane ownership, initial
+errors, and nested suppression. Stock writes to its event buffer directly; the
+C++ bounded-input adaptation retains bytes and selected hook work across
+backpressure. Native tests cover replacement, cancellation, removed or closed
+panes, and a nested paste that also waits.
+
 Relative pane offsets reference `cmd_find_get_pane_with_window` in `cmd-find.c`
 and `window_pane_next_by_number`/`window_pane_previous_by_number` in `window.c`
 at both pinned releases. C++ uses the resolved window's live active pane and

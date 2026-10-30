@@ -183,13 +183,20 @@ TEST(PasteBufferCommands, DefaultAndNamedRequestsRemainTyped) {
     ASSERT_TRUE(escaped);
     EXPECT_EQ(std::get<AddPasteBuffer::Request>(*escaped).bytes, "-data");
     EXPECT_FALSE(SetBufferCommand::read(std::array<std::string, 1>{"-w"}));
-    const auto top = PasteBufferCommand::read(std::array<std::string, 2>{"-t", "%1"});
+    const auto top_arguments = commands::CommandArguments::parse(
+        *PasteBufferCommand::description.arguments, std::array<std::string, 2>{"-t", "%1"});
+    ASSERT_TRUE(top_arguments);
+    const auto top = PasteBufferCommand::read(*top_arguments);
     ASSERT_TRUE(top);
     EXPECT_FALSE(top->name);
     ASSERT_TRUE(top->target);
     EXPECT_EQ(std::get<PaneId>(*top->target), PaneId{1});
-    EXPECT_FALSE(PasteBufferCommand::read(std::array<std::string, 2>{"-t", "1"}));
-    EXPECT_FALSE(PasteBufferCommand::read(std::array<std::string, 3>{"-t", "%1", "-r"}));
+    const auto invalid_target = commands::CommandArguments::parse(
+        *PasteBufferCommand::description.arguments, std::array<std::string, 2>{"-t", "1"});
+    ASSERT_TRUE(invalid_target);
+    EXPECT_FALSE(PasteBufferCommand::read(*invalid_target));
+    EXPECT_FALSE(commands::CommandArguments::parse(*PasteBufferCommand::description.arguments,
+                                                   std::array<std::string, 3>{"-t", "%1", "-r"}));
 }
 
 /** @brief Reusable paste definitions resolve queued panes and live offsets without changing
@@ -240,8 +247,8 @@ TEST(PasteBufferCommands, TargetsPreserveQueuedMembership) {
     EXPECT_EQ(stale.error().code, TmuxErrorCode::not_found);
 }
 
-/** @brief A full-size waiting paste survives buffer replacement and selection changes while another
- * command queue progresses. */
+/** @brief Waiting pastes retain bytes, hook definitions, arguments, and pane context while other
+ * commands progress and nested hooks stay suppressed. */
 TEST(PasteBufferCommands, BackpressureRetainsSelectedBytesAndPane) {
     Server server;
     const auto session =
@@ -264,9 +271,14 @@ TEST(PasteBufferCommands, BackpressureRetainsSelectedBytesAndPane) {
     std::string bytes(paste_buffer_byte_limit, 'p');
     bytes.replace(bytes.size() - selected.size(), selected.size(), selected);
     ASSERT_TRUE(server.set_paste_buffer("selected", bytes));
+    ASSERT_TRUE(server.set_paste_buffer("nested", "nested-original"));
+    ASSERT_TRUE(server.set_hook(
+        SessionHooks{session->id}, "after-paste-buffer",
+        "display-message -p '#{hook}|#{hook_flag_b}|#{hook_flag_b_0}|#{hook_flag_b_1}|"
+        "#{session_name}|#{pane_index}'; paste-buffer -b nested"));
     const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
     const auto list = commands::CommandList::from_control_text(
-        catalog, "paste-buffer -b selected; set-buffer -b completed yes");
+        catalog, "pasteb -b ignored -bselected; set-buffer -b completed yes");
     ASSERT_TRUE(list);
     commands::CommandQueue queue;
     ASSERT_TRUE(
@@ -279,6 +291,8 @@ TEST(PasteBufferCommands, BackpressureRetainsSelectedBytesAndPane) {
     EXPECT_TRUE(queue.waiting());
     EXPECT_FALSE(queue.advance_one(server, &catalog));
     EXPECT_FALSE(server.read_paste_buffer("completed"));
+    ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "after-paste-buffer",
+                                "set-buffer -b replaced-hook wrong"));
 
     const auto independent = commands::CommandList::from_control_text(
         catalog, "set-buffer -b selected replacement-paste; select-pane -t %" +
@@ -297,11 +311,26 @@ TEST(PasteBufferCommands, BackpressureRetainsSelectedBytesAndPane) {
     const auto resumed = queue.advance_one(server, &catalog);
     ASSERT_TRUE(resumed && resumed->outcome);
     EXPECT_EQ(resumed->kind, commands::CommandQueueEventKind::resumed);
+    const auto hook = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(hook && hook->outcome && hook->hook);
+    EXPECT_EQ(hook->outcome->output,
+              "after-paste-buffer|selected|ignored|selected|waiting-paste|0\n");
+    const auto nested = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(nested && nested->outcome && nested->hook);
+    ASSERT_TRUE(queue.waiting());
+    ASSERT_TRUE(server.set_paste_buffer("nested", "nested-replacement"));
+    EXPECT_EQ(test::read_pane_output_bytes(server, *paste_output, bytes.size()), bytes);
+    const auto nested_output = PaneOutputReader::tail(server, session->pane);
+    ASSERT_TRUE(nested_output);
+    const auto nested_resumed = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(nested_resumed && nested_resumed->outcome && nested_resumed->hook);
+    EXPECT_EQ(nested_resumed->kind, commands::CommandQueueEventKind::resumed);
     const auto completed = queue.advance_one(server, &catalog);
     ASSERT_TRUE(completed && completed->outcome);
     EXPECT_TRUE(queue.empty());
     EXPECT_EQ(server.read_paste_buffer("completed"), "yes");
-    EXPECT_EQ(test::read_pane_output_bytes(server, *paste_output, bytes.size()), bytes);
+    EXPECT_EQ(test::read_pane_output_bytes(server, *nested_output, 15), "nested-original");
+    EXPECT_FALSE(server.read_paste_buffer("replaced-hook"));
     EXPECT_FALSE(server.read_pane_text(split->id)->input_pending);
     EXPECT_EQ(server.window(session->window)->pane, split->id);
 }
@@ -322,6 +351,8 @@ TEST(PasteBufferCommands, CancellationDiscardsUnadmittedBytes) {
     ASSERT_TRUE(server.set_paste_buffer("prefill", prefill));
     ASSERT_TRUE(server.paste_buffer_into_pane("prefill", session->pane));
     ASSERT_TRUE(server.add_paste_buffer("cancelled-bytes"));
+    ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "after-paste-buffer",
+                                "set-buffer -b cancelled-hook wrong"));
     const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
     const auto list = commands::CommandList::from_control_text(
         catalog, "paste-buffer; set-buffer -b skipped yes");
@@ -336,6 +367,7 @@ TEST(PasteBufferCommands, CancellationDiscardsUnadmittedBytes) {
     EXPECT_FALSE(queue.advance_one(server, &catalog));
     EXPECT_TRUE(queue.empty());
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
+    EXPECT_FALSE(server.read_paste_buffer("cancelled-hook"));
     EXPECT_FALSE(server.read_pane_text(session->pane)->input_pending);
 }
 
@@ -348,6 +380,8 @@ TEST(PasteBufferCommands, RemovedTargetFailsWaitingGroup) {
     ASSERT_TRUE(session && other);
     ASSERT_TRUE(server.set_paste_buffer("full", std::string(paste_buffer_byte_limit, 'x')));
     ASSERT_TRUE(server.paste_buffer_into_pane("full", session->pane));
+    ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "after-paste-buffer",
+                                "set-buffer -b retained-hook yes"));
     const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
     const auto list = commands::CommandList::from_control_text(
         catalog, "paste-buffer -b full -t %" + std::to_string(session->pane.value) +
@@ -367,6 +401,9 @@ TEST(PasteBufferCommands, RemovedTargetFailsWaitingGroup) {
     ASSERT_FALSE(resumed->outcome);
     EXPECT_EQ(resumed->outcome.error().code, TmuxErrorCode::not_found);
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
+    const auto retained = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(retained && retained->outcome && retained->hook);
+    EXPECT_EQ(server.read_paste_buffer("retained-hook"), "yes");
     const auto completed = queue.advance_one(server, &catalog);
     ASSERT_TRUE(completed && completed->outcome);
     EXPECT_TRUE(queue.empty());
@@ -382,6 +419,8 @@ TEST(PasteBufferCommands, ClosedInputFailsWaitingGroup) {
     ASSERT_TRUE(session);
     ASSERT_TRUE(server.set_paste_buffer("full", std::string(paste_buffer_byte_limit, 'x')));
     ASSERT_TRUE(server.paste_buffer_into_pane("full", session->pane));
+    ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "after-paste-buffer",
+                                "set-buffer -b retained-hook yes"));
     const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
     const auto list = commands::CommandList::from_control_text(
         catalog, "paste-buffer -b full; set-buffer -b skipped yes");
@@ -396,6 +435,9 @@ TEST(PasteBufferCommands, ClosedInputFailsWaitingGroup) {
     ASSERT_TRUE(resumed);
     ASSERT_FALSE(resumed->outcome);
     EXPECT_EQ(resumed->outcome.error().code, TmuxErrorCode::closed);
+    const auto retained = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(retained && retained->outcome && retained->hook);
+    EXPECT_EQ(server.read_paste_buffer("retained-hook"), "yes");
     EXPECT_TRUE(queue.empty());
     EXPECT_FALSE(server.read_paste_buffer("skipped"));
 }

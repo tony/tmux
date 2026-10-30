@@ -351,9 +351,14 @@ Mode commands now declare `after-copy-mode` and `after-send-keys`, sharing
 session-qualified pane resolution with `send-prefix` and the common flag parser.
 The [mode-hook checkpoint](docs/progress.md#pane-mode-after-hook-checkpoint)
 records real-binary comparisons, independent review, and passing product gates.
-Continue H4 with remaining declared command hooks, including `after-paste-buffer`,
-then prove automatic suppression, server-queue suppression, and explicit firing
-through resumed key and hook continuations. H5 remains separate required work.
+`paste-buffer` now declares `after-paste-buffer`, retaining its pane, bytes,
+parsed arguments, and selected hook through input backpressure. The
+[paste-hook checkpoint](docs/progress.md#paste-after-hook-checkpoint) records
+real-reference comparisons, nested waits, cancellation, and passing gates.
+Continue H4 with remaining command hooks, preserving each stock command's
+general after-hook flag or conditional insertion. Then prove automatic
+suppression, server-queue suppression, and explicit firing through resumed key
+and hook continuations. H5 remains separate required work.
 Repeat timers, `Any`, mouse routing, note-only updates, and quiet failures retain their
 separate requirements; reject unsupported forms before effects. Note-only
 behavior differs between 3.4 and 3.7. Quiet unbinding can discard a group tail

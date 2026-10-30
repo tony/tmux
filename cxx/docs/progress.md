@@ -4802,3 +4802,44 @@ reused that inventory.
 Evidence and unchanged reviewed input hashes are in
 `_build/recovery-20261030/mode-hooks-*`. Wider command hooks, resumed suppression,
 H5, and the complete application objective remain open. Nothing was pushed.
+
+## Paste after-hook checkpoint
+
+2026-10-30. `paste-buffer` declares `after-paste-buffer` beside its typed adapter
+and uses the shared flag parser and qualified pane resolver. Repeated buffer
+and target flags retain their values for hook formats; the last selects the
+operation. Hook lookup and execution preserve the caller's command context.
+The generic command queue is unchanged.
+
+Native regressions retain bytes, pane, arguments, and the selected body through
+input backpressure, buffer and hook replacement, and a nested waiting paste.
+Cancellation removes unadmitted work. Removed panes and closed input fail the
+waiting caller group while preserving its already-selected hook. Initial
+errors select no hook. Owned tmux 3.4/3.7 comparisons cover aliases, repeated
+flags, lowest matching window membership, empty automatic buffers, nested
+suppression, and initial-error ordering.
+
+The new regressions first failed on missing hook registration. The first mid
+run exposed a custom test catalog missing the resolver's newly declared
+selection dependency; the fixture now registers it explicitly. Independent
+review approved the implementation after two support summaries were corrected.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Focused native paste checks | PASS: 6 tests | 0.10 |
+| Real stock hook comparisons | PASS: both baselines | 2.33 |
+| Native/language/type/format/generation mid loop | PASS | 12.05 |
+| Development CTest | PASS: 559 entries | 15.54 |
+| Complete analysis and installed C++ consumers | PASS | 38.30 |
+| Documentation inventory and controlled negatives | PASS | 168.94 |
+| Sanitizer build, CTest, and fault probes | PASS | 66.54 |
+| Protocol, terminal, and format fuzzing | PASS | 1.60 |
+| Installed Python and Node consumers | PASS | 79.93 |
+| Independent source build and installed C++ consumer | PASS | 137.57 |
+| GCC/C++26 configure, build, and tests | PASS: 559 entries each | 67.25 |
+
+All gates retain their existing budgets, include startup, and run sequentially.
+Evidence and unchanged reviewed input hashes are in
+`_build/recovery-20261030/paste-hook-*`. Wider command hooks, resumed server-queue
+suppression, explicit firing, H5, and full tmux compatibility remain open.
+Raw research stays uncommitted. Nothing was pushed.
