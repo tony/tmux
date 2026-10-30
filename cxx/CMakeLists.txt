@@ -173,6 +173,7 @@ set_target_properties(tmux_cxx_tmux_protocol PROPERTIES EXPORT_NAME tmux_protoco
 tmux_cxx_target(tmux_cxx_tmux_protocol)
 
 add_library(tmux_cxx_connection STATIC
+  src/key_table/key_name.cpp
   src/hook/hook_native_codec.cpp
   src/hook/operations/set_hook_native_adapter.cpp
   src/hook/operations/append_hook_native_adapter.cpp
@@ -667,6 +668,7 @@ if(BUILD_TESTING)
     tests/cpp/session_commands_test.cpp
     tests/cpp/control_channel_test.cpp
     tests/cpp/key_table_test.cpp
+    tests/cpp/key_name_test.cpp
     tests/cpp/default_key_bindings_test.cpp
     tests/cpp/terminal_key_decoder_test.cpp
     tests/cpp/copy_mode_test.cpp
