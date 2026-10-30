@@ -5,12 +5,8 @@
 
 namespace tmux_cxx {
 Result<CreateSessionCommand::Request>
-CreateSessionCommand::read(std::span<const std::string> arguments) {
-    std::vector<std::string_view> views;
-    views.reserve(arguments.size());
-    for (const auto &argument : arguments)
-        views.push_back(argument);
-    return NewSessionOptions::read(views);
+CreateSessionCommand::read(const commands::CommandArguments &arguments) {
+    return NewSessionOptions::read(arguments);
 }
 
 commands::ClientContinuation CreateSessionCommand::continuation(const Request &request) noexcept {
@@ -25,6 +21,9 @@ CreateSessionCommand::execute(commands::CommandInvocation &invocation, Request r
             invocation.server, {std::move(request.name), std::move(request.command)});
         if (!created)
             return std::unexpected(created.error());
+        const commands::CommandTarget target{created->id, created->link, created->window,
+                                             created->pane};
+        invocation.after_hook_targets = commands::AfterHookTargets{target, target};
         return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
     }
     if (!invocation.context.client)
@@ -45,8 +44,12 @@ CreateSessionCommand::execute(commands::CommandInvocation &invocation, Request r
     }
     auto attached =
         AttachSessionCommand::execute(invocation, {"$" + std::to_string(created->id.value)});
-    if (attached)
+    if (attached) {
         preparation->commit();
+        const commands::CommandTarget target{created->id, created->link, created->window,
+                                             created->pane};
+        invocation.after_hook_targets = commands::AfterHookTargets{target, target};
+    }
     return attached;
 }
 } // namespace tmux_cxx

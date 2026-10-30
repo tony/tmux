@@ -21,6 +21,7 @@
 #include <tmux_cxx/protocol/tmux/compatibility_policy.hpp>
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/window/operations/create_window.hpp>
+#include <tmux_cxx/window/operations/read_window.hpp>
 #include <tmux_cxx/window_link/operations/select_window.hpp>
 
 #include <array>
@@ -53,6 +54,7 @@ TEST(WindowLayoutCommands, DependenciesRejectIncompleteCatalogs) {
     for (const auto omitted : omissions) {
         protocol::native::OperationRegistry operations;
         ASSERT_TRUE(operations.add<CreateWindow>());
+        ASSERT_TRUE(operations.add<ReadWindow>());
         ASSERT_TRUE(operations.add<SelectWindow>());
         if (omitted != ListClients::description.id) {
             ASSERT_TRUE(operations.add<ListClients>());

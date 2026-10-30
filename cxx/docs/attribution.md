@@ -225,6 +225,13 @@ the created pane. Native tests and real references cover linked ownership,
 caller defaults, repeated flags, failures, and nested suppression. Detached
 splitting and the remaining pane-selection flags retain their unsupported status.
 
+`after-new-session` and `after-new-window` follow the explicit insertion in
+`cmd-new-session.c` and `cmd-new-window.c` at both pinned releases. Hook lookup
+and execution use the created target, while detached creation preserves caller
+defaults. Native tests and real references cover detached and attached creation,
+window selection, repeated flags, initial failures, and nested suppression.
+Native tests also preserve the created target through later selection changes.
+
 Relative pane offsets reference `cmd_find_get_pane_with_window` in `cmd-find.c`
 and `window_pane_next_by_number`/`window_pane_previous_by_number` in `window.c`
 at both pinned releases. C++ uses the resolved window's live active pane and

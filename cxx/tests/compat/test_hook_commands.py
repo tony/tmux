@@ -16,6 +16,132 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Real creation and attachment establish hook targets independently of caller defaults.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_creation_hooks_match_stock(server: str, fixture: str) -> None:
+    """Match created targets, detachment, attachment, repeated flags, errors, and nested hooks."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+
+    def run(endpoint: list[str], *arguments: str) -> bytes:
+        """Execute against one owned endpoint and require bounded command completion."""
+        return run_stock_command(endpoint, *arguments, environment=environment)
+
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        connection.create_session("hooks", "/bin/cat")
+        for endpoint in (reference, candidate):
+            run(endpoint, "new-session", "-d", "-s", "destination", "/bin/cat")
+            run(endpoint, "new-window", "-d", "-t", "hooks:1", "/bin/cat")
+            run(endpoint, "set-hook", "-t", "hooks", "after-new-session", "display -p wrong-owner")
+            run(
+                endpoint,
+                "set-hook",
+                "-g",
+                "after-new-session",
+                "display-message -p 'hook:#{session_name}:#{window_index}.#{pane_index} "
+                "d=#{hook_flag_d} s=#{hook_flag_s_0},#{hook_flag_s_1} arg=#{hook_argument_0}'",
+            )
+            prefix = ["select-window", "-t", "hooks:0", ";", "select-window", "-t", "hooks:1", ";"]
+            tail = [
+                ";",
+                "display-message",
+                "-p",
+                "tail:#{session_name}:#{window_index}.#{pane_index}",
+            ]
+            assert (
+                run(
+                    endpoint,
+                    *prefix,
+                    "new",
+                    "-ddsignored",
+                    "-sdetached",
+                    "/bin/cat",
+                    *tail,
+                )
+                == b"hook:detached:0.0 d=1 s=ignored,detached arg=/bin/cat\ntail:hooks:1.0\n"
+            )
+            with attached_control(endpoint, environment, "hooks") as control:
+                assert control.stdin is not None and control.stdout is not None
+                control.stdin.write(
+                    b"new -signored -sattached /bin/cat; "
+                    b"display-message -p 'tail:#{session_name}:#{window_index}.#{pane_index}'\n"
+                )
+                control.stdin.flush()
+                output = read_control_until(control.stdout.fileno(), b"tail:attached:0.0")
+                assert b"%error " not in output
+                assert b"hook:attached:0.0 d= s=ignored,attached arg=/bin/cat\n" in output
+            run(endpoint, "set-hook", "-t", "hooks", "after-new-window", "display -p wrong-owner")
+            run(
+                endpoint,
+                "set-hook",
+                "-t",
+                "destination",
+                "after-new-window",
+                "display-message -p 'hook:#{session_name}:#{window_index}.#{pane_index} "
+                "d=#{hook_flag_d} n=#{hook_flag_n_0},#{hook_flag_n_1} arg=#{hook_argument_0}'",
+            )
+            for index, flags, expected_d, caller in (
+                (7, ["-dd"], "1", "hooks:1.0"),
+                (8, [], "", "destination:8.0"),
+            ):
+                assert (
+                    run(
+                        endpoint,
+                        *prefix,
+                        "neww",
+                        "-tignored",
+                        f"-tdestination:{index}",
+                        "-nignored",
+                        "-ncreated",
+                        *flags,
+                        "/bin/cat",
+                        *tail,
+                    )
+                    == (
+                        f"hook:destination:{index}.0 d={expected_d} "
+                        "n=ignored,created arg=/bin/cat\n"
+                        f"tail:{caller}\n"
+                    ).encode()
+                )
+            for command in (
+                ("new-session", "-d", "-s", "detached", "/bin/cat"),
+                ("new-window", "-d", "-t", "destination:7", "/bin/cat"),
+            ):
+                failed = subprocess.run(
+                    [*endpoint, *command, *tail],
+                    env=environment,
+                    capture_output=True,
+                    timeout=0.9,
+                )
+                assert failed.returncode == 1 and failed.stdout == b""
+            run(
+                endpoint,
+                "set-hook",
+                "-g",
+                "after-new-session",
+                "new-session -d -snested /bin/cat; display-message -p nested-session",
+            )
+            assert run(endpoint, "new-session", "-d", "-sparent", "/bin/cat") == b"nested-session\n"
+            run(
+                endpoint,
+                "set-hook",
+                "-t",
+                "destination",
+                "after-new-window",
+                "new-window -d -t destination:10 -n nested /bin/cat; "
+                "display-message -p nested-window",
+            )
+            assert (
+                run(endpoint, "new-window", "-d", "-tdestination:9", "/bin/cat")
+                == b"nested-window\n"
+            )
+
+
 # Real linked-window selections establish conditional insertion and new-pane hook ownership.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

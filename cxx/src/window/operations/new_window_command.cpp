@@ -11,48 +11,24 @@ TmuxError new_window_syntax_error() {
             "supported syntax: " + std::string(NewWindowCommand::description.syntax)};
 }
 } // namespace
-Result<NewWindowCommand::Request> NewWindowCommand::read(std::span<const std::string> arguments) {
+Result<NewWindowCommand::Request>
+NewWindowCommand::read(const commands::CommandArguments &arguments) {
     std::optional<SessionWindowTarget> target;
     std::optional<std::string> name;
-    std::optional<std::string> command;
-    bool detached = false;
-    for (std::size_t index = 0; index < arguments.size(); ++index) {
-        const auto &argument = arguments[index];
-        if (argument == "-d") {
-            if (detached) {
-                return std::unexpected(new_window_syntax_error());
-            }
-            detached = true;
-        } else if (argument == "-t") {
-            if (target || ++index == arguments.size()) {
-                return std::unexpected(new_window_syntax_error());
-            }
-            auto parsed = parse_session_window_target(arguments[index]);
-            if (!parsed) {
-                return std::unexpected(parsed.error());
-            }
-            target = std::move(*parsed);
-        } else if (argument == "-n") {
-            if (name || ++index == arguments.size()) {
-                return std::unexpected(new_window_syntax_error());
-            }
-            name = arguments[index];
-            if (name->find("#{") != name->npos) {
-                return std::unexpected(new_window_syntax_error());
-            }
-        } else if (argument == "--") {
-            if (command || index + 2 < arguments.size())
-                return std::unexpected(new_window_syntax_error());
-            if (index + 1 < arguments.size())
-                command = arguments[++index];
-        } else {
-            if (argument.starts_with('-') || command || index + 1 != arguments.size()) {
-                return std::unexpected(new_window_syntax_error());
-            }
-            command = argument;
-        }
+    if (const auto text = arguments.value('t')) {
+        auto parsed = parse_session_window_target(*text);
+        if (!parsed)
+            return std::unexpected(parsed.error());
+        target = std::move(*parsed);
     }
-    return Request{std::move(target), std::move(name), command.value_or("/bin/sh"), detached};
+    if (const auto text = arguments.value('n')) {
+        if (text->find("#{") != text->npos)
+            return std::unexpected(new_window_syntax_error());
+        name = std::string(*text);
+    }
+    return Request{std::move(target), std::move(name),
+                   arguments.positional().empty() ? "/bin/sh" : arguments.positional().front(),
+                   arguments.flag('d') != nullptr};
 }
 Result<commands::CommandOutcome> NewWindowCommand::execute(commands::CommandInvocation &invocation,
                                                            Request request) {
@@ -73,14 +49,19 @@ Result<commands::CommandOutcome> NewWindowCommand::execute(commands::CommandInvo
     if (!created) {
         return std::unexpected(created.error());
     }
+    const auto window = ReadWindow::execute(invocation.server, {created->window});
+    if (!window)
+        return std::unexpected(window.error());
+    const commands::CommandTarget target{created->session, created->id, created->window,
+                                         window->pane};
     if (!request.detached) {
         const auto selected = SelectWindow::execute(invocation.server, {created->id, *size});
         if (!selected) {
             return std::unexpected(selected.error());
         }
-        invocation.context.current =
-            commands::CommandTarget{selected->id, selected->link, selected->window, selected->pane};
+        invocation.context.current = target;
     }
+    invocation.after_hook_targets = commands::AfterHookTargets{target, target};
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

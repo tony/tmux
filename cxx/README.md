@@ -229,6 +229,13 @@ Already-active selection preserves caller defaults and inserts no hook.
 and splitting retain the resolved session membership for both the hook and
 later commands, including windows linked into several sessions.
 
+`new-session` and `new-window` run `after-new-session` and `after-new-window`
+against the created session or window and its initial pane.
+Detached creation preserves caller defaults and attachment. Successful
+attachment or window selection updates caller defaults. Grouped flags and
+repeated values retain the same hook formats, and local `new-session` uses the
+same flag grammar.
+
 Hooks run with an independent command context. Each indexed member keeps its
 own failure group; a failed member preserves later members and the caller's
 remaining commands. Automatic after-hooks are suppressed within hook bodies.

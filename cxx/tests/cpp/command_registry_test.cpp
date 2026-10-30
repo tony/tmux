@@ -252,19 +252,24 @@ struct ConditionalAttachmentCommand {
 /** @brief Reuse valid command syntax with an undeclared attachment transition. */
 struct UnknownCommandContinuation : CreateSessionCommand {
     static constexpr commands::CommandDescription description{
-        "new-session", CreateSessionCommand::description.syntax, CreateSessionCommand::aliases,
-        CreateSessionCommand::operations,
-        static_cast<commands::ClientContinuation>(255)}; ///< Controlled invalid delivery metadata.
+        .name = "new-session",
+        .syntax = CreateSessionCommand::description.syntax,
+        .aliases = CreateSessionCommand::aliases,
+        .operations = CreateSessionCommand::operations,
+        .continuation = static_cast<commands::ClientContinuation>(255),
+        .arguments = CreateSessionCommand::description.arguments};
+    ///< Controlled invalid delivery metadata with valid argument declarations.
 };
 /** @brief Reuse valid command syntax with an undeclared output classification. */
 struct UnknownCommandOutput : CreateSessionCommand {
     static constexpr commands::CommandDescription description{
-        "new-session",
-        CreateSessionCommand::description.syntax,
-        CreateSessionCommand::aliases,
-        CreateSessionCommand::operations,
-        commands::ClientContinuation::unchanged,
-        static_cast<commands::CommandOutput>(255)}; ///< Controlled invalid output metadata.
+        .name = "new-session",
+        .syntax = CreateSessionCommand::description.syntax,
+        .aliases = CreateSessionCommand::aliases,
+        .operations = CreateSessionCommand::operations,
+        .output = static_cast<commands::CommandOutput>(255),
+        .arguments = CreateSessionCommand::description.arguments};
+    ///< Controlled invalid output metadata with valid argument declarations.
 };
 } // namespace
 

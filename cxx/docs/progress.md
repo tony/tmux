@@ -4935,3 +4935,59 @@ hashes remain unchanged. Evidence, including failed runs, is in
 `pty-inheritance-probe.log` in that directory. Wider command hooks, resumed
 suppression, explicit firing, H5, and full tmux compatibility remain open.
 Raw research stays uncommitted. Nothing was pushed.
+
+## Session and window creation hook checkpoint
+
+2026-10-30. `new-session` and `new-window` declare their after-hooks beside
+their typed adapters. Each retains the created membership and initial pane
+for hook lookup and execution. Detached creation preserves caller defaults
+and attachment. Successful attachment or window selection updates caller
+defaults; window selection does not change client attachment.
+
+Stock and local session creation share flag declarations and validation.
+Stock hook facts retain grouped flags, repeated names and targets, and literal
+shell arguments. The local client still serializes final option values;
+preserving its original flag occurrences remains open. Extra creation flags,
+name-format expansion, arbitrary argument vectors, and session groups remain
+outside the implemented subset.
+
+Native tests retain created targets through later selection changes. Owned
+tmux 3.4/3.7 comparisons cover detached and attached creation, window selection,
+repeated flags, errors, and nested suppression. The reference fixture establishes
+caller defaults through an actual selection change; selecting an already-active
+window does not establish that context. The generic queue and native creation
+operations retain their existing responsibilities. Independent review approved
+the change after clarifying the attachment wording.
+
+The new regressions first failed on undeclared hooks and unsupported grouped
+flags. Verification also exposed a fixture missing `ReadWindow` and a lost
+flag name in local admission errors. The fixture now supplies that required
+operation without changing its omission assertions. A separate diagnostic
+commit identifies the missing-value flag; its native assertion failed before
+the fix, and the existing CLI test proves rejection precedes server startup.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Final development rebuild | PASS | 1.15 |
+| Focused native checks | PASS: 71 tests | 0.52 |
+| Local startup integration | PASS | 0.53 |
+| Native/language/type/format/generation mid loop | PASS | 12.70 |
+| Development CTest, including real stock comparisons | PASS: 566 entries | 14.80 |
+| Analysis and installed C++ consumers | PASS | 40.26 |
+| Documentation inventory and controlled negatives | PASS | 195.68 |
+| Sanitizer build, CTest, and fault probes | PASS | 71.57 |
+| Protocol, terminal, and format fuzzing | PASS | 1.72 |
+| Installed Python and Node consumers | PASS | 88.92 |
+| Independent source build and installed C++ consumer | PASS | 169.14 |
+| GCC/C++26 configure, build, and tests | PASS: 566 entries each | 87.07 |
+| Development no-op build | PASS | 0.38 |
+| GCC no-op build | PASS | 0.24 |
+| C++26 no-op build | PASS | 0.18 |
+
+Timings include command startup. Expensive gates ran sequentially under unchanged
+budgets; analysis and compiler-matrix builds were incremental. Code and test
+hashes match the reviewed inputs. The later README clarification is outside
+the Doxygen input sets. Evidence, including failed runs, is in
+`_build/recovery-20261030/creation-hooks-*`. Remaining command hooks, resumed
+suppression, explicit firing, H5, and full tmux compatibility remain open.
+Raw research stays uncommitted. Nothing was pushed.

@@ -24,10 +24,18 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Prepare stock creation options through the command's declared flag parser. */
+Result<NewSessionOptions> read_new(std::span<const std::string> arguments) {
+    auto parsed = commands::CommandArguments::parse(NewSessionOptions::argument_syntax, arguments);
+    if (!parsed)
+        return std::unexpected(parsed.error());
+    return CreateSessionCommand::read(*parsed);
+}
+
 /** @brief Prepare stock new-session syntax and execute it in an explicitly supplied context. */
 Result<commands::CommandOutcome> run_new(Server &server, commands::CommandContext &context,
                                          std::span<const std::string> arguments) {
-    auto request = CreateSessionCommand::read(arguments);
+    auto request = read_new(arguments);
     if (!request)
         return std::unexpected(request.error());
     commands::CommandInvocation invocation(server, context);
@@ -55,6 +63,16 @@ Result<commands::CommandOutcome> attach_default(Server &server, commands::Comman
 
 using test::await_pane_output;
 } // namespace
+
+/** @brief Local creation options use stock grouped flags and retain the last repeated name. */
+TEST(SessionDefaults, SharedCreationFlagsRetainLastValues) {
+    const std::array<std::string_view, 4> arguments{"-ddsignored", "-screated", "--", "/bin/cat"};
+    const auto request = NewSessionOptions::read(arguments);
+    ASSERT_TRUE(request);
+    EXPECT_TRUE(request->detached);
+    EXPECT_EQ(request->name, "created");
+    EXPECT_EQ(request->command, "/bin/cat");
+}
 
 /** @brief Programs receive validated initial dimensions before their first instruction executes. */
 TEST(SessionDefaults, InitialProgramGeometryPrecedesSpawn) {
@@ -142,7 +160,7 @@ TEST(SessionDefaults, AttachedCreationRequiresUsableInvokingRoute) {
     Server server;
     commands::CommandContext context;
     const std::array<std::string, 3> arguments{"-s", "attached", "/bin/cat"};
-    ASSERT_TRUE(CreateSessionCommand::read(arguments));
+    ASSERT_TRUE(read_new(arguments));
     EXPECT_FALSE(run_new(server, context, arguments));
     const auto command_client = StockClientLifecycle::accept(server);
     ASSERT_TRUE(command_client);
@@ -222,7 +240,7 @@ TEST(SessionDefaults, FailedAttachedCreationRestoresTerminal) {
             protocol::tmux::ConnectionMode::command)));
     commands::CommandContext context{*client};
     const std::array<std::string, 3> arguments{"-s", "duplicate", "/bin/cat"};
-    ASSERT_TRUE(CreateSessionCommand::read(arguments));
+    ASSERT_TRUE(read_new(arguments));
     EXPECT_FALSE(run_new(server, context, arguments));
     ASSERT_EQ(server.sessions().size(), 1U);
     termios restored{};

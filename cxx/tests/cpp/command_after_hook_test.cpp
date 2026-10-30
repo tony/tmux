@@ -5,6 +5,7 @@
 #include "hook/server_hook_tables.hpp"
 #include "server/api_catalogs.hpp"
 #include "session/operations/rename_session_command.hpp"
+#include "support/control_client.hpp"
 
 #include <tmux_cxx/server/server.hpp>
 #include <tmux_cxx/wait_channel/operations/wait_for_signal.hpp>
@@ -13,6 +14,97 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Session creation hooks retain the new session while detached commands preserve caller
+ * defaults and attachment. */
+TEST(CommandAfterHooks, SessionCreationRetainsCreatedTarget) {
+    for (const bool detached : {true, false}) {
+        Server server;
+        const auto source = server.create_session("source", "/bin/cat");
+        ASSERT_TRUE(source);
+        const auto client = test::attached_control_client(server, source->id);
+        ASSERT_TRUE(client);
+        ASSERT_TRUE(server.set_hook(SessionHooks{source->id}, "after-new-session",
+                                    "display-message -p wrong-owner"));
+        ASSERT_TRUE(server.set_hook(
+            GlobalSessionHooks{}, "after-new-session",
+            "display-message -p 'hook:#{session_name}:#{window_index}.#{pane_index} "
+            "d=#{hook_flag_d} s=#{hook_flag_s_0},#{hook_flag_s_1} arg=#{hook_argument_0}'"));
+        const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+        const auto list = commands::CommandList::from_control_text(
+            catalog, std::string{"new -signored -screated "} + (detached ? "-dd " : "") +
+                         "/bin/cat; display-message -p "
+                         "'tail:#{session_name}:#{window_index}.#{pane_index}'");
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*list,
+                                  {*client, commands::CommandTarget{source->id, source->link,
+                                                                    source->window, source->pane}},
+                                  commands::CommandSource::submitted));
+        const auto creation = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(creation && creation->outcome);
+        ASSERT_EQ(server.sessions().size(), 2U);
+        const auto created = server.sessions().back();
+        EXPECT_EQ(server.clients().front().session, detached ? source->id : created.id);
+        const auto later = server.create_window(created.id, 4, "later", "/bin/cat");
+        ASSERT_TRUE(later);
+        ASSERT_TRUE(server.select_window(later->id));
+        const auto hook = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(hook && hook->outcome);
+        EXPECT_EQ(hook->outcome->output, std::string{"hook:created:0.0 d="} +
+                                             (detached ? "1" : "") +
+                                             " s=ignored,created arg=/bin/cat\n");
+        const auto tail = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(tail && tail->outcome);
+        EXPECT_EQ(tail->outcome->output, detached ? "tail:source:0.0\n" : "tail:created:0.0\n");
+        EXPECT_TRUE(queue.empty());
+    }
+}
+
+/** @brief New-window hooks retain the created pane and owning membership independently of detached
+ * caller defaults and later selection. */
+TEST(CommandAfterHooks, WindowCreationSeparatesHookAndCallerTargets) {
+    for (const bool detached : {true, false}) {
+        Server server;
+        const auto source = server.create_session("source", "/bin/cat");
+        const auto target = server.create_session("target", "/bin/cat");
+        ASSERT_TRUE(source && target);
+        ASSERT_TRUE(server.set_hook(SessionHooks{source->id}, "after-new-window",
+                                    "display-message -p wrong-owner"));
+        ASSERT_TRUE(server.set_hook(
+            SessionHooks{target->id}, "after-new-window",
+            "display-message -p 'hook:#{session_name}:#{window_index}.#{pane_index} "
+            "n=#{hook_flag_n_0},#{hook_flag_n_1} d=#{hook_flag_d} arg=#{hook_argument_0}'"));
+        const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+        const auto list = commands::CommandList::from_control_text(
+            catalog, std::string{"neww -tignored -ttarget:7 -nignored -ncreated "} +
+                         (detached ? "-dd " : "") +
+                         "/bin/cat; display-message -p "
+                         "'tail:#{session_name}:#{window_index}.#{pane_index}'");
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(
+            queue.enqueue(*list,
+                          {std::nullopt, commands::CommandTarget{source->id, source->link,
+                                                                 source->window, source->pane}},
+                          commands::CommandSource::submitted));
+        const auto creation = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(creation && creation->outcome);
+        const auto memberships = server.window_links(target->id);
+        ASSERT_TRUE(memberships && memberships->size() == 2);
+        const auto created = server.window(memberships->back().window);
+        ASSERT_TRUE(created);
+        ASSERT_TRUE(server.split_pane(created->pane, PaneSplitOrientation::left_right, "/bin/cat"));
+        const auto hook = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(hook && hook->outcome);
+        EXPECT_EQ(hook->outcome->output, std::string{"hook:target:7.0 n=ignored,created d="} +
+                                             (detached ? "1" : "") + " arg=/bin/cat\n");
+        const auto tail = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(tail && tail->outcome);
+        EXPECT_EQ(tail->outcome->output, detached ? "tail:source:0.0\n" : "tail:target:7.0\n");
+        EXPECT_TRUE(queue.empty());
+    }
+}
+
 /** @brief Changed pane selection updates linked command context; already-active selection inserts
  * no hook and preserves caller defaults. */
 TEST(CommandAfterHooks, PaneSelectionRunsOnlyForChangedPane) {

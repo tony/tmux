@@ -20,19 +20,24 @@ struct CreateSessionCommand {
     /** @brief Naming and attachment defaults shared with session creation. */
     static constexpr std::array<std::string_view, 2> notes{
         session_name_support, "new-session uses the next numeric name when omitted and attaches "
-                              "unless detached; other flags are unsupported"};
+                              "unless detached; repeated flags use the last name; other flags "
+                              "are unsupported"};
     /** @brief Borrowed spellings and required native operation identities. */
-    static constexpr commands::CommandDescription description{.name = "new-session",
-                                                              .syntax = NewSessionOptions::syntax,
-                                                              .aliases = aliases,
-                                                              .operations = operations,
-                                                              .default_command = true,
-                                                              .notes = notes};
+    static constexpr commands::CommandDescription description{
+        .name = "new-session",
+        .syntax = NewSessionOptions::syntax,
+        .aliases = aliases,
+        .operations = operations,
+        .default_command = true,
+        .notes = notes,
+        .after_hook = HookDescription{"after-new-session", HookScope::session},
+        .arguments = NewSessionOptions::argument_syntax};
     /** @brief Accept optional name, detached creation, and one command through shared syntax. */
-    static Result<Request> read(std::span<const std::string> arguments);
+    static Result<Request> read(const commands::CommandArguments &arguments);
     /** @brief Declare attachment from the validated request before command-group admission. */
     static commands::ClientContinuation continuation(const Request &request) noexcept;
-    /** @brief Execute the same creation validation used by native clients. */
+    /** @brief Create through native behavior and retain the new session's target for its hook.
+     * @details Detached creation preserves caller defaults and attachment. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
                                                     Request request);
 };

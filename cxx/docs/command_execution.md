@@ -5,8 +5,9 @@ queue items, deferred insertion, and bounded literal source-file execution are
 implemented, including server-owned startup configuration and entity hooks.
 `after-rename-session`, `after-rename-window`, `after-select-window`,
 `after-copy-mode`, `after-send-keys`, `after-paste-buffer`, `after-resize-pane`,
-`after-select-layout`, `after-select-pane`, and `after-split-window` are implemented;
-other command declarations and full grammar remain pending.
+`after-select-layout`, `after-select-pane`, `after-split-window`,
+`after-new-session`, and `after-new-window` are implemented; other command
+declarations and full grammar remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -362,8 +363,8 @@ waits and locks fail before channel effects, matching stock tmux; signaling
 and unlocking remain available. `after-rename-session`, `after-rename-window`,
 `after-select-window`, `after-copy-mode`, `after-send-keys`, and
 `after-paste-buffer`, `after-resize-pane`, `after-select-layout`, `after-select-pane`,
-and `after-split-window` are supported command after-hooks; other command hooks
-remain unsupported.
+`after-split-window`, `after-new-session`, and `after-new-window` are supported
+command after-hooks; other command hooks remain unsupported.
 
 `SetHookCommand` and `ShowHooksCommand` register stock assignment, firing, and inspection
 beside the six native hook operations. Scope flags and target text remain
@@ -490,6 +491,16 @@ already-active selection preserves the caller and inserts no hook.
 commands. Both use the same activity-based exact-pane lookup and retain omitted
 or relative membership. Hook execution preserves that captured target even if
 active selection changes before delivery. Initial errors select no hook.
+
+`new-session` retains its new session's initial window membership and pane for
+`after-new-session`. `new-window` retains the created window's membership and
+pane for `after-new-window`. That membership's session owns hook lookup,
+independently of the caller's earlier context. Successful
+attachment or window selection updates caller defaults; detached creation
+preserves them. Later selection changes do not replace the retained hook target.
+Initial errors select no hook. Shared flag parsing retains grouped flags,
+repeated names and targets, and the literal shell command for hook formats.
+Local session creation uses the same declarations and validation.
 
 Default prefix-`n`, prefix-`p`, and digit bindings admit these registered commands
 through `ClientCommandQueue`. Navigation supplies no target flag; digits supply
