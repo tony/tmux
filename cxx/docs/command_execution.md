@@ -634,6 +634,11 @@ trigger fact. Assignment flags and the optional body are ignored; unknown or
 indexed names insert no members. Event suppression separately
 depends on whether the server queue is currently executing a no-hooks item;
 client-queue hook mutations may still produce later event notifications.
+The server queue also suppresses hook events produced inside a resumed hook
+continuation; mutations and metadata journal entries still commit. Between
+execution turns, a suspended hook does not suppress other clients' hook events.
+Commands after a wait retain automatic-hook
+suppression while explicit firing still inserts its selected body.
 Preserve those routes rather than introducing one global recursion switch.
 
 Native queries remain queries. Native entity mutations produce domain events;

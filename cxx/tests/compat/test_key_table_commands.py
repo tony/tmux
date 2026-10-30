@@ -212,12 +212,12 @@ def test_runtime_keys_match_stock_table_ownership_and_waits(server: str, fixture
             run(endpoint, "bind-key", "x", body("prefix"))
             run(endpoint, "bind-key", "-T", "custom", "x", body("custom"))
 
-            def read_hit(endpoint: list[str] = endpoint) -> bytes:
-                """Read the binding's committed bytes through the endpoint's supported observer."""
+            def read_buffer(name: str = "hit", endpoint: list[str] = endpoint) -> bytes:
+                """Read committed buffer bytes through the endpoint's supported observer."""
                 return (
-                    observer.read_paste_buffer("hit")
+                    observer.read_paste_buffer(name)
                     if endpoint is candidate
-                    else run(endpoint, "show-buffer", "-b", "hit")
+                    else run(endpoint, "show-buffer", "-b", name)
                 )
 
             def press(
@@ -226,7 +226,7 @@ def test_runtime_keys_match_stock_table_ownership_and_waits(server: str, fixture
                 """Await explicit completion before checking the retained command body's effect."""
                 assert os.write(master, keys) == len(keys)
                 run(endpoint, "wait-for", "key-done")
-                assert read_hit() == expected
+                assert read_buffer() == expected
 
             with (
                 terminal_client(socket, None, "key-main", stock_binary=binary) as (
@@ -316,17 +316,49 @@ def test_runtime_keys_match_stock_table_ownership_and_waits(server: str, fixture
                 press(first, b"s", b"self-later")
                 run(
                     endpoint,
+                    "set-hook",
+                    "-t",
+                    "key-main",
+                    "after-select-window",
+                    "rename-window -t key-main:7 '#{window_name}-explicit'",
+                )
+                run(
+                    endpoint,
+                    "set-hook",
+                    "-t",
+                    "key-main",
+                    "after-rename-window",
+                    "wait-for -S key-entered; wait-for key-release; "
+                    "rename-window -t key-main:7 resumed; "
+                    "set-hook -Rt key-main after-select-window",
+                )
+                run(
+                    endpoint,
                     "bind-key",
                     "w",
-                    "wait-for -S key-entered; wait-for key-release; " + body("retained"),
+                    "rename-window -t key-main:7 key-trigger; " + body("retained"),
                 )
                 assert os.write(first, b"\x02w") == 2
                 run(endpoint, "wait-for", "key-entered")
                 run(endpoint, "bind-key", "w", body("replacement"))
+                run(endpoint, "set-buffer", "-b", "automatic-hook", "suppressed")
+                run(
+                    endpoint,
+                    "set-hook",
+                    "-t",
+                    "key-main",
+                    "after-rename-window",
+                    "set-buffer -b automatic-hook unexpected",
+                )
                 press(second, b"x", b"new-root")
                 run(endpoint, "wait-for", "-S", "key-release")
                 run(endpoint, "wait-for", "key-done")
-                assert read_hit() == b"retained"
+                assert read_buffer() == b"retained"
+                assert read_buffer("automatic-hook") == b"suppressed"
+                assert (
+                    run(endpoint, "display-message", "-p", "-t", "key-main:7", "#{window_name}")
+                    == b"resumed-explicit\n"
+                )
                 press(first, b"\x02w", b"replacement")
                 run(endpoint, "detach-client", "-s", "key-main")
                 run(endpoint, "detach-client", "-s", "key-other")

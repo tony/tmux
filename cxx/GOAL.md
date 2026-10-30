@@ -32,7 +32,7 @@ records the storage and execution boundaries measured on tmux 3.4 and 3.7.
   atomicity policy, resource bounds, and unsupported-trigger rejection. Prove
   closing hooks finish before automatic daemon exit and other clients progress
   while hook work waits.
-- [ ] H4: Declare command after-hooks, retain initial selections across waits,
+- [x] H4: Declare command after-hooks, retain initial selections across waits,
   provide hook formats, and preserve explicit firing and queue-local suppression.
   Route configurable key command lists through observed admissions. Exercise
   mutations inside resumed hook continuations against the suppression rules.
@@ -48,14 +48,17 @@ lifetime. Independent review and all configured gates pass; the
 [runtime checkpoint](docs/progress.md#hook-runtime-checkpoint) records evidence
 and the corrected explicit-target and terminal-restoration behavior.
 
-H4 is partially implemented. Command-owned after-hook declarations now reach prepared
-executions; `after-rename-session` selects retained bodies at initial invocation.
-Hook contexts distinguish command arguments from committed entity facts, and
-all queue routes retain bounded hook diagnostics. Native regressions, real
-tmux 3.4/3.7 comparisons, and all configured gates cover this first command;
-the [checkpoint](docs/progress.md#first-command-after-hook-checkpoint) records
-the evidence and narrow analysis timing margin. Window-selection hooks now
-separate assignment lookup ownership from execution context. Focused native
+H4 is complete for the currently registered commands. Command-owned after-hooks
+retain initial targets, arguments, and selected bodies through waits. Default
+and configured keys use observed queue admissions. Native resumed mutations
+and real tmux 3.4/3.7 command and terminal comparisons prove queue-local hook-event
+suppression, automatic-hook suppression, and explicit firing. Independent review
+and all configured gates pass; the
+[resumption checkpoint](docs/progress.md#hook-resumption-checkpoint) records
+the execution evidence and declaration audit.
+
+Window-selection hooks separate assignment lookup ownership from execution
+context. Focused native
 and real tmux 3.4/3.7 tests pass for unchanged, changed, next, and previous
 selection. All configured gates and independent review pass for this increment;
 the [window-hook checkpoint](docs/progress.md#window-selection-after-hook-checkpoint)
@@ -397,10 +400,17 @@ C++ terminal startup, independent review, and all configured gates pass; the
 [CLI creation checkpoint](docs/progress.md#cli-creation-argument-checkpoint)
 records the argument regressions and full verification scope.
 
-Continue H4 with resumed hook execution, preserving each command's general
-after-hook flag or conditional insertion as support grows. Prove automatic
-suppression, server-queue suppression, and explicit firing through resumed key
-and hook continuations. H5 remains separate required work.
+Resumed hook execution now has native mutation coverage, real command and key
+comparisons, and deliberate guard-failure checks. The current after-hook catalog
+has no missing or invented names relative to tmux 3.4/3.7 for registered command
+spellings. Both baselines reject `after-delete-buffer`, `after-show-hooks`,
+`after-send-prefix`, and `after-set-window-option`; a general after-hook command
+flag does not itself declare an assignable hook.
+
+Continue H5 with native primary-effect completion and separate bounded hook
+diagnostics through both bindings. Specify copied ownership, retained and lost
+failures, and cancellation without rollback. Verify installed consumers,
+pending definition replacement, native/stock/key mutation parity, and all gates.
 Broader read-target parity remains open: partial missing display targets still
 discard resolved ancestor context. Compare live-session/missing-window and
 live-window/missing-pane cases with both stock releases before extending that
@@ -413,10 +423,9 @@ while suppressing diagnostics and retaining a zero process exit status. Listing
 also has release-sensitive presentation. Declare supported behavior without
 turning those differences into ambiguous native results.
 
-These are separate implementation commits within H4, not separate claims of
-complete key-table support. Wider after-hooks, resumed hook suppression, H5,
-and the complete application objective remain required. This work does not
-require a stdexec dependency.
+These checkpoints verify the current command set. Wider command and key
+support, H5, and the complete application objective remain required. This work
+does not require a stdexec dependency.
 
 ## Verified checkpoint: client command prompt
 

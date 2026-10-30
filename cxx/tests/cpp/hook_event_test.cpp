@@ -11,6 +11,7 @@
 #include "window/window_size.hpp"
 
 #include <tmux_cxx/server/server.hpp>
+#include <tmux_cxx/session/operations/rename_session.hpp>
 #include <tmux_cxx/wait_channel/operations/wait_for_signal.hpp>
 
 #include <algorithm>
@@ -21,37 +22,48 @@ namespace tmux_cxx {
 namespace {
 /** @brief Exercise real native wait ownership without changing stock wait-for's client rule. */
 struct AwaitHookSignal {
-    using Request = std::monostate; ///< Fixed fixture channel requires no parsed arguments.
+    using Request =
+        std::optional<std::string>; ///< Optional session name applied during resumption.
     static constexpr std::array operations{
-        WaitForSignal::description.id}; ///< Native wait contract.
+        WaitForSignal::description.id, RenameSession::description.id}; ///< Native fixture effects.
     static constexpr commands::CommandDescription description{.name = "hook-test-wait",
-                                                              .syntax = "hook-test-wait",
+                                                              .syntax = "hook-test-wait [name]",
                                                               .aliases = {},
                                                               .operations = operations};
     ///< Test-only adapter retained through ordinary command definitions.
-    /** @brief Reject arguments before preparing the fixed native-wait fixture. */
+    /** @brief Retain an optional rename for the fixed native-wait fixture. */
     static Result<Request> read(std::span<const std::string> arguments) {
-        if (!arguments.empty())
+        if (arguments.size() > 1)
             return std::unexpected(
-                TmuxError{TmuxErrorCode::invalid_argument, "no arguments expected"});
-        return Request{};
+                TmuxError{TmuxErrorCode::invalid_argument, "at most one name expected"});
+        return arguments.empty() ? Request{} : Request{arguments.front()};
     }
     /** @brief Retain an actual wait registration until another operation signals its channel. */
     static Result<commands::CommandReply> execute(commands::CommandInvocation &invocation,
-                                                  Request) {
+                                                  Request name) {
         auto wait = WaitForSignal::execute(invocation.server, {"hook-release", std::nullopt});
         if (!wait)
             return std::unexpected(wait.error());
-        /** @brief Poll the owned native registration without repeating its initial operation. */
-        auto resume = [wait = std::move(*wait)](commands::CommandInvocation &) mutable
+        /** @brief Apply the retained rename inside the actual resumption turn after readiness. */
+        auto resume = [wait = std::move(*wait), name = std::move(name),
+                       target =
+                           invocation.context.current](commands::CommandInvocation &resumed) mutable
             -> Result<std::optional<commands::CommandOutcome>> {
             const auto ready = wait.poll();
             if (!ready)
                 return std::unexpected(ready.error());
-            if (*ready)
-                return std::optional{
-                    commands::CommandOutcome{"", commands::ClientContinuation::unchanged}};
-            return std::optional<commands::CommandOutcome>{};
+            if (!*ready)
+                return std::optional<commands::CommandOutcome>{};
+            if (name) {
+                if (!target)
+                    return std::unexpected(
+                        TmuxError{TmuxErrorCode::not_found, "fixture requires a session target"});
+                if (auto renamed = RenameSession::execute(resumed.server, {target->session, *name});
+                    !renamed)
+                    return std::unexpected(renamed.error());
+            }
+            return std::optional{
+                commands::CommandOutcome{"", commands::ClientContinuation::unchanged}};
         };
         return commands::PendingCommand{std::nullopt, std::move(resume)};
     }
@@ -285,6 +297,71 @@ TEST(HookEvents, SuppressionBelongsToTheExecutingServerQueue) {
     EXPECT_EQ(std::ranges::count(generated, commands::CommandQueueEventKind::hook_event,
                                  &commands::CommandQueueEvent::kind),
               1);
+}
+
+/** @brief Preserve queue-local event suppression when a waiting hook mutates during resumption. */
+TEST(HookEvents, ResumedMutationsRetainExecutingQueueSuppression) {
+    Server server;
+    const auto &catalogs = ServerApiCatalogs::borrow(server);
+    const auto session = server.create_session("original", "/bin/cat");
+    ASSERT_TRUE(session);
+    finish_events(server, catalogs);
+    commands::CommandRegistry registry;
+    ASSERT_TRUE(registry.add<AwaitHookSignal>());
+    auto catalog = std::move(registry).freeze(catalogs.native_operations);
+    ASSERT_TRUE(catalog);
+    const auto server_wait =
+        commands::CommandList::from_control_text(*catalog, "hook-test-wait server-resumed");
+    ASSERT_TRUE(server_wait);
+    const auto table =
+        ServerHookTables::for_owner(server, SessionHooks{session->id}, session_hooks::renamed);
+    ASSERT_TRUE(table);
+    ASSERT_TRUE((*table)->replace(session_hooks::renamed.name, *server_wait));
+    ASSERT_TRUE(server.rename_session(session->id, "trigger"));
+    auto &queue = ServerCommandQueue::borrow(server);
+    const auto selected = queue.advance_one(server, &catalogs.stock_commands);
+    ASSERT_TRUE(selected && selected->outcome && selected->hook);
+    const auto suspended = queue.advance_one(server, &catalogs.stock_commands);
+    ASSERT_TRUE(suspended && suspended->outcome && queue.waiting());
+    EXPECT_FALSE(queue.suppresses_hook_events());
+    EXPECT_FALSE(queue.advance_one(server, &catalogs.stock_commands));
+    EXPECT_EQ(server.sessions().front().name, "trigger");
+    ASSERT_TRUE(server.signal_wait_channel("hook-release"));
+    const auto resumed = queue.advance_one(server, &catalogs.stock_commands);
+    ASSERT_TRUE(resumed && resumed->outcome);
+    EXPECT_EQ(resumed->kind, commands::CommandQueueEventKind::resumed);
+    EXPECT_EQ(server.sessions().front().name, "server-resumed");
+    ASSERT_TRUE(queue.empty());
+    EXPECT_FALSE(queue.suppresses_hook_events());
+
+    ASSERT_TRUE(server.set_hook(SessionHooks{session->id}, "session-renamed",
+                                "set-buffer -b client-event delivered"));
+    const auto client_wait =
+        commands::CommandList::from_control_text(*catalog, "hook-test-wait client-resumed");
+    ASSERT_TRUE(client_wait);
+    commands::CommandContext context;
+    context.current =
+        commands::CommandTarget{session->id, session->link, session->window, session->pane};
+    context.hook = selected->hook;
+    commands::CommandQueue client;
+    ASSERT_TRUE(
+        client.enqueue(*client_wait, std::move(context), commands::CommandSource::submitted));
+    const auto waiting = client.advance_one(server, &catalogs.stock_commands);
+    ASSERT_TRUE(waiting && waiting->outcome && client.waiting());
+    EXPECT_TRUE(queue.empty());
+    ASSERT_TRUE(server.signal_wait_channel("hook-release"));
+    const auto completed = client.advance_one(server, &catalogs.stock_commands);
+    ASSERT_TRUE(completed && completed->outcome);
+    EXPECT_EQ(completed->kind, commands::CommandQueueEventKind::resumed);
+    EXPECT_EQ(server.sessions().front().name, "client-resumed");
+    EXPECT_TRUE(client.empty());
+    const auto generated = finish_events(server, catalogs);
+    EXPECT_EQ(std::ranges::count(generated, commands::CommandQueueEventKind::hook_event,
+                                 &commands::CommandQueueEvent::kind),
+              1);
+    const auto delivered = server.read_paste_buffer("client-event");
+    ASSERT_TRUE(delivered);
+    EXPECT_EQ(*delivered, "delivered");
 }
 
 /** @brief Select surviving local assignments while retaining a removed session's captured facts. */

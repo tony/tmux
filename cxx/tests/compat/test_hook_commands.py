@@ -1174,7 +1174,7 @@ def test_explicit_hook_targets_preserve_linked_membership(server: str, fixture: 
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
 def test_explicit_hook_wait_retains_selected_members(server: str, fixture: str) -> None:
-    """Keep explicit hook members and formats through suspension without blocking other clients."""
+    """Preserve waiting members and explicit firing while suppressing automatic hooks."""
     binary = os.environ[fixture]
     environment = stock_fixture_environment(binary)
     candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
@@ -1189,8 +1189,18 @@ def test_explicit_hook_wait_retains_selected_members(server: str, fixture: str) 
                 "set-hook",
                 "-t",
                 "hooks",
+                "after-rename-session",
+                "display-message -p 'explicit:#{hook}:#{hook_arguments}'",
+                environment=environment,
+            )
+            run_stock_command(
+                endpoint,
+                "set-hook",
+                "-t",
+                "hooks",
                 "session-renamed",
                 "display-message -p 'before:#{hook}'; wait-for -S entered; wait-for release; "
+                "rename-session -t hooks resumed; set-hook -Rt resumed after-rename-session; "
                 "display-message -p 'after:#{hook}'",
                 environment=environment,
             )
@@ -1227,7 +1237,7 @@ def test_explicit_hook_wait_retains_selected_members(server: str, fixture: str) 
                         "-t",
                         "hooks",
                         "session-renamed",
-                        "display-message -p replacement",
+                        "set-buffer -b resumed-event delivered; wait-for -S event-delivered",
                         environment=environment,
                     )
                     run_stock_command(
@@ -1236,9 +1246,20 @@ def test_explicit_hook_wait_retains_selected_members(server: str, fixture: str) 
                     output, error = caller.communicate(timeout=0.9)
                     assert caller.returncode == 0 and not error, error
                     assert (
-                        output
-                        == b"before:session-renamed\nafter:session-renamed\nmember-seven\ntail:\n"
+                        output == b"before:session-renamed\nexplicit:after-rename-session:\n"
+                        b"after:session-renamed\nmember-seven\ntail:\n"
                     )
+                    run_stock_command(
+                        endpoint, "wait-for", "event-delivered", environment=environment
+                    )
+                    event = (
+                        connection.read_paste_buffer("resumed-event")
+                        if endpoint is candidate
+                        else run_stock_command(
+                            endpoint, "show-buffer", "-b", "resumed-event", environment=environment
+                        )
+                    )
+                    assert event == b"delivered"
                 finally:
                     if caller.poll() is None:
                         caller.kill()

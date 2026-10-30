@@ -5205,3 +5205,50 @@ controls remain in `_build/recovery-20261030/cli-hook-arguments-*`.
 
 Resumed hook suppression and explicit firing, H5 binding diagnostics, wider
 target/option support, and full tmux compatibility remain open.
+
+## Hook resumption checkpoint
+
+A native wait fixture now renames a session inside its resumed callback.
+The server queue suppresses the resulting hook event; a separate client queue
+admits that event. Both mutations commit. Existing waiting-definition coverage
+also proves that other clients' mutations remain observable between turns.
+
+Owned tmux 3.4/3.7 comparisons exercise commands after waits and terminal key
+after-hooks. Selected bodies survive replacement, automatic hooks remain
+suppressed, explicit hooks fire, and independent clients continue to progress.
+Three temporary production defects each fail the intended assertions; restoring
+the guards passes again. Production code is unchanged. Independent review has
+no remaining findings.
+
+The live catalog's 22 after-hook names match both pinned stock declaration
+tables for registered command spellings. Both real baselines accept those names
+and reject `after-delete-buffer`, `after-show-hooks`, `after-send-prefix`, and
+`after-set-window-option`. This checks catalog completeness; command-specific
+tests separately establish routing and firing behavior.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Development build | PASS | 4.33 |
+| Focused native and reference checks | PASS | 0.14 / 2.08 |
+| Native/language/type/format/generation mid loop | PASS | 14.14 |
+| Development CTest | PASS: 573 entries | 18.65 |
+| Analysis and installed C++ consumers | PASS | 35.52 |
+| Documentation inventory and controlled negatives | PASS | 203.71 |
+| Sanitizer build, CTest, and fault probes | PASS: 573 entries | 74.54 |
+| Protocol, terminal, and format fuzzing | PASS | 1.70 |
+| Installed Python and Node consumers | PASS | 164.09 |
+| Independent source build and installed C++ consumer | PASS | 221.81 |
+| GCC/C++26 configure, build, and tests | PASS: 573 entries each | 77.72 |
+| Development/GCC/C++26 no-op builds | PASS | 0.10 / 0.09 / 0.09 |
+
+Timings include command startup. Expensive gates ran sequentially, and the
+combined compiler matrix retained its 300-second budget. Compiler builds were
+incremental; standalone validation used an independent source build. All 1,055
+recorded inputs remain unchanged; final goal/progress edits are outside those
+inputs. The initial Ruff failure, corrected docstring, deliberate defects,
+restored passes, catalog audit, and gate results remain under
+`_build/recovery-20261030/hook-resumption-*`.
+
+H4 execution requirements are complete for the registered commands. H5 binding
+diagnostics, wider command/key/target support, and full tmux compatibility remain
+open. Research remains uncommitted. Nothing was pushed.
