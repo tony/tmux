@@ -4601,3 +4601,53 @@ was not remeasured. Evidence and input hashes are retained under
 `detach-*` and `closure-*`. Continue with canonical default command definitions
 and mutable key tables. Remaining after-hooks, H4/H5, and full tmux compatibility
 remain unfinished. Raw research remains uncommitted. Nothing was pushed.
+
+## Default key command checkpoint
+
+2026-10-30. Default keys declare canonical commands and literal arguments beside
+their entities. Startup validates those declarations against the command catalog
+and retains parsed `CommandList` values. Runtime lookup admits the retained list
+through `ClientCommandQueue`; per-key native adapters and duplicate operation
+prerequisites are removed. Compatibility discovery includes escaped arguments.
+
+Existing mappings and supported adaptations remain intact, including all 64
+copy-mode key/action pairs. Paste retains the supported bare `paste-buffer`
+behavior; copy-pipe defaults retain their server-buffer adaptation. Commands
+resolve omitted targets from the queued context without fabricated arguments.
+Copy-mode send-prefix inserts the matched action into its owning command root;
+clientless insertion preserves captured session membership. Default detach uses
+the deferred departure path and preserves ready command tails.
+
+Tests prove startup rejection, one parse with fresh repeated executions,
+literal semicolon retention, queue pressure, partial effects, suffix input,
+mode differences, exact hook arguments, and retained completion ownership.
+The initial split and copy-mode prefix regressions failed before conversion.
+The complete suite then exposed a stale completed-root readiness flag: partial
+Escape input could force zero-time polling until its decoder deadline. Admission
+now retires completed observation state while preserving pending roots. The
+busy-loop assertion remains unchanged. An older detach fixture now completes
+the explicit departure transition before checking terminal restoration.
+Independent review, including the scheduling correction, has no open findings.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Native/language/type/format/generation mid loop | PASS | 11.80 |
+| Development CTest | PASS: 533 entries | 12.37 |
+| Complete analysis coverage and installed consumers | PASS | 172.77 |
+| Documentation inventory and controlled failure probes | PASS | 213.02 |
+| Sanitizer build, CTest, and fault probes | PASS: 533 entries | 162.34 |
+| Protocol, terminal, and format fuzzing | PASS | 1.55 |
+| Installed Python and Node consumers | PASS | 71.03 |
+| Independent source build and installed C++ consumer | PASS | 135.52 |
+| GCC and C++26 configure/build/test | PASS: 533 entries each | 215.86 |
+| No-op development build | PASS | 0.09 |
+
+Analysis covered 439 translation units and three precompiled-header sources.
+This was dependency-current incremental coverage, not a new cold measurement.
+Every gate retained its existing budget. Evidence and validated file hashes are
+in `_build/recovery-20261029/default-keys-*`, including the failed regressions
+and first complete-suite run. Final gates used unchanged implementation inputs.
+
+Mutable key-table ownership, stock editing commands, generated Python/Node
+interfaces, wider after-hooks, H4/H5, and full tmux compatibility remain open.
+Raw research remains uncommitted. Nothing was pushed.

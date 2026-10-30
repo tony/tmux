@@ -321,22 +321,27 @@ all configured product gates pass. The
 [stock-detach checkpoint](docs/progress.md#stock-detach-command-checkpoint)
 records the PTY closure fixture correction and retained verification failures.
 Sustained command traffic can postpone departure; that documented scheduling
-limit remains open. Continue with canonical default command definitions.
+limit remains open.
+
+Default keys now retain canonical command definitions parsed once at startup.
+Every matched default enters the shared command queue, including copy-mode
+actions and deferred detachment. The
+[default-key checkpoint](docs/progress.md#default-key-command-checkpoint)
+records preserved arguments, queue and mode regressions, the partial-Escape
+scheduling correction, independent review, and passing product gates.
 `after-send-prefix` and the complete H4/H5 requirements remain unfinished.
 
 Continue implementation and verification in this order:
 
-1. Default command definitions: preserve every existing key's arguments,
-   supported effect, target ownership, mode behavior, and after-hook regressions.
-2. Mutable table ownership: atomic replacement/removal, retained definitions,
+1. Mutable table ownership: atomic replacement/removal, retained definitions,
    same-name recreation, root removal, bounded snapshots, and stale client IDs.
    Prove startup binding replacement precedes already-admitted key lookup.
    Resolve fallback target clients for client-sensitive mode bindings and declare
    release-specific read-only-client behavior before exposing those commands.
-3. Stock adapters and generated Python/Node interfaces: prove prefix, root,
+2. Stock adapters and generated Python/Node interfaces: prove prefix, root,
    both copy-mode tables, custom-table selection, self-rebinding, and waiting
    definitions through the shared C++ server and installed products.
-4. Independent review and all configured gates within the existing budgets.
+3. Independent review and all configured gates within the existing budgets.
 
 The first runtime slice must support complete replacement bodies, individual and
 whole-table removal, client table selection, and typed inspection. Repeat
