@@ -4732,3 +4732,37 @@ the repository issue tracker is disabled. Evidence, failed attempts, and input
 hashes remain under `_build/recovery-20261029/runtime-keys-*`; raw research remains
 uncommitted. Wider after-hooks, resumed suppression, H5, and full tmux compatibility
 remain unfinished. Nothing was pushed.
+
+## Build-cost investigation
+
+2026-10-30. Fresh uncached GCC and C++26 builds each compile 479 sources with
+four workers. Their compilation phases total 430.89 elapsed seconds and
+1,655.79 compiler CPU-seconds. These are separate diagnostic phases: the first
+GCC test run failed six entries because its diagnostic directory made socket
+paths too long. All six passed with shorter fixture paths and the same binaries;
+the separate C++26 run passed all 558 entries.
+
+Process-specific accounting excludes unrelated processes from compiler CPU
+totals. It does not remove effects from shared caches, memory bandwidth, CPU
+frequency, or virtual-machine scheduling. Concurrent work was observed. The
+original timeout has no such accounting, so its contention cannot be quantified.
+CMake passes an explicit four-job limit to Ninja; independent builds do not
+share a machine-wide limit. Ninja and Clang trace intervals measure elapsed time,
+not CPU time.
+
+CPU phase reports place about 94% of sampled rename/bind compilation in the front
+end. Pinned CMake, Clang, and Ninja sources and inspected upstream issues support
+repeated header processing as a measured cost; completed builds settle to no-ops.
+No matching compiler or build-system defect was reproduced.
+
+A fresh complete cached matrix passed in 273.33 seconds, including configuration,
+cache creation, GCC and C++26 builds, and all 558 tests for each compiler. Each
+build preserves the 479-source inventory and adds three cache sources. GCC
+compilation took 140.39 seconds; C++26 took 70.66 seconds. This is one cold-output
+pass on a shared host, with 26.67 seconds of margin. Operating-system caches were
+not cleared; repeatability and aggregate peak memory remain unmeasured.
+
+Keep private verification caches and ordinary development builds uncached.
+Narrower native-operation and server-state dependencies remain a possible
+experiment, without an asserted benefit or speculative ownership changes.
+Research evidence stays uncommitted; application behavior is unchanged.
