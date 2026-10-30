@@ -1,3 +1,4 @@
+#include "client/operations/request_client_detach.hpp"
 #include "support/client_commands.hpp"
 #include "support/client_terminal.hpp"
 #include "support/pane_output.hpp"
@@ -118,6 +119,27 @@ TEST(ClientKeyOrdering, ExecutionPreservesSuffixDecoderDeadline) {
     ASSERT_EQ(test::route_client_io(server, terminal->client, 0, 0, start + 10ms),
               ClientTerminalRouteOutcome::routed);
     EXPECT_FALSE(ClientTerminalRouting::capture(server).front().key_deadline);
+}
+
+/** @brief Requested departure suppresses already queued keyboard input before lifecycle completion.
+ */
+TEST(ClientKeyOrdering, RequestedDetachDiscardsQueuedKeys) {
+    Server server;
+    const auto session = server.create_session("key-departure", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto terminal = test::attach_terminal(server, session->id);
+    ASSERT_TRUE(terminal);
+    ASSERT_EQ(::write(terminal->master.get(), "\x02%", 2), 2);
+    ASSERT_EQ(ClientTerminalRouting::route_ready_io(server, terminal->client, POLLIN, 0),
+              ClientTerminalRouteOutcome::routed);
+    ASSERT_TRUE(RequestClientDetach::execute(server, {terminal->client}));
+    ASSERT_TRUE(test::advance_client_commands(server, terminal->client));
+    EXPECT_EQ(server.panes(session->window)->size(), 1U);
+    const auto queue = ClientCommandQueue::borrow(server, terminal->client);
+    ASSERT_TRUE(queue);
+    EXPECT_TRUE(queue->get().empty());
+    EXPECT_TRUE(ClientTerminalRouting::capture(server).empty());
+    ASSERT_TRUE(StockClientLifecycle::complete_detach(server, terminal->client));
 }
 
 /** @brief Old callbacks cannot consume replacement input after cancellation or reattachment. */

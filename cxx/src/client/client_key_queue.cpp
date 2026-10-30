@@ -129,7 +129,8 @@ ClientKeyInput::advance_key(commands::CommandInvocation &invocation, ClientId cl
                             std::uint64_t identity) {
     const commands::CommandOutcome completed{"", commands::ClientContinuation::unchanged};
     const auto client = invocation.server.state_->clients.find(client_id);
-    if (client == invocation.server.state_->clients.end() || !client->second->session)
+    if (client == invocation.server.state_->clients.end() || !client->second->session ||
+        client->second->detach_requested_from)
         return completed;
     auto &input = client->second->key_input;
     input.discard_cancelled();

@@ -1,11 +1,13 @@
 #include "client/client_command_queue.hpp"
 #include "client/operations/attach_session_command.hpp"
+#include "client/operations/request_client_detach.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_registry.hpp"
 #include "key_table/key_binding_registry.hpp"
 #include "protocol/native/framing.hpp"
 #include "protocol/tmux/accepted_client_compatibility.hpp"
 #include "protocol/tmux/accepted_client_protocol.hpp"
+#include "protocol/tmux/control/limits.hpp"
 #include "protocol/tmux/imsg_codec.hpp"
 #include "protocol/tmux/payload_codec.hpp"
 #include "protocol/tmux/stock_command_exchange.hpp"
@@ -238,15 +240,17 @@ TEST(TmuxProtocol, AttachmentReassemblesCatalogSupportAndRetainsDynamicQuirks) {
     }
 }
 
-/** @brief Session destruction reports normal EXIT after restoration; explicit detach keeps DETACH.
+/** @brief Restore terminals before EXIT or DETACH, drain ready detach tails across turns, and
+ * cancel waiting work at departure.
  */
 TEST(TmuxProtocol, SessionDepartureSelectsExitWithoutChangingExplicitDetach) {
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
     for (const auto &profile : {legacy_profile, modern_profile}) {
-        for (const bool destroy_session : {false, true}) {
+        for (const int departure_kind : {0, 1, 2, 3}) {
+            const bool destroy_session = departure_kind == 1 || departure_kind == 3;
             SCOPED_TRACE(profile.name);
-            SCOPED_TRACE(destroy_session);
+            SCOPED_TRACE(departure_kind);
             int master = -1, slave = -1;
             ASSERT_EQ(::openpty(&master, &slave, nullptr, nullptr, nullptr), 0);
             posix::OwnedFd master_owner(master), slave_owner(slave);
@@ -277,10 +281,57 @@ TEST(TmuxProtocol, SessionDepartureSelectsExitWithoutChangingExplicitDetach) {
                                                             sequence));
             }
             ASSERT_EQ(server.clients().front().session, session->id);
-            if (destroy_session)
+            std::optional<commands::CommandCompletion> completion;
+            if (departure_kind == 2) {
+                ASSERT_TRUE(server.create_session("reattached", "/bin/cat"));
+                std::string body = "detach-client; display-message -p discarded";
+                for (std::size_t index = 0; index <= control::maximum_commands_per_turn; ++index)
+                    body += "; set-buffer -b detach-tail " + std::to_string(index);
+                body += "; attach-session -t reattached; wait-for detach-wait; set-buffer -b "
+                        "skipped never";
+                const auto list =
+                    commands::CommandList::from_control_text(catalogs->stock_commands, body);
+                ASSERT_TRUE(list);
+                const auto queue = ClientCommandQueue::borrow(server, *client);
+                ASSERT_TRUE(queue);
+                auto admitted = queue->get().enqueue_observed(
+                    *list, commands::CommandContext{*client}, commands::CommandSource::submitted);
+                ASSERT_TRUE(admitted);
+                completion = std::move(*admitted);
+                ASSERT_TRUE(
+                    protocol.advance_command_queue(server, catalogs->stock_commands, sequence));
+                EXPECT_NE(server.read_paste_buffer("detach-tail"),
+                          std::to_string(control::maximum_commands_per_turn));
+                const auto draining =
+                    protocol.advance_server_driven_output(server, server.clients().front(), true);
+                ASSERT_TRUE(draining);
+                EXPECT_TRUE(draining->outbound_bytes.empty());
+                EXPECT_EQ(completion->state(), commands::CommandCompletionState::pending);
+                ASSERT_TRUE(
+                    protocol.advance_command_queue(server, catalogs->stock_commands, sequence));
+                EXPECT_EQ(server.read_paste_buffer("detach-tail"),
+                          std::to_string(control::maximum_commands_per_turn));
+                EXPECT_TRUE(queue->get().waiting());
+                EXPECT_FALSE(server.read_paste_buffer("skipped"));
+            } else if (departure_kind == 3) {
+                const auto list = commands::CommandList::from_control_text(
+                    catalogs->stock_commands,
+                    "detach-client; kill-session -t departure; set-buffer -b skipped never");
+                const auto queue = ClientCommandQueue::borrow(server, *client);
+                ASSERT_TRUE(list && queue);
+                ASSERT_TRUE(queue->get().enqueue(*list, commands::CommandContext{*client},
+                                                 commands::CommandSource::submitted));
+                ASSERT_TRUE(
+                    protocol.advance_command_queue(server, catalogs->stock_commands, sequence));
+                EXPECT_FALSE(StockClientLifecycle::detach_requested(server, *client));
+                EXPECT_FALSE(server.read_paste_buffer("skipped"));
+            } else if (destroy_session)
                 ASSERT_TRUE(server.kill_session(session->id));
             else
                 ASSERT_TRUE(server.detach_client(*client));
+            const auto departed =
+                protocol.advance_server_driven_output(server, server.clients().front(), true);
+            ASSERT_TRUE(departed);
             termios restored{};
             ASSERT_EQ(::tcgetattr(slave, &restored), 0);
             EXPECT_EQ(restored.c_iflag, original.c_iflag);
@@ -289,9 +340,8 @@ TEST(TmuxProtocol, SessionDepartureSelectsExitWithoutChangingExplicitDetach) {
             EXPECT_EQ(restored.c_lflag, original.c_lflag);
             EXPECT_TRUE(std::ranges::equal(restored.c_cc, original.c_cc));
             EXPECT_EQ(::fcntl(slave, F_GETFL), original_flags);
-            const auto departed =
-                protocol.advance_server_driven_output(server, server.clients().front());
-            ASSERT_TRUE(departed);
+            if (completion)
+                EXPECT_EQ(completion->state(), commands::CommandCompletionState::cancelled);
             EXPECT_FALSE(departed->close_after_write);
             const Bytes payload = destroy_session
                                       ? Bytes{0, 0, 0, 0}
@@ -318,6 +368,7 @@ struct ControlAttachmentCase {
     const TmuxProtocolProfile *profile; ///< Borrow one static protocol description.
     bool attached;                      ///< Whether identification attached the control client.
     const char *name;                   ///< Stable discovery suffix identifying this combination.
+    bool detach = false; ///< Detach with existing queued work instead of killing the session.
 };
 
 /** @brief Run every framing and attachment combination with an independent server lifetime. */
@@ -371,9 +422,33 @@ TEST_P(ControlAttachmentDeparture, DrainsFinalRecordsBeforeExit) {
         ASSERT_TRUE(protocol.receive_client_traffic(frame.bytes, std::move(transferred), server,
                                                     catalogs->stock_commands, sequence));
     }
-    ASSERT_TRUE(protocol.advance_server_driven_output(server, server.clients().front()));
-    ASSERT_TRUE(server.kill_session(session->id));
-    const auto departed = protocol.advance_server_driven_output(server, server.clients().front());
+    ASSERT_TRUE(protocol.advance_server_driven_output(server, server.clients().front(), true));
+    if (GetParam().detach) {
+        const auto queued = commands::CommandList::from_control_text(
+            catalogs->stock_commands, "set-buffer -b already-queued kept");
+        const auto queue = ClientCommandQueue::borrow(server, *client);
+        ASSERT_TRUE(queued && queue);
+        ASSERT_TRUE(queue->get().enqueue(*queued, commands::CommandContext{*client},
+                                         commands::CommandSource::submitted));
+        ASSERT_TRUE(RequestClientDetach::execute(server, {*client}));
+        constexpr std::string_view late = "set-buffer -b after-departure rejected\n";
+        ASSERT_EQ(::write(input_writer.get(), late.data(), late.size()),
+                  static_cast<ssize_t>(late.size()));
+        ASSERT_TRUE(protocol.advance_control_mode({.input_ready = true,
+                                                   .input_closed = false,
+                                                   .output_ready = false,
+                                                   .output_closed = false,
+                                                   .descriptor_failed = false},
+                                                  server, catalogs->stock_commands, sequence));
+        ASSERT_TRUE(protocol.advance_command_queue(server, catalogs->stock_commands, sequence));
+        EXPECT_EQ(server.read_paste_buffer("already-queued"), "kept");
+        EXPECT_FALSE(server.read_paste_buffer("after-departure"));
+        EXPECT_EQ(server.sessions().size(), 1U);
+    } else {
+        ASSERT_TRUE(server.kill_session(session->id));
+    }
+    const auto departed =
+        protocol.advance_server_driven_output(server, server.clients().front(), true);
     ASSERT_TRUE(departed);
     EXPECT_TRUE(departed->outbound_bytes.empty());
     EXPECT_FALSE(departed->close_after_write);
@@ -397,8 +472,10 @@ TEST_P(ControlAttachmentDeparture, DrainsFinalRecordsBeforeExit) {
     ASSERT_GT(received, 0);
     const std::string_view records(output.data(), static_cast<std::size_t>(received));
     EXPECT_NE(records.find("%end "), records.npos);
-    EXPECT_NE(records.find("%sessions-changed\n"), records.npos);
-    EXPECT_LT(records.find("%end "), records.find("%sessions-changed\n"));
+    if (!GetParam().detach) {
+        EXPECT_NE(records.find("%sessions-changed\n"), records.npos);
+        EXPECT_LT(records.find("%end "), records.find("%sessions-changed\n"));
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -406,7 +483,9 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(ControlAttachmentCase{&legacy_profile, false, "Imsg16Unattached"},
                       ControlAttachmentCase{&legacy_profile, true, "Imsg16Attached"},
                       ControlAttachmentCase{&modern_profile, false, "Imsg32Unattached"},
-                      ControlAttachmentCase{&modern_profile, true, "Imsg32Attached"}),
+                      ControlAttachmentCase{&modern_profile, true, "Imsg32Attached"},
+                      ControlAttachmentCase{&legacy_profile, true, "Imsg16Detached", true},
+                      ControlAttachmentCase{&modern_profile, true, "Imsg32Detached", true}),
     control_attachment_case_name);
 
 /** @brief Empty startup argv selects the registered default for ordinary and control clients. */

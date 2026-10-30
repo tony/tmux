@@ -33,8 +33,9 @@ class AcceptedClientProtocol {
     using Clock = std::chrono::steady_clock; ///< Monotonic stock identification deadlines.
     /** @brief Direct the event loop to deliver bytes and optionally close their transport. */
     struct TransportAction {
-        Bytes outbound_bytes;   ///< Complete encoded messages awaiting transport delivery.
-        bool close_after_write; ///< Close only after every returned byte is delivered.
+        Bytes outbound_bytes;           ///< Complete encoded messages awaiting transport delivery.
+        bool close_after_write;         ///< Close only after every returned byte is delivered.
+        bool commands_advanced = false; ///< This bounded command turn produced a queue event.
     };
     /** @brief Describe borrowed descriptor routes for one active control client. */
     struct ControlModeRoute {
@@ -78,9 +79,11 @@ class AcceptedClientProtocol {
     bool command_queue_runnable(Server &server) const;
     /** @brief Return the server-owned client corresponding to this accepted protocol lifetime. */
     ClientId client_id() const;
-    /** @brief Advance output from current client attachment and committed session events. */
+    /** @brief Advance output and complete requested departures after a command pass makes no
+     * progress. */
     Result<TransportAction> advance_server_driven_output(Server &server,
-                                                         const ClientSnapshot &client_snapshot);
+                                                         const ClientSnapshot &client_snapshot,
+                                                         bool commands_quiescent);
     /** @brief Report whether this connection has copied its subscribed pane bytes through the
      * supplied tail. */
     bool pane_output_queued(const PaneOutputCursor &tail) const;
@@ -193,8 +196,8 @@ class AcceptedClientProtocol {
     /** @brief Prepare and queue one newline group or its ordered parse error. */
     void invoke_control_command(Server &server, const commands::CommandCatalog &command_catalog,
                                 std::string_view command_line);
-    /** @brief Fire or resume bounded commands and deliver each result once under its wire role. */
-    void advance_commands(Server &server, const commands::CommandCatalog &catalog,
+    /** @brief Deliver bounded command results and report whether any queue event occurred. */
+    bool advance_commands(Server &server, const commands::CommandCatalog &catalog,
                           control::CommandSequence &sequence);
     /** @brief Emit pending file opens and cancellations without owning configuration semantics. */
     void advance_file_reads(Server &server);
@@ -242,6 +245,8 @@ class AcceptedClientProtocol {
         key_tables_; ///< Stationary daemon catalog borrowed through connection teardown.
     ClientFileReads file_reads_; ///< Per-connection file identities and cancellation traffic.
     ProtocolPhase phase_{};      ///< Exclusive wire phase and its phase-specific ownership.
+    bool detach_waiting_for_commands_ = false;
+    ///< Request another bounded turn until all command queues make no progress.
 };
 } // namespace protocol::tmux
 } // namespace tmux_cxx

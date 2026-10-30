@@ -14,7 +14,8 @@ constexpr short route_failure = POLLERR | POLLHUP | POLLNVAL; ///< Terminal rout
 std::vector<ClientTerminalRoute> ClientTerminalRouting::capture(const Server &server) {
     std::vector<ClientTerminalRoute> routes;
     for (const auto &[client_id, client] : server.state_->clients) {
-        if (client->session && client->terminal && client->terminal->active()) {
+        if (client->session && !client->detach_requested_from && client->terminal &&
+            client->terminal->active()) {
             const auto queue = ClientCommandQueue::borrow(server, client_id);
             routes.push_back({client_id, client->terminal->input_descriptor(),
                               client->terminal->output_descriptor(),
@@ -35,7 +36,8 @@ ClientTerminalRouting::route_ready_io(Server &server, ClientId client_id, short 
                                       TerminalKeyDecoder::Clock::time_point now) {
     const auto client_entry = server.state_->clients.find(client_id);
     if (client_entry == server.state_->clients.end() || !client_entry->second->session ||
-        !client_entry->second->terminal || !client_entry->second->terminal->active()) {
+        client_entry->second->detach_requested_from || !client_entry->second->terminal ||
+        !client_entry->second->terminal->active()) {
         return ClientTerminalRouteOutcome::superseded;
     }
     if ((input_events & route_failure) != 0 || (output_events & route_failure) != 0) {

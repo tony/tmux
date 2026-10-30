@@ -3,6 +3,7 @@
 #include "hook/register_operations.hpp"
 
 #include "client/operations/open_client_prompt.hpp"
+#include "client/operations/request_client_detach.hpp"
 #include "client/register_commands.hpp"
 #include "client/register_key_bindings.hpp"
 #include "client/register_operations.hpp"
@@ -43,7 +44,8 @@ const ServerApiCatalogs &ServerApiCatalogs::borrow(const Server &server) noexcep
 }
 
 Result<ServerApiCatalogs> build_server_api_catalogs() {
-    auto client_actions = ClientActionCatalog::from_actions<OpenClientPrompt>();
+    auto client_actions =
+        ClientActionCatalog::from_actions<OpenClientPrompt, RequestClientDetach>();
     if (!client_actions)
         return std::unexpected(client_actions.error());
     protocol::native::OperationRegistry native_registry;

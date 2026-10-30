@@ -60,7 +60,10 @@ bool AcceptedClientProtocol::command_queue_runnable(Server &server) const {
     if (ServerStartupConfiguration::borrow(server).blocks(client_id_))
         return false;
     auto queue = ClientCommandQueue::borrow(server, client_id_);
-    return queue && queue->get().has_runnable_work() && !command_output_waiting();
+    const auto detach = StockClientLifecycle::detach_requested(server, client_id_);
+    return queue &&
+           (queue->get().has_runnable_work() || (detach && detach_waiting_for_commands_)) &&
+           !command_output_waiting();
 }
 
 std::optional<AcceptedClientProtocol::Clock::time_point>
@@ -72,31 +75,33 @@ AcceptedClientProtocol::next_command_deadline(Server &server) const {
 Result<AcceptedClientProtocol::TransportAction> AcceptedClientProtocol::advance_command_queue(
     Server &server, const commands::CommandCatalog &catalog, control::CommandSequence &sequence) {
     try {
-        advance_commands(server, catalog, sequence);
-        return TransportAction{std::exchange(outbound_bytes_, {}), closes_after_outbound()};
+        const auto advanced = advance_commands(server, catalog, sequence);
+        return TransportAction{std::exchange(outbound_bytes_, {}), closes_after_outbound(),
+                               advanced};
     } catch (const std::exception &error) {
         return std::unexpected(TmuxError{TmuxErrorCode::protocol, error.what()});
     }
 }
 
-void AcceptedClientProtocol::advance_commands(Server &server,
+bool AcceptedClientProtocol::advance_commands(Server &server,
                                               const commands::CommandCatalog &catalog,
                                               control::CommandSequence &sequence) {
     if (!std::holds_alternative<RunningCommandListPhase>(phase_) &&
         !std::holds_alternative<ControlModePhase>(phase_) &&
         !std::holds_alternative<AttachedTerminalPhase>(phase_)) {
-        return;
+        return false;
     }
     if (ServerStartupConfiguration::borrow(server).blocks(client_id_))
-        return;
+        return false;
     if (attached_terminal_admission() && StockClientLifecycle::departure(server, client_id_))
-        return;
+        return false;
     deliver_startup_configuration_causes(server);
     advance_file_reads(server);
     auto queue = ClientCommandQueue::borrow(server, client_id_);
     if (!queue) {
         throw std::runtime_error(queue.error().message);
     }
+    bool advanced = false;
     for (std::size_t count = 0; count < control::maximum_commands_per_turn; ++count) {
         if (queue->get().empty() || command_output_waiting()) {
             break;
@@ -109,9 +114,10 @@ void AcceptedClientProtocol::advance_commands(Server &server,
                                                              : control::CommandOrigin::initial);
         }
         auto event = queue->get().advance_one(server, &catalog);
+        advanced = advanced || event.has_value();
         // Departure owns cancellation and the exit handshake, including after this command.
         if (attached_terminal_admission() && StockClientLifecycle::departure(server, client_id_))
-            return;
+            return advanced;
         if (!event) {
             break;
         }
@@ -121,6 +127,7 @@ void AcceptedClientProtocol::advance_commands(Server &server,
     if (queue->get().empty()) {
         finish_command_list();
     }
+    return advanced;
 }
 
 void AcceptedClientProtocol::deliver_startup_configuration_causes(Server &server) {

@@ -364,15 +364,18 @@ void close_stock_client_transport(std::vector<AcceptedConnection> &connections, 
     }
 }
 
-/** @brief Deliver stock lifecycle traffic derived from copied client attachment state. */
+/** @brief Advance a bounded command pass before completing stock departures and delivering output.
+ */
 void advance_stock_client_protocols(Server &server, std::vector<AcceptedConnection> &connections,
                                     const commands::CommandCatalog &catalog,
-                                    tmux_wire::control::CommandSequence &sequence) {
+                                    tmux_wire::control::CommandSequence &sequence,
+                                    bool commands_advanced) {
     for (auto &connection : connections) {
         auto *protocol = std::get_if<tmux_wire::AcceptedClientProtocol>(&connection.protocol_state);
         if (protocol && connection.closure != ConnectionClosure::immediate) {
-            apply_stock_transport_action(
-                connection, protocol->advance_command_queue(server, catalog, sequence));
+            auto action = protocol->advance_command_queue(server, catalog, sequence);
+            commands_advanced = commands_advanced || (action && action->commands_advanced);
+            apply_stock_transport_action(connection, std::move(action));
         }
     }
     const auto client_snapshots = server.clients();
@@ -388,8 +391,8 @@ void advance_stock_client_protocols(Server &server, std::vector<AcceptedConnecti
             connection.closure = ConnectionClosure::immediate;
             continue;
         }
-        apply_stock_transport_action(
-            connection, client_protocol->advance_server_driven_output(server, *client_snapshot));
+        apply_stock_transport_action(connection, client_protocol->advance_server_driven_output(
+                                                     server, *client_snapshot, !commands_advanced));
     }
 }
 /** @brief Resume admitted native requests against current output, closure, and committed session
@@ -490,13 +493,15 @@ int run_server(const std::string &stock_socket_path, int readiness_descriptor,
         }
         const auto now = Clock::now();
         dispose_closed_connections(server, connections, now);
+        bool commands_advanced = false;
         for (std::size_t count = 0; count < tmux_wire::control::maximum_commands_per_turn;
              ++count) {
             if (!ServerCommandQueue::advance_one(server, api_catalogs.stock_commands))
                 break;
+            commands_advanced = true;
         }
         advance_stock_client_protocols(server, connections, api_catalogs.stock_commands,
-                                       control_command_sequence);
+                                       control_command_sequence, commands_advanced);
         dispose_closed_connections(server, connections, now);
         for (const auto client : ClientViewRefresh::queue_invalidated(server)) {
             close_stock_client_transport(connections, client);

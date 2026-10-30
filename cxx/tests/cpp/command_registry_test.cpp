@@ -1,5 +1,6 @@
 #include "client/client_action_catalog.hpp"
 #include "client/operations/open_client_prompt.hpp"
+#include "client/operations/request_client_detach.hpp"
 #include "client/register_commands.hpp"
 #include "client/register_operations.hpp"
 #include "client/stock_client_lifecycle.hpp"
@@ -145,6 +146,12 @@ struct UnnamedClientAction : OpenClientPrompt {
     static constexpr ClientActionDescription description{{}, ClientActionEffect::prompt};
     ///< Invalid metadata rejected during immutable catalog construction.
 };
+/** @brief Reject unknown action effects without widening validation to arbitrary enum values. */
+struct UnknownClientActionEffect : OpenClientPrompt {
+    static constexpr ClientActionDescription description{{"client.unknown_effect"},
+                                                         static_cast<ClientActionEffect>(255)};
+    ///< Deliberately invalid metadata supplied only to catalog validation.
+};
 /** @brief Supply unfamiliar command metadata that must survive canonical and alias registration.
  */
 struct CatalogMetadataCommand : ListSessionsCommand {
@@ -261,12 +268,14 @@ struct UnknownCommandOutput : CreateSessionCommand {
 TEST(CommandRegistry, ValidatesClientActionDependencies) {
     const auto catalogs = build_server_api_catalogs();
     ASSERT_TRUE(catalogs);
-    const auto actions = ClientActionCatalog::from_actions<OpenClientPrompt>();
+    const auto actions = ClientActionCatalog::from_actions<OpenClientPrompt, RequestClientDetach>();
     ASSERT_TRUE(actions);
     EXPECT_TRUE(actions->contains(OpenClientPrompt::description.id));
+    EXPECT_TRUE(actions->contains(RequestClientDetach::description.id));
     EXPECT_FALSE(actions->contains(ClientActionId{"client.missing"}));
     EXPECT_FALSE((ClientActionCatalog::from_actions<OpenClientPrompt, OpenClientPrompt>()));
     EXPECT_FALSE(ClientActionCatalog::from_actions<UnnamedClientAction>());
+    EXPECT_FALSE(ClientActionCatalog::from_actions<UnknownClientActionEffect>());
     commands::CommandRegistry absent;
     ASSERT_TRUE(absent.add<ClientActionDependencyCommand>());
     const auto rejected = std::move(absent).freeze(catalogs->native_operations);
@@ -599,7 +608,7 @@ TEST(CommandRegistry, AliasesAndValidationShareServerOperations) {
     commands::CommandRegistry command_registry;
     ASSERT_TRUE(register_session_commands(command_registry));
     ASSERT_TRUE(register_client_commands(command_registry));
-    const auto actions = ClientActionCatalog::from_actions<OpenClientPrompt>();
+    const auto actions = ClientActionCatalog::from_actions<OpenClientPrompt, RequestClientDetach>();
     ASSERT_TRUE(actions);
     auto command_catalog = std::move(command_registry).freeze(*operation_catalog, *actions);
     ASSERT_TRUE(command_catalog);

@@ -13,7 +13,8 @@ struct ClientActionId {
 
 /** @brief Describe the client-owned state changed by a declared action. */
 enum class ClientActionEffect {
-    prompt ///< Open an editor with a move-owned completion lease.
+    prompt,   ///< Open an editor with a move-owned completion lease.
+    departure ///< Request connection departure after ready command execution.
 };
 
 /** @brief Declare a linked client action without adding a wire codec or erased executor. */

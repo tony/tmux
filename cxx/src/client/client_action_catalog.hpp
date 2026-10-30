@@ -36,7 +36,9 @@ class ClientActionCatalog {
         for (std::size_t index = 0; index < entries.size(); ++index) {
             const auto &entry = entries[index];
             const auto preceding = entries.first(index);
-            if (entry.id.value.empty() || entry.effect != ClientActionEffect::prompt ||
+            if (entry.id.value.empty() ||
+                (entry.effect != ClientActionEffect::prompt &&
+                 entry.effect != ClientActionEffect::departure) ||
                 std::ranges::find(preceding, entry.id, &ClientActionDescription::id) !=
                     preceding.end())
                 return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,

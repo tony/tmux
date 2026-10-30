@@ -279,6 +279,7 @@ class Server {
     friend class ClientActivity;
     friend class AttachedClientSelection;
     friend struct OpenClientPrompt;
+    friend struct RequestClientDetach;
     friend class ClientKeyInput;
     friend class ServerSourceFiles;
     friend class ServerCommandQueue;

@@ -34,6 +34,8 @@ struct Client {
         previous_session;      ///< Prior session retained only across direct retargeting.
     std::string detached_from; ///< Session name retained during the latest departure.
     std::optional<ClientDeparture> departure; ///< Internal cause after attachment is cleared.
+    std::optional<std::string> detach_requested_from;
+    ///< First stock detach request's session name, retained across ready command-tail attachment.
     std::optional<protocol::tmux::StockConnectionCompatibility>
         stock_compatibility; ///< Selected stock profile, mode support, evidence, and limitations.
     std::unique_ptr<ClientTerminal>

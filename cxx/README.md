@@ -20,6 +20,24 @@ Bare invocation always creates a new session. Default numeric names advance
 across named creations, collisions, and failed program creation. Press `C-b d`
 to detach; the daemon preserves the session and its shell.
 
+Stock `detach-client [-a] [-s target-session]` also accepts the alias `detach`.
+It prefers the invoking attached client, then recent session and client activity.
+`-a` detaches other clients; `-s` takes precedence and selects every client in an
+exact session name or `$identity`. An absent session does nothing. Every form
+requires an attached default client, even when `-s` selects no clients.
+
+A stock detach retains the caller's attachment for already admitted commands.
+Repeated detach requests keep the original session name. Later attachment or
+session creation preserves its normal effects without cancelling departure.
+New keyboard/control input stops; ready commands and continuations drain in
+bounded turns before terminal restoration and the departure handshake. A complete
+command pass with no progress cancels unresolved waits. Sustained command traffic
+from other clients can postpone that pass and therefore postpone departure.
+Restoration errors belong to the departing connection; an accepted command does
+not promise restored terminal state. Native `detach_client` remains immediate
+and reports restoration errors directly. `-t`, `-P`, `-E`, and read-only
+attachments remain unsupported.
+
 Create a named session without a terminal, then attach:
 
 ```console

@@ -70,6 +70,13 @@ class StockClientLifecycle {
     static Result<ClientSnapshot> depart(Server &server, ClientId client, ClientDeparture cause);
     /** @brief Return a retained departure cause without changing the client relationship. */
     static std::optional<ClientDeparture> departure(const Server &server, ClientId client);
+    /** @brief Report a stock detach request without changing its retained attachment. */
+    static bool detach_requested(const Server &server, ClientId client);
+    /** @brief Complete a stock request through native detachment while preserving its original
+     * name.
+     * @details Call after ready commands drain; restoration errors leave the request pending.
+     */
+    static Result<ClientSnapshot> complete_detach(Server &server, ClientId client);
     /** @brief End one client relationship and restore its terminal without destroying sessions. */
     static void disconnect(Server &server, ClientId client_id);
 

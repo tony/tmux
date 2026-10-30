@@ -158,6 +158,17 @@ a file-drain acknowledgement, so groups mixing ordinary printing and
 attachment reject before effects; socket-frame ordering alone cannot order
 client-buffered output against server terminal rendering.
 
+Stock `detach-client` independently follows `cmd-detach-client.c`,
+`server_client_detach` in `server-client.c`, and command-loop ordering in
+`server.c` at the same tmux 3.4 and 3.7 revisions. Both queues treat
+`CMD_RETURN_STOP` as successful continuation, without pruning the group.
+The C++ `RequestClientDetach` action retains the original session name and
+logical attachment until ready commands finish; the existing native detach
+operation owns terminal restoration and attachment removal. Unlike upstream's
+uninterrupted command passes, C++ passes retain their readiness budgets and
+poll between turns. Continuing command traffic can postpone departure; this
+scheduling limit is documented rather than presented as full parity.
+
 Command default relationships and selection transitions reference `cmd-find.c`,
 `cmd-select-pane.c`, `cmd-select-window.c`, `cmd-split-window.c`,
 `cmd-resize-pane.c`, `cmd-select-layout.c`, `cmd-new-window.c`,

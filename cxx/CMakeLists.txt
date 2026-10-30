@@ -296,6 +296,8 @@ add_library(tmux_cxx_server STATIC
   src/client/register_operations.cpp
   src/client/register_key_bindings.cpp src/client/operations/detach_client_key_binding.cpp
   src/client/register_commands.cpp src/client/operations/attach_session_command.cpp
+  src/client/operations/detach_client_command.cpp
+  src/client/operations/request_client_detach.cpp
   src/client/operations/list_clients.cpp src/client/operations/attach_client.cpp
   src/client/operations/detach_client.cpp src/client/operations/resize_client.cpp
   src/client/operations/read_stock_client_compatibility.cpp
@@ -652,6 +654,7 @@ if(BUILD_TESTING)
     tests/cpp/command_target_test.cpp tests/cpp/command_queue_target_test.cpp
     tests/cpp/pane_command_target_test.cpp tests/cpp/command_client_context_test.cpp
     tests/cpp/send_prefix_command_test.cpp
+    tests/cpp/detach_client_command_test.cpp
     tests/cpp/support/control_client.cpp
     tests/cpp/support/pane_output.cpp
     tests/cpp/window_layout_test.cpp
@@ -788,6 +791,12 @@ if(BUILD_TESTING)
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-prefix"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_send_prefix.py")
     set_tests_properties(python-send-prefix-reference PROPERTIES
+      ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    add_test(NAME python-detach-client-reference COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-detach"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_detach_client.py")
+    set_tests_properties(python-detach-client-reference PROPERTIES
       ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
       WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     add_test(NAME python-stock-reads COMMAND "${Python_EXECUTABLE}" -m pytest -q

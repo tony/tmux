@@ -169,6 +169,7 @@ Result<ClientSnapshot> StockClientLifecycle::depart(Server &server, ClientId cli
             return std::unexpected(restored.error());
     }
     state.detached_from = session->second.name;
+    state.detach_requested_from.reset();
     state.departure = cause;
     state.previous_session = state.session;
     state.session.reset();
@@ -184,6 +185,27 @@ std::optional<ClientDeparture> StockClientLifecycle::departure(const Server &ser
                                                                ClientId client) {
     const auto entry = server.state_->clients.find(client);
     return entry == server.state_->clients.end() ? std::nullopt : entry->second->departure;
+}
+
+bool StockClientLifecycle::detach_requested(const Server &server, ClientId client) {
+    const auto entry = server.state_->clients.find(client);
+    return entry != server.state_->clients.end() &&
+           entry->second->detach_requested_from.has_value();
+}
+
+Result<ClientSnapshot> StockClientLifecycle::complete_detach(Server &server, ClientId client) {
+    const auto entry = server.state_->clients.find(client);
+    if (entry == server.state_->clients.end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
+    auto &state = *entry->second;
+    if (!state.detach_requested_from)
+        return std::unexpected(
+            TmuxError{TmuxErrorCode::invalid_argument, "client has no detach request"});
+    auto requested_from = *state.detach_requested_from;
+    if (auto detached = server.detach_client(client); !detached)
+        return std::unexpected(detached.error());
+    state.detached_from = std::move(requested_from);
+    return server.state_->client_snapshot(state);
 }
 
 void StockClientLifecycle::disconnect(Server &server, ClientId client_id) {

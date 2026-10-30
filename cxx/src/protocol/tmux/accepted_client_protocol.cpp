@@ -128,20 +128,32 @@ AcceptedClientProtocol::control_mode_route() const {
 
 Result<AcceptedClientProtocol::TransportAction>
 AcceptedClientProtocol::advance_server_driven_output(Server &server,
-                                                     const ClientSnapshot &client_snapshot) {
+                                                     const ClientSnapshot &client_snapshot,
+                                                     bool commands_quiescent) {
     try {
+        std::optional<ClientSnapshot> detached;
+        if (StockClientLifecycle::detach_requested(server, client_id_)) {
+            const auto queue = ClientCommandQueue::borrow(server, client_id_);
+            detach_waiting_for_commands_ = !commands_quiescent;
+            if (!commands_quiescent || (queue && queue->get().has_runnable_work()))
+                return TransportAction{std::exchange(outbound_bytes_, {}), closes_after_outbound()};
+            auto completed = StockClientLifecycle::complete_detach(server, client_id_);
+            if (!completed)
+                return std::unexpected(completed.error());
+            detached = std::move(*completed);
+        }
+        const auto &current = detached ? *detached : client_snapshot;
         const auto departure = StockClientLifecycle::departure(server, client_id_);
-        if (auto *attached = attached_terminal_admission(); attached && !client_snapshot.session) {
+        if (auto *attached = attached_terminal_admission(); attached && !current.session) {
             if (departure == ClientDeparture::session_exited) {
                 HostPayloadWriter status(attached->profile);
                 status.write_u32(0);
                 queue_server_frame(encode_imsg(message_number(TmuxMessage::exit), status.bytes(),
                                                attached->profile));
             } else if (departure == ClientDeparture::detached) {
-                if (client_snapshot.detached_from.empty())
+                if (current.detached_from.empty())
                     throw std::logic_error("detached client has no session name");
-                Bytes session_name(client_snapshot.detached_from.begin(),
-                                   client_snapshot.detached_from.end());
+                Bytes session_name(current.detached_from.begin(), current.detached_from.end());
                 session_name.push_back(0);
                 queue_server_frame(encode_imsg(message_number(TmuxMessage::detach), session_name,
                                                attached->profile));
@@ -162,11 +174,11 @@ AcceptedClientProtocol::advance_server_driven_output(Server &server,
                 return std::unexpected(std::move(notifications_queued.error()));
             }
             if (auto pane_output_queued = control_mode->session_output.queue_new_output(
-                    server, client_snapshot, *control_mode->channel);
+                    server, current, *control_mode->channel);
                 !pane_output_queued) {
                 return std::unexpected(std::move(pane_output_queued.error()));
             }
-            if (!client_snapshot.session && departure) {
+            if (!current.session && departure) {
                 if (auto queue = ClientCommandQueue::borrow(server, client_id_); queue)
                     queue->get().clear();
                 auto stock_admission = std::move(control_mode->admission);
@@ -198,7 +210,9 @@ AcceptedClientProtocol::advance_control_mode(ControlModeReadiness readiness, Ser
             throw std::runtime_error("stock control descriptor route failed");
         }
         if (auto *control_mode = std::get_if<ControlModePhase>(&phase_);
-            control_mode && (readiness.input_ready || readiness.input_closed)) {
+            control_mode && !StockClientLifecycle::departure(server, client_id_) &&
+            !StockClientLifecycle::detach_requested(server, client_id_) &&
+            (readiness.input_ready || readiness.input_closed)) {
             auto input_batch = control_mode->channel->read_input(control::read_bytes_per_turn);
             if (!input_batch) {
                 throw std::runtime_error(input_batch.error().message);
