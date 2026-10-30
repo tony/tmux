@@ -1,5 +1,6 @@
 #pragma once
 
+#include <tmux_cxx/pane/pane_output_cursor.hpp>
 #include <tmux_cxx/server/server.hpp>
 
 #include <algorithm>
@@ -7,6 +8,9 @@
 #include <poll.h>
 
 namespace tmux_cxx::test {
+/** @brief Collect an exact owned pane-output span while servicing input and output readiness. */
+Result<std::string> read_pane_output_bytes(Server &server, PaneOutputCursor cursor,
+                                           std::size_t byte_count);
 /** @brief Advance an owned pane through readiness until its retained output contains text. */
 inline bool await_pane_output(Server &server, PaneId pane, std::string_view text) {
     using Clock = std::chrono::steady_clock;

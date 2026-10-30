@@ -165,14 +165,23 @@ Command default relationships and selection transitions reference `cmd-find.c`,
 `cmd-send-keys.c`, and `session.c` at those pinned revisions. The C++ context
 retains copied identities and checks live membership. It preserves selection
 no-ops and detached creation, and rejects stock next/previous navigation of a
-sole membership. Activity-based selection among linked sessions remains a
-declared compatibility gap; neither queue defaults nor mutation revisions
-substitute for activity. Omitted format, split, pane-selection, resize, layout,
+sole membership. Session-sensitive explicit `send-prefix` targets follow
+`cmd-find.c`'s activity ordering and current-or-first window membership.
+General pane lookup still preserves ambiguous membership rather than guessing;
+neither queue defaults nor mutation revisions substitute for activity.
+Omitted format, split, pane-selection, resize, layout,
 and copy-command targets use `cmd-find.c`'s most-recent-session fallback
 through the existing session activity model when
 no live current target or attachment applies. Owned tmux 3.4 and 3.7 comparisons
 verify that omitted pane targets retain the queued membership and pane across
 waits and another client's selection changes.
+
+`send-prefix` independently follows `cmd-send-keys.c` at those same revisions:
+the target session supplies `prefix` or `prefix2`, and active modes use their
+registered key table before program input. The C++ adapter uses copied
+identities and an owned one-byte continuation for bounded input pressure.
+Owned reference comparisons cover mode routing, shared-session selection,
+and primary/secondary bytes delivered through real PTYs.
 
 Relative pane offsets reference `cmd_find_get_pane_with_window` in `cmd-find.c`
 and `window_pane_next_by_number`/`window_pane_previous_by_number` in `window.c`

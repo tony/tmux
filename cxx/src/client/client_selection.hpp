@@ -3,11 +3,12 @@
 #include <tmux_cxx/identity.hpp>
 
 namespace tmux_cxx {
-/** @brief Copy an attached client's current session, membership, window, and pane identities. */
+/** @brief Carry the session, membership, window, and pane selected for terminal input or an
+ * injected mode key. */
 struct ClientSelection {
-    SessionId session;        ///< Session to which this client is attached.
+    SessionId session;        ///< Session owning the resolved membership.
     WindowLinkId window_link; ///< Selected membership owned by that session.
     WindowId window;          ///< Shared window reached through the selected membership.
-    PaneId pane;              ///< Active pane within the selected window.
+    PaneId pane;              ///< Input target, independently of the window's active pane.
 };
 } // namespace tmux_cxx

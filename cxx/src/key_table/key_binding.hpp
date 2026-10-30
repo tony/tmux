@@ -31,11 +31,12 @@ struct KeyBindingDescription {
     ///< Canonical commands admitted through command lookup rather than native invocation.
 };
 
-/** @brief Supply the live server and invoking client's resolved selection to one matched binding.
+/** @brief Supply the live server, optional invoking client, and resolved membership to one matched
+ * binding.
  */
 struct KeyBindingInvocation {
-    Server &server;            ///< Authoritative server whose operation the binding invokes.
-    ClientId client;           ///< Attached client whose active table matched the key.
+    Server &server;                 ///< Authoritative server whose operation the binding invokes.
+    std::optional<ClientId> client; ///< Absent for server-owned commands injecting mode keys.
     ClientSelection selection; ///< Session-owned membership and pane resolved before invocation.
     std::optional<KeyCode> prefix;         ///< Effective primary prefix used by send-prefix.
     bool retry_key_on_backpressure = true; ///< Clear after effects make retrying the key unsafe.

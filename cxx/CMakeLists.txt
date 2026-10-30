@@ -376,6 +376,7 @@ add_library(tmux_cxx_server STATIC
   src/pane/operations/copy_mode_command_catalog.cpp
   src/pane/operations/copy_mode_command.cpp
   src/pane/operations/send_keys_command.cpp
+  src/pane/operations/send_prefix_command.cpp
   src/pane/operations/copy_mode_key_bindings.cpp
   src/pane/operations/select_pane_command.cpp src/pane/pane_target.cpp
   src/pane/operations/resize_pane_command.cpp
@@ -650,7 +651,9 @@ if(BUILD_TESTING)
     tests/cpp/startup_configuration_test.cpp
     tests/cpp/command_target_test.cpp tests/cpp/command_queue_target_test.cpp
     tests/cpp/pane_command_target_test.cpp tests/cpp/command_client_context_test.cpp
+    tests/cpp/send_prefix_command_test.cpp
     tests/cpp/support/control_client.cpp
+    tests/cpp/support/pane_output.cpp
     tests/cpp/window_layout_test.cpp
     tests/cpp/window_layout_cycle_test.cpp
     tests/cpp/window_zoom_test.cpp
@@ -779,6 +782,12 @@ if(BUILD_TESTING)
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-pane-target"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_pane_command_targets.py")
     set_tests_properties(python-pane-target-reference PROPERTIES
+      ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    add_test(NAME python-send-prefix-reference COMMAND "${Python_EXECUTABLE}" -m pytest -q
+      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-prefix"
+      "${CMAKE_SOURCE_DIR}/tests/compat/test_send_prefix.py")
+    set_tests_properties(python-send-prefix-reference PROPERTIES
       ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
       WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     add_test(NAME python-stock-reads COMMAND "${Python_EXECUTABLE}" -m pytest -q

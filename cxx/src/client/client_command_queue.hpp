@@ -18,9 +18,10 @@ class ClientCommandQueue {
     /** @brief Inspect a live queue's readiness without permitting admission or execution. */
     static Result<std::reference_wrapper<const commands::CommandQueue>> borrow(const Server &server,
                                                                                ClientId client);
-    /** @brief Admit one key's retained definitions and hold suffix input through every descendant.
-     * @details Ordered keys insert descendants at their callback; insertion failure consumes the
-     * key because a suspended head cannot free its own queue's capacity.
+    /** @brief Admit key commands at their ordered owner or live client's FIFO, retaining terminal
+     * input only when present.
+     * @details Clientless commands require an ordered owner. Rejected insertion consumes the key;
+     * waiting would prevent its queue from freeing capacity.
      */
     static Result<key_table::KeyBindingEffect>
     admit_key_commands(key_table::KeyBindingInvocation &invocation,

@@ -68,13 +68,33 @@ fallback without changing the admission's current target. Explicit missing
 targets retain their errors.
 Defaults do not rewrite observed window or pane selection flags.
 
-`split-window`, `select-pane`, `resize-pane`, `copy-mode`, `send-keys -X`, and `paste-buffer`
+`split-window`, `select-pane`, `resize-pane`, `copy-mode`, `send-keys -X`, `send-prefix`, and `paste-buffer`
 accept omitted pane targets. They validate the invoking client first, retain a
 live queued target's exact membership and pane, and otherwise use attachment then session
 activity. The command arguments remain unchanged; target resolution does not
 synthesize `-t` flags. Copy commands preserve the caller's default and shared
 selection; `send-keys -X` checks mode state and applies its prepared action to
 the same resolved pane.
+
+`send-prefix [-2] [-t target-pane]` selects the target session's effective
+primary or secondary prefix at execution. An explicit `%pane` uses the most
+active session containing its window, with that session's current matching
+membership or its lowest matching index. Omitted and relative targets retain
+their resolved membership. Neither form changes the caller's default target
+or shared selection. `None` does nothing after target validation.
+
+In copy mode, the prefix invokes the registered `copy-mode` or `copy-mode-vi`
+binding selected by the window's effective `mode-keys`; an unbound key does
+nothing. Clientless commands carry no invented client identity. Ordered
+binding bodies insert into their existing queue; only a real client retains
+terminal input. Client-sensitive mutable bindings still require a separate
+target-client selection contract.
+
+Program input retains one byte, its pane, and server identity across pressure.
+Later prefix changes, selection changes, or copy-mode entry do not redirect
+that pending byte. Cancellation discards unadmitted input; missing panes,
+closed input, and wrong-server resumption fail the command group. Success
+means admission, not PTY delivery. `after-send-prefix` remains unsupported.
 
 Paste requests retain buffer selection separately from the unresolved pane.
 Execution resolves the pane once. The shared `PanePaste` value captures its

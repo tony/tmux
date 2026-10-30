@@ -19,39 +19,6 @@
 #include <stdexcept>
 
 namespace tmux_cxx {
-namespace {
-/** @brief Collect an exact owned pane-output span while servicing input and output readiness. */
-Result<std::string> read_paste_output(Server &server, PaneOutputCursor cursor,
-                                      std::size_t byte_count) {
-    const auto descriptors = server.pane_pty_descriptors();
-    const auto descriptor =
-        std::ranges::find(descriptors, cursor.pane, &std::pair<PaneId, int>::first);
-    if (descriptor == descriptors.end())
-        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "missing test pane"});
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
-    std::string bytes;
-    while (std::chrono::steady_clock::now() < deadline) {
-        server.advance_pane_pty_io(cursor.pane);
-        auto chunk = PaneOutputReader::read(server, cursor);
-        if (!chunk)
-            return std::unexpected(chunk.error());
-        bytes += chunk->bytes;
-        cursor = std::move(chunk->next);
-        if (bytes.size() >= byte_count)
-            return bytes;
-        const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
-                                   deadline - std::chrono::steady_clock::now())
-                                   .count();
-        const auto events =
-            static_cast<short>(POLLIN | (server.pane_pty_write_pending(cursor.pane) ? POLLOUT : 0));
-        pollfd readiness{descriptor->second, events, 0};
-        if (::poll(&readiness, 1, static_cast<int>(std::max<std::int64_t>(0, remaining))) <= 0 ||
-            (readiness.revents & (POLLERR | POLLNVAL)) != 0)
-            break;
-    }
-    return std::unexpected(TmuxError{TmuxErrorCode::timeout, "paste output did not arrive"});
-}
-} // namespace
 
 /** @brief Named paste buffers preserve arbitrary bytes and require explicit deletion. */
 TEST(ServerPasteBuffers, NamedStoragePreservesBytesAndDeletion) {
@@ -329,7 +296,7 @@ TEST(PasteBufferCommands, BackpressureRetainsSelectedBytesAndPane) {
         ASSERT_TRUE(event && event->outcome);
     }
     EXPECT_TRUE(other.empty());
-    EXPECT_EQ(read_paste_output(server, *initial_output, prefill.size()), prefill);
+    EXPECT_EQ(test::read_pane_output_bytes(server, *initial_output, prefill.size()), prefill);
     const auto paste_output = PaneOutputReader::tail(server, session->pane);
     ASSERT_TRUE(paste_output);
     const auto resumed = queue.advance_one(server, &catalog);
@@ -339,7 +306,7 @@ TEST(PasteBufferCommands, BackpressureRetainsSelectedBytesAndPane) {
     ASSERT_TRUE(completed && completed->outcome);
     EXPECT_TRUE(queue.empty());
     EXPECT_EQ(server.read_paste_buffer("completed"), "yes");
-    EXPECT_EQ(read_paste_output(server, *paste_output, bytes.size()), bytes);
+    EXPECT_EQ(test::read_pane_output_bytes(server, *paste_output, bytes.size()), bytes);
     EXPECT_FALSE(server.read_pane_text(split->id)->input_pending);
     EXPECT_EQ(server.window(session->window)->pane, split->id);
 }
@@ -370,7 +337,7 @@ TEST(PasteBufferCommands, CancellationDiscardsUnadmittedBytes) {
     ASSERT_TRUE(fired && fired->outcome);
     ASSERT_TRUE(queue.waiting());
     queue.clear();
-    EXPECT_EQ(read_paste_output(server, *initial_output, prefill.size()), prefill);
+    EXPECT_EQ(test::read_pane_output_bytes(server, *initial_output, prefill.size()), prefill);
     EXPECT_FALSE(queue.advance_one(server, &catalog));
     EXPECT_TRUE(queue.empty());
     EXPECT_FALSE(server.read_paste_buffer("skipped"));

@@ -1,7 +1,10 @@
+#include "client/client_command_queue.hpp"
 #include "client/operations/attach_session_command.hpp"
+#include "client/operations/detach_client_key_binding.hpp"
 #include "client/stock_client_lifecycle.hpp"
 #include "commands/command_registry.hpp"
 #include "protocol/native/operation_registry.hpp"
+#include "server/api_catalogs.hpp"
 #include "wait_channel/wait_for_command.hpp"
 
 #include <tmux_cxx/server/server.hpp>
@@ -14,6 +17,103 @@
 #include <variant>
 
 namespace tmux_cxx {
+/** @brief Clientless mode commands insert into their owning queue before later roots without
+ * fabricating terminal-input ownership. */
+TEST(CommandClientContext, ClientlessModeCommandsUseOrderedAdmission) {
+    Server server;
+    const auto session = server.create_session("mode-command", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto body = commands::CommandList::from_control_text(catalog, "set-buffer -b order mode");
+    const auto later =
+        commands::CommandList::from_control_text(catalog, "set-buffer -b order later");
+    ASSERT_TRUE(body && later);
+    /** @brief Admit the mode command body in the callback's existing server-owned queue. */
+    auto callback =
+        [body = *body](commands::CommandInvocation &invocation) -> Result<commands::CommandReply> {
+        const auto selected =
+            commands::resolve_default_command_target(invocation.server, invocation.context);
+        if (!selected)
+            return std::unexpected(selected.error());
+        key_table::KeyBindingInvocation binding{
+            invocation.server,
+            std::nullopt,
+            {selected->session, selected->window_link, selected->window, selected->pane},
+            std::nullopt,
+            false,
+            invocation.command_catalog,
+            &invocation};
+        const auto admitted = ClientCommandQueue::admit_key_commands(binding, body);
+        if (!admitted)
+            return std::unexpected(admitted.error());
+        return commands::CommandReply{commands::CommandOutcome{}};
+    };
+    commands::CommandQueue queue;
+    const auto root = queue.enqueue_callback(std::move(callback), body->retained_bytes(), {},
+                                             commands::CommandSource::submitted);
+    ASSERT_TRUE(root);
+    ASSERT_TRUE(queue.enqueue(*later, {}, commands::CommandSource::submitted));
+    const auto admitted = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(admitted && admitted->outcome);
+    EXPECT_NE(root->state(), commands::CommandCompletionState::finished);
+    const auto inserted = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(inserted && inserted->outcome);
+    EXPECT_EQ(server.read_paste_buffer("order"), "mode");
+    EXPECT_EQ(root->state(), commands::CommandCompletionState::finished);
+    const auto tail = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(tail && tail->outcome);
+    EXPECT_EQ(server.read_paste_buffer("order"), "later");
+    EXPECT_TRUE(queue.empty());
+}
+
+/** @brief Unowned clientless work and stale client identities reject before key-command admission
+ * or detachment. */
+TEST(CommandClientContext, KeyCommandsRequireLiveClientOrInsertionOwner) {
+    Server server;
+    const auto session = server.create_session("key-owner", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto body =
+        commands::CommandList::from_control_text(catalog, "set-buffer -b rejected yes");
+    ASSERT_TRUE(body);
+    key_table::KeyBindingInvocation binding{
+        server,
+        std::nullopt,
+        {session->id, session->link, session->window, session->pane},
+        std::nullopt};
+    const auto unowned = ClientCommandQueue::admit_key_commands(binding, *body);
+    ASSERT_FALSE(unowned);
+    EXPECT_EQ(unowned.error().code, TmuxErrorCode::invalid_argument);
+    const auto detach = DetachClientKeyBinding::execute(binding);
+    ASSERT_FALSE(detach);
+    EXPECT_EQ(detach.error().code, TmuxErrorCode::invalid_argument);
+    const auto client = StockClientLifecycle::accept(server);
+    ASSERT_TRUE(client);
+    StockClientLifecycle::disconnect(server, *client);
+    binding.client = *client;
+    const auto stale = ClientCommandQueue::admit_key_commands(binding, *body);
+    ASSERT_FALSE(stale);
+    EXPECT_EQ(stale.error().code, TmuxErrorCode::not_found);
+    /** @brief Reject a stale mode-command client before inserting its body into an active queue. */
+    auto callback =
+        [body = *body, binding](
+            commands::CommandInvocation &invocation) mutable -> Result<commands::CommandReply> {
+        binding.ordered_command = &invocation;
+        const auto admitted = ClientCommandQueue::admit_key_commands(binding, body);
+        if (!admitted)
+            return std::unexpected(admitted.error());
+        return commands::CommandReply{commands::CommandOutcome{}};
+    };
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue_callback(std::move(callback), body->retained_bytes(), {},
+                                       commands::CommandSource::submitted));
+    const auto rejected = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(rejected && !rejected->outcome);
+    EXPECT_EQ(rejected->outcome.error().code, TmuxErrorCode::not_found);
+    EXPECT_TRUE(queue.empty());
+    EXPECT_FALSE(server.read_paste_buffer("rejected"));
+}
+
 /** @brief Reject absent, zero, and closed wait clients before consuming signals or acquiring locks.
  */
 TEST(CommandClientContext, RejectedWaitsPreserveSignalsAndFreeLocks) {

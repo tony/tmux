@@ -40,6 +40,13 @@ Result<std::reference_wrapper<commands::CommandQueue>> ClientCommandQueue::borro
 Result<key_table::KeyBindingEffect>
 ClientCommandQueue::admit_key_commands(key_table::KeyBindingInvocation &invocation,
                                        const commands::CommandList &list) {
+    Client *client = nullptr;
+    if (invocation.client) {
+        const auto entry = invocation.server.state_->clients.find(*invocation.client);
+        if (entry == invocation.server.state_->clients.end())
+            return std::unexpected(TmuxError{TmuxErrorCode::not_found, "client no longer exists"});
+        client = entry->second.get();
+    }
     if (invocation.ordered_command) {
         // A waiting FIFO head cannot release capacity occupied by later admissions.
         invocation.retry_key_on_backpressure = false;
@@ -50,17 +57,21 @@ ClientCommandQueue::admit_key_commands(key_table::KeyBindingInvocation &invocati
                                                         selection.window, selection.pane}});
         if (!inserted)
             return std::unexpected(inserted.error());
-        auto root = invocation.ordered_command->completion();
-        if (!root)
-            return std::unexpected(root.error());
-        auto &input = invocation.server.state_->clients.at(invocation.client)->key_input;
-        input.retain_input_until(std::move(*root));
+        if (client) {
+            auto root = invocation.ordered_command->completion();
+            if (!root)
+                return std::unexpected(root.error());
+            client->key_input.retain_input_until(std::move(*root));
+        }
         return key_table::KeyBindingEffect::client_commands_admitted;
     }
-    auto queue = borrow(invocation.server, invocation.client);
+    if (!client)
+        return std::unexpected(TmuxError{TmuxErrorCode::invalid_argument,
+                                         "key commands require a client or ordered command"});
+    auto queue = borrow(invocation.server, *invocation.client);
     if (!queue)
         return std::unexpected(queue.error());
-    auto &input = invocation.server.state_->clients.at(invocation.client)->key_input;
+    auto &input = client->key_input;
     if (input.commands_pending())
         return std::unexpected(
             TmuxError{TmuxErrorCode::backpressure, "client is executing a command group"});
