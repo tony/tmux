@@ -475,11 +475,13 @@ source, generated header cache, and object to its configured analyzer command. T
 objects without linking products, then checks installed C++ consumer sources.
 It replaces prior completion evidence only after these checks succeed.
 
-Analysis privately precompiles frequently reused headers for the server,
-connection, and native test targets. The preflight rejects CMake's default
-system-header marker, which would suppress first-party diagnostics. Cache
-creation receives the same analysis and toolchain dependencies as source objects.
-Other presets and installed consumers compile without these caches.
+Analysis, sanitizer, GCC, and C++26 presets enable `TMUX_CXX_PRECOMPILE_HEADERS`
+for the server, connection, and native test targets. These private caches
+preserve authored-header diagnostics; analysis preflight rejects CMake's default
+system-header marker. Analysis cache creation receives the same analyzer and
+toolchain dependencies as source objects. Instrumented caches retain the target's
+sanitizer and compiler settings. Development, release, independent source builds,
+and installed consumers compile without these caches.
 
 Ninja retains successful steps after an interruption. Source, header, compiler
 flags, analysis configuration, lock, or tool changes invalidate affected steps.
