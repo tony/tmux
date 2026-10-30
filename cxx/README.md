@@ -431,6 +431,7 @@ $ _build/tools/just/just build
 ```
 
 Run native tests, real-server pytest and Vitest suites, Ruff, ty, Oxc syntax and type-aware lint, TypeScript, formatting, and generated-interface drift checks.
+The development test preset runs two isolated CTest entries concurrently.
 
 ```console
 $ _build/tools/just/just check mid

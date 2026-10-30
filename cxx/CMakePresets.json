@@ -102,6 +102,7 @@
         "outputOnFailure": true
       },
       "execution": {
+        "jobs": 2,
         "noTestsAction": "error"
       }
     },
