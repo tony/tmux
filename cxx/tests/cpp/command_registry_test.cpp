@@ -79,7 +79,6 @@ TEST(CommandArguments, RejectsInvalidInputsBeforeEffects) {
         commands::CommandFlag{'t', commands::CommandFlagArgument::required}};
     for (const auto &input : std::vector<std::vector<std::string>>{
              {"-x", "name"},
-             {"-t"},
              {"-t", "target"},
              {"-t", "target", "one", "two"},
              {"-t", std::string(commands::command_group_byte_limit, 'x'), "name"},
@@ -88,6 +87,11 @@ TEST(CommandArguments, RejectsInvalidInputsBeforeEffects) {
         ASSERT_FALSE(parsed);
         EXPECT_EQ(parsed.error().code, TmuxErrorCode::invalid_argument);
     }
+    const auto missing =
+        commands::CommandArguments::parse({flags, 1, 1}, std::vector<std::string>{"-t"});
+    ASSERT_FALSE(missing);
+    EXPECT_EQ(missing.error().code, TmuxErrorCode::invalid_argument);
+    EXPECT_NE(missing.error().message.find("-t"), std::string::npos);
     const auto parsed = commands::CommandArguments::parse(
         {flags, 1, 1}, std::vector<std::string>{"-t", "", "--", "-literal"});
     ASSERT_TRUE(parsed);

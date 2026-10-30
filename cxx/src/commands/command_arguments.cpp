@@ -64,7 +64,8 @@ Result<CommandArguments> CommandArguments::parse(CommandArgumentSyntax syntax,
                 flag->values.push_back(arguments[next++]);
             else
                 return std::unexpected(
-                    TmuxError{TmuxErrorCode::invalid_argument, "command flag requires a value"});
+                    TmuxError{TmuxErrorCode::invalid_argument,
+                              std::string("command flag -") + group[index] + " requires a value"});
             break;
         }
     }
