@@ -368,6 +368,12 @@ and 3.7 revisions. `commands/command_queue.cpp` retains its 2013 ISC notice.
 `hook/hook_invocation.cpp` retains the 2012 event-delivery and 2013 command-queue
 notices for shared member selection and independent hook contexts. Initial
 invocation selects retained definitions; resumption does not reselect them.
+The untargeted `bind-key`, `list-keys`, `unbind-key`, `set-buffer`, and
+`list-sessions` hooks also follow `cmdq_find_flag`, `cmdq_fire_command`, and
+`cmd-find.c` at those revisions. An absent target flag derives the hook's
+initial target from client selection before considering queued defaults.
+The independent C++ adapter reuses `AttachedClientSelection`; owned 3.4/3.7
+references distinguish recent-session, attached-client, and queued targets.
 Window-selection hooks additionally follow `cmd-select-window.c` at those
 revisions: assignment lookup uses the target session, while a direct selection
 no-op preserves the caller's context. Real-binary comparisons cover rename,

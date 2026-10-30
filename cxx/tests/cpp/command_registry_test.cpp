@@ -138,11 +138,13 @@ namespace {
 struct ClientActionDependencyCommand : ListSessionsCommand {
     static constexpr std::array actions{OpenClientPrompt::description.id};
     ///< Real linked action whose availability must be checked before catalog publication.
-    static constexpr commands::CommandDescription description{.name = "action-dependency",
-                                                              .syntax = "action-dependency",
-                                                              .aliases = {},
-                                                              .operations = {},
-                                                              .client_actions = actions};
+    static constexpr commands::CommandDescription description{
+        .name = "action-dependency",
+        .syntax = "action-dependency",
+        .aliases = {},
+        .operations = {},
+        .client_actions = actions,
+        .arguments = ListSessionsCommand::description.arguments};
     ///< Registration fixture; inherited command execution is not exercised here.
 };
 
@@ -213,12 +215,13 @@ struct AlternateDefaultCommand : CreateSessionCommand {
 struct NonDefaultAlternative : ListSessionsCommand {
     static constexpr std::array<std::string_view, 0> aliases{}; ///< No alternate spellings.
     static constexpr commands::CommandDescription description{
-        "alternate-default",
-        "alternate-default",
-        aliases,
-        ListSessionsCommand::operations,
-        commands::ClientContinuation::unchanged,
-        commands::CommandOutput::printed}; ///< Independent nondefault registration.
+        .name = "alternate-default",
+        .syntax = "alternate-default",
+        .aliases = aliases,
+        .operations = ListSessionsCommand::operations,
+        .output = commands::CommandOutput::printed,
+        .arguments = ListSessionsCommand::description.arguments};
+    ///< Independent nondefault registration with the inherited typed reader's syntax.
 };
 
 /** @brief Supply request-dependent attachment metadata without catalog-specific branches. */

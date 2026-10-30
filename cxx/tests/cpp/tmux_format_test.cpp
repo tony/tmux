@@ -15,11 +15,11 @@ TEST(TmuxFormat, EmptyListingsStillValidateGrammar) {
     commands::CommandContext command_context{};
     commands::CommandInvocation invocation{server, command_context};
     const std::array<std::string, 2> arguments{"-F", "#{unterminated"};
-    auto request = ListSessionsCommand::read(arguments);
-    if (!request) {
-        EXPECT_EQ(request.error().code, TmuxErrorCode::invalid_argument);
-        return;
-    }
+    const auto parsed =
+        commands::CommandArguments::parse(*ListSessionsCommand::description.arguments, arguments);
+    ASSERT_TRUE(parsed);
+    auto request = ListSessionsCommand::read(*parsed);
+    ASSERT_TRUE(request);
     const auto listed = ListSessionsCommand::execute(invocation, std::move(*request));
     ASSERT_FALSE(listed);
     EXPECT_EQ(listed.error().code, TmuxErrorCode::invalid_argument);

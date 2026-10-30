@@ -3,11 +3,8 @@
 Reusable definitions, fresh prepared requests, admission-owned contexts, stable
 queue items, deferred insertion, and bounded literal source-file execution are
 implemented, including server-owned startup configuration and entity hooks.
-`after-rename-session`, `after-rename-window`, `after-select-window`,
-`after-copy-mode`, `after-send-keys`, `after-paste-buffer`, `after-resize-pane`,
-`after-select-layout`, `after-select-pane`, `after-split-window`,
-`after-new-session`, and `after-new-window` are implemented; other command
-declarations and full grammar remain pending.
+Supported [command hooks](#command-hooks) retain their declared target and
+argument facts. Further command declarations and full grammar remain pending.
 [The source study](research/2026-10-14/tmux-cpp/configuration-hooks/report.md)
 records the measured boundaries and remaining compatibility questions.
 
@@ -23,7 +20,7 @@ ordering, file traffic, and result delivery remain separate responsibilities.
 | `CommandList` | Reusable command definitions and their parse-defined failure groups; retained by configuration, hook, or key owners |
 | `PreparedCommand` | One move-owned typed request and its validated execution entry point; consumed once |
 | `CopyModeAction` | Validated copy action and repeat count, independent of the pane resolved for each execution |
-| `CommandContext` | One admission's optional invoking client and complete default target; future consumers add source, key, format, and hook state |
+| `CommandContext` | One admission's invoking client, revalidated default target, source depth, and captured hook facts |
 | `CommandQueue::Admission` | One execution's context, input source, and completion ownership |
 | `CommandQueue::Item` | One stable owned prepared command with its continuation, or one ordered diagnostic |
 | `CommandGroupId` | The failure group assigned to a definition; retained when that definition is invoked again |
@@ -360,11 +357,8 @@ remain in the internal bounded diagnostics; binding diagnostics are pending.
 Hook bodies can suspend on `source-file` acquisition. The server queue retains
 their selected definitions while other clients continue. Clientless `wait-for`
 waits and locks fail before channel effects, matching stock tmux; signaling
-and unlocking remain available. `after-rename-session`, `after-rename-window`,
-`after-select-window`, `after-copy-mode`, `after-send-keys`, and
-`after-paste-buffer`, `after-resize-pane`, `after-select-layout`, `after-select-pane`,
-`after-split-window`, `after-new-session`, and `after-new-window` are supported
-command after-hooks; other command hooks remain unsupported.
+and unlocking remain available. Supported command hooks and their target rules
+are listed [below](#command-hooks).
 
 `SetHookCommand` and `ShowHooksCommand` register stock assignment, firing, and inspection
 beside the six native hook operations. Scope flags and target text remain
@@ -444,6 +438,8 @@ closing hook can execute targetless commands using its captured event facts;
 it does not retain the deleted session. Shutdown cancels outstanding source
 reads and their suffix work. Binding diagnostics remain open.
 
+### Command hooks
+
 Command descriptions declare their after-hook beside the typed adapter. The
 adapter supplies assignment lookup and initial context through `AfterHookTargets`.
 A successful or valid waiting reply selects the body once and inserts its members behind
@@ -451,6 +447,18 @@ that command. Resumption does not repeat selection; an already-selected hook
 also survives a failed resumption. The hook context is independent of its
 caller, while all indexed members share that new context. Observed command
 completion includes the inserted descendants.
+
+`bind-key`, `list-keys`, `unbind-key`, `set-buffer`, and `list-sessions`
+declare their corresponding `after-*` hooks. Their implicit hook target uses
+the invoking attached client, then the existing session/client activity
+selection, then the recent-session fallback. Queued defaults do not override
+this client-derived target and remain unchanged for subsequent commands.
+Selection copies the session, window membership, window, and pane before
+hook admission; later selection changes do not replace those identities.
+Successful no-ops still insert hooks. Errors insert none, and operation
+without a session remains valid with no hook target. The common flag parser
+retains repeated values for hook facts while `-b`, `-T`, and `-F` select their
+last supplied value.
 
 `select-window`, `next-window`, and `previous-window` declare the same
 `after-select-window` hook. The selected session owns assignment lookup.

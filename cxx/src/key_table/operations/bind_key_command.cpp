@@ -49,6 +49,9 @@ Result<commands::CommandOutcome> BindKeyCommand::execute(commands::CommandInvoca
             .bind(request.table, request.key, std::move(*body), std::move(request.note));
     if (!bound)
         return std::unexpected(bound.error());
+    if (const auto target =
+            commands::resolve_client_command_target(invocation.server, invocation.context))
+        invocation.after_hook_targets = commands::AfterHookTargets{*target, *target};
     return commands::CommandOutcome{};
 }
 } // namespace tmux_cxx

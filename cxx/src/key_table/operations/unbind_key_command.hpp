@@ -2,8 +2,10 @@
 
 #include "commands/command_description.hpp"
 
+#include <tmux_cxx/client/operations/list_clients.hpp>
 #include <tmux_cxx/key_table/operations/remove_key_table.hpp>
 #include <tmux_cxx/key_table/operations/unbind_key.hpp>
+#include <tmux_cxx/session/operations/list_sessions.hpp>
 
 #include <array>
 
@@ -17,9 +19,10 @@ struct UnbindKeyCommand {
         bool explicit_table;            ///< Missing explicit tables reject individual removal.
     };
     static constexpr std::array<std::string_view, 1> aliases{"unbind"}; ///< Stock short spelling.
-    static constexpr std::array operations{UnbindKey::description.id,
-                                           RemoveKeyTable::description.id};
-    ///< Shared binding and whole-table removal prerequisites.
+    static constexpr std::array operations{
+        UnbindKey::description.id, RemoveKeyTable::description.id, ListClients::description.id,
+        ListSessions::description.id};
+    ///< Shared removal and client-derived hook target prerequisites.
     static constexpr std::array flags{
         commands::CommandFlag{'a', commands::CommandFlagArgument::none},
         commands::CommandFlag{'n', commands::CommandFlagArgument::none},
@@ -37,6 +40,7 @@ struct UnbindKeyCommand {
         .aliases = aliases,
         .operations = operations,
         .notes = notes,
+        .after_hook = HookDescription{"after-unbind-key", HookScope::session},
         .arguments = commands::CommandArgumentSyntax{flags, 0, 1}};
     ///< Shared syntax rejects unsupported modifiers before command effects.
     /** @brief Reject missing keys and whole-table/key combinations before retaining removal. */

@@ -3,23 +3,11 @@
 #include <type_traits>
 
 namespace tmux_cxx {
-Result<SetBufferCommand::Request> SetBufferCommand::read(std::span<const std::string> arguments) {
-    if (arguments.size() == 1 && !(arguments[0].size() > 1 && arguments[0].front() == '-')) {
-        return Request{AddPasteBuffer::Request{arguments[0]}};
-    }
-    if (arguments.size() == 2 && arguments[0] == "--") {
-        return Request{AddPasteBuffer::Request{arguments[1]}};
-    }
-    if (arguments.size() == 3 && arguments[0] == "-b" &&
-        !(arguments[2].size() > 1 && arguments[2].front() == '-')) {
-        return Request{SetPasteBuffer::Request{arguments[1], arguments[2]}};
-    }
-    if (arguments.size() == 4 && arguments[0] == "-b" && arguments[2] == "--") {
-        return Request{SetPasteBuffer::Request{arguments[1], arguments[3]}};
-    }
-    return std::unexpected(
-        TmuxError{TmuxErrorCode::invalid_argument,
-                  "supported syntax: " + std::string(SetBufferCommand::description.syntax)});
+Result<SetBufferCommand::Request>
+SetBufferCommand::read(const commands::CommandArguments &arguments) {
+    if (const auto name = arguments.value('b'))
+        return Request{SetPasteBuffer::Request{std::string(*name), arguments.positional().front()}};
+    return Request{AddPasteBuffer::Request{arguments.positional().front()}};
 }
 
 Result<commands::CommandOutcome> SetBufferCommand::execute(commands::CommandInvocation &invocation,
@@ -37,6 +25,9 @@ Result<commands::CommandOutcome> SetBufferCommand::execute(commands::CommandInvo
     if (!stored) {
         return std::unexpected(stored.error());
     }
+    if (const auto target =
+            commands::resolve_client_command_target(invocation.server, invocation.context))
+        invocation.after_hook_targets = commands::AfterHookTargets{*target, *target};
     return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

@@ -4991,3 +4991,57 @@ the Doxygen input sets. Evidence, including failed runs, is in
 `_build/recovery-20261030/creation-hooks-*`. Remaining command hooks, resumed
 suppression, explicit firing, H5, and full tmux compatibility remain open.
 Raw research stays uncommitted. Nothing was pushed.
+
+## Untargeted command after-hook checkpoint
+
+2026-10-30. `bind-key`, `list-keys`, `unbind-key`, `set-buffer`, and
+`list-sessions` declare their after-hooks beside their typed adapters. They
+retain the selected client's target or recent-session fallback independently
+of queued caller defaults. Successful no-ops insert hooks; errors and commands
+without a session insert none. The generic queue is unchanged.
+
+Owned tmux 3.4/3.7 references corrected the initial assumption that queued
+defaults select these hooks. Both references instead select the client-derived
+target. Comparisons cover recent sessions, attached clients, repeated flags,
+single and whole-table removal, absent bindings, errors, and nested suppression.
+Native checks retain the original target after selection changes and preserve
+the caller's subsequent context. The corrected regressions first passed against
+both references and failed against the candidate's undeclared hooks.
+
+Buffer storage and session listing now use declared flag syntax. Hook facts
+retain every occurrence while the final value selects storage or rendering.
+The retained-byte fixture uses 40 KiB bodies to account for the additional
+parsed-argument copy: two bodies fit and a third fails. The 256 KiB limit and
+all rejection, replacement, and recovery assertions remain unchanged.
+Independent review found no material defects.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Final development rebuild | PASS | 2.37 |
+| Focused native checks | PASS: 46 tests | 0.52 |
+| Real stock hook comparisons | PASS: both baselines | 0.87 |
+| Native/language/type/format/generation mid loop | PASS | 14.51 |
+| Development CTest | PASS: 568 entries | 17.39 |
+| Analysis and installed C++ consumers | PASS: 465 authored objects covered | 243.28 |
+| Documentation inventory and controlled negatives | PASS | 215.21 |
+| Sanitizer build, CTest, and fault probes | PASS: 568 entries | 158.53 |
+| Protocol, terminal, and format fuzzing | PASS | 1.75 |
+| Installed Python and Node consumers | PASS | 90.02 |
+| Independent source build and installed C++ consumer | PASS | 163.23 |
+| GCC/C++26 configure, build, and tests | PASS: 568 entries each | 234.30 |
+| Development no-op build | PASS | 0.69 |
+| GCC no-op build | PASS | 0.29 |
+| C++26 no-op build | PASS | 0.22 |
+
+Timings include command startup. Expensive gates ran sequentially under unchanged
+budgets; analysis and compiler-matrix builds were incremental. Ninja's saved
+plans identify 223 object invalidations from `command_context.hpp` in each
+compiler tree. Matrix records distinguish owned child-process CPU from elapsed
+time; neither establishes an idle-host baseline. All 987 recorded input hashes
+remain unchanged. The final goal and progress edits are outside documentation
+inputs. Evidence, including failed runs, is in
+`_build/recovery-20261030/untargeted-hooks-*`.
+
+Remaining command hooks, original CLI flag occurrences, resumed suppression,
+explicit firing, H5 binding diagnostics, and full tmux compatibility remain
+open. Raw research stays uncommitted. Nothing was pushed.

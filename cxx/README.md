@@ -236,6 +236,14 @@ attachment or window selection updates caller defaults. Grouped flags and
 repeated values retain the same hook formats, and local `new-session` uses the
 same flag grammar.
 
+`bind-key`, `list-keys`, `unbind-key`, `set-buffer`, and `list-sessions` run
+their corresponding `after-*` hooks after successful commands, including
+successful no-ops. These commands derive the hook target from the selected
+attached client or recent session independently of queued caller defaults.
+They remain usable without sessions, when no automatic hook is inserted.
+Repeated buffer names and listing formats retain all hook flag values while
+the last value controls the operation.
+
 Hooks run with an independent command context. Each indexed member keeps its
 own failure group; a failed member preserves later members and the caller's
 remaining commands. Automatic after-hooks are suppressed within hook bodies.
@@ -420,9 +428,9 @@ includes `##`, `#,`, `#}`, short aliases, nested modern condition/value pairs
 with optional fallback, and `==`, `!=`, `&&`, `||`. Substituted names remain
 literal. Expression input is bounded to 64 KiB, nesting to 32 fields, and
 command output to 1 MiB. Jobs, other modifiers, options/environment lookup,
-format subscriptions, repeated flags, and nonprinting status messages remain
-unsupported. `list-sessions` retains name-only default output and optional
-`-F`.
+format subscriptions and nonprinting status messages remain unsupported.
+`list-sessions` retains name-only default output; repeated `-F` flags select
+the last format and retain every value for its hook.
 
 | Native observation | Ownership and result |
 |---|---|

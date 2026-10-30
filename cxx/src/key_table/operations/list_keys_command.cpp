@@ -115,6 +115,9 @@ Result<commands::CommandOutcome> ListKeysCommand::execute(commands::CommandInvoc
             append_commands(output, binding.commands);
         }
     }
+    if (const auto target =
+            commands::resolve_client_command_target(invocation.server, invocation.context))
+        invocation.after_hook_targets = commands::AfterHookTargets{*target, *target};
     return commands::CommandOutcome{std::move(output), commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

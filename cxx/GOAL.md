@@ -371,12 +371,18 @@ Stock and local session creation share flag declarations and validation.
 The [creation-hook checkpoint](docs/progress.md#session-and-window-creation-hook-checkpoint)
 records native and real-stock comparisons, independent review, passing gates,
 and a separate missing-flag diagnostic correction.
+`bind-key`, `list-keys`, `unbind-key`, `set-buffer`, and `list-sessions` now
+declare their hooks and retain client-derived targets independently of queued
+caller defaults. Buffer storage and session listing share typed flag parsing,
+including repeated values. Independent review and all configured gates pass;
+the [untargeted-hook checkpoint](docs/progress.md#untargeted-command-after-hook-checkpoint)
+records the stock comparisons, retained-target tests, and incremental build evidence.
+
 Continue H4 with remaining command hooks, preserving each stock command's
 general after-hook flag or conditional insertion. Supported commands still
 missing their declared hooks are `display-message`, `set-option`, `set-hook`,
-`bind-key`, `list-keys`, `unbind-key`, `list-panes`, `set-buffer`, `list-sessions`,
-and `list-windows`. Local session creation still submits normalized final
-options; original CLI flag occurrences need separate preservation before
+`list-panes`, and `list-windows`. Local session creation still submits normalized
+final options; original CLI flag occurrences need separate preservation before
 claiming exact hook-argument parity. Then prove automatic
 suppression, server-queue suppression, and explicit firing through resumed key
 and hook continuations. H5 remains separate required work.

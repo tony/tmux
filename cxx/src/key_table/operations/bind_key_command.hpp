@@ -2,8 +2,10 @@
 
 #include "commands/command_description.hpp"
 
+#include <tmux_cxx/client/operations/list_clients.hpp>
 #include <tmux_cxx/key_table/key_code.hpp>
 #include <tmux_cxx/key_table/operations/bind_key.hpp>
+#include <tmux_cxx/session/operations/list_sessions.hpp>
 
 #include <array>
 
@@ -18,8 +20,9 @@ struct BindKeyCommand {
         std::vector<std::string> body;   ///< One textual body or a packed command argument vector.
     };
     static constexpr std::array<std::string_view, 1> aliases{"bind"}; ///< Stock short spelling.
-    static constexpr std::array operations{BindKey::description.id};
-    ///< Shared binding publication and validation prerequisite.
+    static constexpr std::array operations{BindKey::description.id, ListClients::description.id,
+                                           ListSessions::description.id};
+    ///< Shared binding publication and client-derived hook target prerequisites.
     static constexpr std::array flags{
         commands::CommandFlag{'n', commands::CommandFlagArgument::none},
         commands::CommandFlag{'N', commands::CommandFlagArgument::required},
@@ -37,6 +40,7 @@ struct BindKeyCommand {
         .aliases = aliases,
         .operations = operations,
         .notes = notes,
+        .after_hook = HookDescription{"after-bind-key", HookScope::session},
         .arguments =
             commands::CommandArgumentSyntax{flags, 2, commands::command_group_argument_limit}};
     ///< Shared argument parsing retains all body arguments before execution.

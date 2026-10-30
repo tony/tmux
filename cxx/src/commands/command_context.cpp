@@ -1,4 +1,5 @@
 #include "commands/command_context.hpp"
+#include "client/attached_client_selection.hpp"
 #include "session/session_selection.hpp"
 
 #include <tmux_cxx/client/operations/list_clients.hpp>
@@ -66,5 +67,11 @@ Result<CommandTarget> resolve_default_command_target(Server &server,
     if (selected == sessions->end())
         return std::unexpected(TmuxError{TmuxErrorCode::not_found, "session no longer exists"});
     return CommandTarget{selected->id, selected->link, selected->window, selected->pane};
+}
+
+Result<CommandTarget> resolve_client_command_target(Server &server, const CommandContext &context) {
+    const auto client = AttachedClientSelection::resolve(server, context);
+    return resolve_default_command_target(
+        server, {.client = client ? std::optional{*client} : context.client});
 }
 } // namespace tmux_cxx::commands

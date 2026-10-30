@@ -47,14 +47,18 @@ Result<commands::CommandOutcome> UnbindKeyCommand::execute(commands::CommandInvo
             return std::unexpected(removed.error());
         if (!*removed)
             return std::unexpected(TmuxError{TmuxErrorCode::not_found, "key table does not exist"});
-        return commands::CommandOutcome{};
+    } else {
+        if (request.explicit_table &&
+            !ServerKeyTables::borrow(invocation.server).find(request.table))
+            return std::unexpected(TmuxError{TmuxErrorCode::not_found, "key table does not exist"});
+        const auto removed = UnbindKey::execute(
+            invocation.server, {std::move(request.table), std::move(*request.key)});
+        if (!removed)
+            return std::unexpected(removed.error());
     }
-    if (request.explicit_table && !ServerKeyTables::borrow(invocation.server).find(request.table))
-        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "key table does not exist"});
-    const auto removed =
-        UnbindKey::execute(invocation.server, {std::move(request.table), std::move(*request.key)});
-    if (!removed)
-        return std::unexpected(removed.error());
+    if (const auto target =
+            commands::resolve_client_command_target(invocation.server, invocation.context))
+        invocation.after_hook_targets = commands::AfterHookTargets{*target, *target};
     return commands::CommandOutcome{};
 }
 } // namespace tmux_cxx

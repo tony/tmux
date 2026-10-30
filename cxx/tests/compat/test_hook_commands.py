@@ -16,6 +16,111 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Real command queues establish untargeted hook ownership and nested suppression.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_untargeted_command_hooks_match_stock(server: str, fixture: str) -> None:
+    """Match client-derived hook targets, retained caller defaults, flags, no-ops, and errors."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+
+    def run(endpoint: list[str], *arguments: str) -> bytes:
+        """Execute one command group on the owned endpoint with bounded completion."""
+        return run_stock_command(endpoint, *arguments, environment=environment)
+
+    cases = (
+        (["bind", "-Tignored", "-Tchosen", "x", "display -p bound"], "after-bind-key"),
+        (["lsk", "-Tignored", "-Tchosen"], "after-list-keys"),
+        (["unbind", "-Tchosen", "x"], "after-unbind-key"),
+        (["unbind", "-aTchosen"], "after-unbind-key"),
+        (["unbind", "-n", "z"], "after-unbind-key"),
+        (["setb", "-bignored", "-bchosen", "--", "bytes"], "after-set-buffer"),
+        (["ls", "-Fignored", "-Frow"], "after-list-sessions"),
+    )
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        connection.create_session("hooks", "/bin/cat")
+        for endpoint in (reference, candidate):
+            run(endpoint, "new-session", "-d", "-srecent", "/bin/cat")
+            run(endpoint, "new-window", "-d", "-thooks:1", "/bin/cat")
+            prefix = ["select-window", "-thooks:0", ";", "select-window", "-thooks:1", ";"]
+            tail = [";", "display", "-p", "tail:#{session_name}:#{window_index}.#{pane_index}"]
+            for arguments, hook in cases:
+                run(endpoint, "bind", "-Tchosen", "x", "display -p bound")
+                run(endpoint, "bind", "-Tchosen", "y", "display -p other")
+                run(endpoint, "set-hook", "-thooks", hook, "display -p wrong-owner")
+                run(
+                    endpoint,
+                    "set-hook",
+                    "-trecent",
+                    hook,
+                    "display -p 'hook:#{hook}:#{session_name}:#{window_index}.#{pane_index} "
+                    "T=#{hook_flag_T_0},#{hook_flag_T_1} b=#{hook_flag_b_0},#{hook_flag_b_1} "
+                    "F=#{hook_flag_F_0},#{hook_flag_F_1}'",
+                )
+                output = run(endpoint, *prefix, *arguments, *tail).splitlines()
+                flags = {
+                    "after-bind-key": "T=ignored,chosen b=, F=,",
+                    "after-list-keys": "T=ignored,chosen b=, F=,",
+                    "after-unbind-key": "T=chosen, b=, F=,",
+                    "after-set-buffer": "T=, b=ignored,chosen F=,",
+                    "after-list-sessions": "T=, b=, F=ignored,row",
+                }[hook]
+                if arguments == ["unbind", "-n", "z"]:
+                    flags = "T=, b=, F=,"
+                assert [line for line in output if line.startswith(b"hook:")] == [
+                    f"hook:{hook}:recent:0.0 {flags}".encode()
+                ]
+                assert b"wrong-owner" not in output
+                assert output[-1] == b"tail:hooks:1.0"
+            for arguments in (
+                ["bind", "-Tchosen", "x", "missing-command"],
+                ["lsk", "-Tmissing"],
+                ["unbind", "-Tmissing", "x"],
+            ):
+                failed = subprocess.run(
+                    [*endpoint, *prefix, *arguments, *tail],
+                    env=environment,
+                    capture_output=True,
+                    timeout=0.9,
+                )
+                assert failed.returncode == 1 and failed.stdout == b""
+            run(
+                endpoint,
+                "set-hook",
+                "-trecent",
+                "after-bind-key",
+                "bind -Tnested y 'display -p ignored'; display -p nested",
+            )
+            assert (
+                run(endpoint, *prefix, "bind", "-Tchosen", "x", "display -p bound") == b"nested\n"
+            )
+            with attached_control(endpoint, environment, "hooks"):
+                run(endpoint, "new-session", "-d", "-slatest", "/bin/cat")
+                run(
+                    endpoint,
+                    "set-hook",
+                    "-thooks",
+                    "after-list-sessions",
+                    "display -p 'attached:#{session_name}:#{window_index}.#{pane_index}'",
+                )
+                output = run(
+                    endpoint,
+                    "new-window",
+                    "-trecent:2",
+                    "/bin/cat",
+                    ";",
+                    "ls",
+                    "-Frow",
+                    *tail,
+                ).splitlines()
+                assert b"attached:hooks:1.0" in output
+                assert output[-1] == b"tail:recent:2.0"
+
+
 # Real creation and attachment establish hook targets independently of caller defaults.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

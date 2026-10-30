@@ -2,7 +2,9 @@
 
 #include "commands/command_description.hpp"
 
+#include <tmux_cxx/client/operations/list_clients.hpp>
 #include <tmux_cxx/key_table/operations/read_key_tables.hpp>
+#include <tmux_cxx/session/operations/list_sessions.hpp>
 
 #include <array>
 
@@ -14,8 +16,9 @@ struct ListKeysCommand {
         std::optional<std::string> table; ///< Exact table, or every named table.
     };
     static constexpr std::array<std::string_view, 1> aliases{"lsk"}; ///< Stock short spelling.
-    static constexpr std::array operations{ReadKeyTables::description.id};
-    ///< Shared copied inspection prerequisite.
+    static constexpr std::array operations{
+        ReadKeyTables::description.id, ListClients::description.id, ListSessions::description.id};
+    ///< Copied inspection and client-derived hook target prerequisites.
     static constexpr std::array flags{
         commands::CommandFlag{'T', commands::CommandFlagArgument::required}};
     ///< Only complete table inspection is supported.
@@ -33,6 +36,7 @@ struct ListKeysCommand {
         .operations = operations,
         .output = commands::CommandOutput::printed,
         .notes = notes,
+        .after_hook = HookDescription{"after-list-keys", HookScope::session},
         .arguments = commands::CommandArgumentSyntax{flags, 0, 0}};
     ///< Shared syntax rejects unsupported listing combinations before execution.
     /** @brief Retain one optional nonempty table name after shared flag parsing. */

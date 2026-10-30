@@ -156,8 +156,9 @@ TEST(HookTable, RetainedArgumentBytesAreBoundedAcrossHooks) {
     HookTable table;
     const auto original =
         commands::CommandList::from_control_text(hook_commands(), "set-buffer -b trace original");
+    // Typed requests, inspectable arguments, and hook facts let two bodies fit, but not three.
     const auto body = commands::CommandList::from_control_text(
-        hook_commands(), "set-buffer -b trace " + std::string(60U * 1024U, 'x'));
+        hook_commands(), "set-buffer -b trace " + std::string(40U * 1024U, 'x'));
     ASSERT_TRUE(original);
     ASSERT_TRUE(body);
     ASSERT_TRUE(table.replace("small", *original));

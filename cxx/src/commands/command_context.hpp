@@ -46,5 +46,8 @@ Result<std::optional<SessionId>> invoking_client_session(Server &server,
 /** @brief Preserve a live queued target, otherwise select attachment then session activity.
  * @details Validates the invoking client first and never changes the caller's context. */
 Result<CommandTarget> resolve_default_command_target(Server &server, const CommandContext &context);
+/** @brief Resolve an untargeted command's client attachment or recent session independently of
+ * queued defaults. */
+Result<CommandTarget> resolve_client_command_target(Server &server, const CommandContext &context);
 } // namespace commands
 } // namespace tmux_cxx

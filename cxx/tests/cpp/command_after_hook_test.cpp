@@ -14,6 +14,94 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Untargeted hooks retain their client-derived target and parsed flags without replacing
+ * queued caller defaults. */
+TEST(CommandAfterHooks, UntargetedCommandsRetainClientTarget) {
+    const std::array<std::array<std::string_view, 4>, 7> cases{{
+        {"bind -Tignored -Tchosen x 'display-message -p bound'", "after-bind-key",
+         "#{hook_argument_0}:#{hook_flag_T_0},#{hook_flag_T_1}", "x:ignored,chosen"},
+        {"lsk -Tignored -Tchosen", "after-list-keys", "#{hook_flag_T_0},#{hook_flag_T_1}",
+         "ignored,chosen"},
+        {"unbind -Tchosen x", "after-unbind-key", "#{hook_argument_0}", "x"},
+        {"unbind -aTchosen", "after-unbind-key", "#{hook_flag_a}", "1"},
+        {"unbind -n z", "after-unbind-key", "#{hook_flag_n}", "1"},
+        {"setb -bignored -bchosen -- bytes", "after-set-buffer",
+         "#{hook_argument_0}:#{hook_flag_b_0},#{hook_flag_b_1}", "bytes:ignored,chosen"},
+        {"ls -Fignored -Frow", "after-list-sessions", "#{hook_flag_F_0},#{hook_flag_F_1}",
+         "ignored,row"},
+    }};
+    /** @brief Exercise each command independently so one missing declaration cannot hide another.
+     */
+    const auto verify = [](const auto &sample) {
+        const auto &[command, hook_name, fact_format, facts] = sample;
+        SCOPED_TRACE(command);
+        Server server;
+        const auto source = server.create_session("source", "/bin/cat");
+        const auto recent = server.create_session("recent", "/bin/cat");
+        ASSERT_TRUE(source && recent);
+        ASSERT_TRUE(server.bind_key("chosen", "x", "display-message -p bound"));
+        ASSERT_TRUE(server.bind_key("chosen", "y", "display-message -p other"));
+        ASSERT_TRUE(server.set_hook(SessionHooks{source->id}, std::string(hook_name),
+                                    "display-message -p wrong-owner"));
+        ASSERT_TRUE(server.set_hook(
+            SessionHooks{recent->id}, std::string(hook_name),
+            "display-message -p '#{hook}:#{session_name}:#{window_index}.#{pane_index}:" +
+                std::string(fact_format) + "'"));
+        const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+        const auto list = commands::CommandList::from_control_text(
+            catalog,
+            std::string(command) +
+                "; display-message -p 'tail:#{session_name}:#{window_index}.#{pane_index}'");
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(
+            queue.enqueue(*list,
+                          {std::nullopt, commands::CommandTarget{source->id, source->link,
+                                                                 source->window, source->pane}},
+                          commands::CommandSource::submitted));
+        const auto primary = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(primary && primary->outcome);
+        const auto later = server.create_window(recent->id, 4, "later", "/bin/cat");
+        ASSERT_TRUE(later);
+        ASSERT_TRUE(server.select_window(later->id));
+        const auto hook = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(hook && hook->outcome);
+        EXPECT_EQ(hook->outcome->output,
+                  std::string(hook_name) + ":recent:0.0:" + std::string(facts) + "\n");
+        const auto tail = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(tail && tail->outcome);
+        EXPECT_EQ(tail->outcome->output, "tail:source:0.0\n");
+        EXPECT_TRUE(queue.empty());
+    };
+    for (const auto &sample : cases)
+        verify(sample);
+}
+
+/** @brief Server-wide commands remain usable without sessions and insert no targetless automatic
+ * hooks. */
+TEST(CommandAfterHooks, UntargetedCommandsNeedNoSession) {
+    Server server;
+    for (const auto name : {"after-bind-key", "after-list-keys", "after-unbind-key",
+                            "after-set-buffer", "after-list-sessions"})
+        ASSERT_TRUE(server.set_hook(GlobalSessionHooks{}, name, "display-message -p unexpected"));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "bind -Tchosen x 'display-message -p bound'; setb -bchosen bytes; "
+                 "ls -F row; lsk -Tchosen; unbind -aTchosen");
+    ASSERT_TRUE(list);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
+    for (int index = 0; index < 5; ++index) {
+        const auto event = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(event && event->outcome);
+        EXPECT_FALSE(event->hook);
+        EXPECT_EQ(event->outcome->output.find("unexpected"), std::string::npos);
+    }
+    EXPECT_TRUE(queue.empty());
+    EXPECT_TRUE(server.sessions().empty());
+    EXPECT_EQ(server.read_paste_buffer("chosen"), "bytes");
+}
+
 /** @brief Session creation hooks retain the new session while detached commands preserve caller
  * defaults and attachment. */
 TEST(CommandAfterHooks, SessionCreationRetainsCreatedTarget) {

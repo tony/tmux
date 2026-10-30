@@ -173,16 +173,25 @@ TEST(ServerPasteBuffers, ClosedDefaultTargetRejectsBeforeNoop) {
 /** @brief Stock argument variants distinguish default automatic operations from explicit named
  * requests. */
 TEST(PasteBufferCommands, DefaultAndNamedRequestsRemainTyped) {
-    const auto automatic = SetBufferCommand::read(std::array<std::string, 1>{"data"});
+    /** @brief Parse the declared stock syntax before selecting the native storage request. */
+    const auto read =
+        [](std::span<const std::string> arguments) -> Result<SetBufferCommand::Request> {
+        const auto parsed =
+            commands::CommandArguments::parse(*SetBufferCommand::description.arguments, arguments);
+        if (!parsed)
+            return std::unexpected(parsed.error());
+        return SetBufferCommand::read(*parsed);
+    };
+    const auto automatic = read(std::array<std::string, 1>{"data"});
     ASSERT_TRUE(automatic);
     EXPECT_TRUE(std::holds_alternative<AddPasteBuffer::Request>(*automatic));
-    const auto named = SetBufferCommand::read(std::array<std::string, 3>{"-b", "named", "data"});
+    const auto named = read(std::array<std::string, 3>{"-b", "named", "data"});
     ASSERT_TRUE(named);
     EXPECT_TRUE(std::holds_alternative<SetPasteBuffer::Request>(*named));
-    const auto escaped = SetBufferCommand::read(std::array<std::string, 2>{"--", "-data"});
+    const auto escaped = read(std::array<std::string, 2>{"--", "-data"});
     ASSERT_TRUE(escaped);
     EXPECT_EQ(std::get<AddPasteBuffer::Request>(*escaped).bytes, "-data");
-    EXPECT_FALSE(SetBufferCommand::read(std::array<std::string, 1>{"-w"}));
+    EXPECT_FALSE(read(std::array<std::string, 1>{"-w"}));
     const auto top_arguments = commands::CommandArguments::parse(
         *PasteBufferCommand::description.arguments, std::array<std::string, 2>{"-t", "%1"});
     ASSERT_TRUE(top_arguments);

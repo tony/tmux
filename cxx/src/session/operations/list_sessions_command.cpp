@@ -5,15 +5,8 @@
 
 namespace tmux_cxx {
 Result<ListSessionsCommand::Request>
-ListSessionsCommand::read(std::span<const std::string> arguments) {
-    if (arguments.empty()) {
-        return Request{"#{session_name}"};
-    }
-    if (arguments.size() == 2 && arguments[0] == "-F") {
-        return Request{arguments[1]};
-    }
-    return std::unexpected(
-        TmuxError{TmuxErrorCode::invalid_argument, "unsupported list-sessions option"});
+ListSessionsCommand::read(const commands::CommandArguments &arguments) {
+    return Request{std::string(arguments.value('F').value_or("#{session_name}"))};
 }
 Result<commands::CommandOutcome>
 ListSessionsCommand::execute(commands::CommandInvocation &invocation, Request request) {
@@ -47,6 +40,9 @@ ListSessionsCommand::execute(commands::CommandInvocation &invocation, Request re
         if (auto appended = commands::append_command_output(command_output, "\n"); !appended)
             return std::unexpected(appended.error());
     }
+    if (const auto target =
+            commands::resolve_client_command_target(invocation.server, invocation.context))
+        invocation.after_hook_targets = commands::AfterHookTargets{*target, *target};
     return commands::CommandOutcome{std::move(command_output),
                                     commands::ClientContinuation::unchanged};
 }
