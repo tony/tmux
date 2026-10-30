@@ -14,6 +14,83 @@
 
 namespace tmux_cxx {
 namespace {
+/** @brief Read hooks retain the resolved target and parsed flags across selection changes and
+ * assignment removal without replacing caller defaults. */
+TEST(CommandAfterHooks, ReadCommandsRetainResolvedTarget) {
+    const std::array<std::array<std::string_view, 5>, 6> cases{{
+        {"display -p -tignored -ttarget:0 -Fignored -Frow", "after-display-message", "target",
+         "ignored,row", "row\n"},
+        {"lsp -as -tignored -ttarget:0 -Fignored -Frow -f1 -f0", "after-list-panes", "target",
+         "ignored,row", ""},
+        {"lsw -a -tignored -ttarget -Fignored -Frow -f1 -f0", "after-list-windows", "target",
+         "ignored,row", ""},
+        {"display -p -tmissing message", "after-display-message", "caller", ",", "message\n"},
+        {"lsp -Fignored -Frow", "after-list-panes", "caller", "ignored,row", "row\n"},
+        {"lsw -Fignored -Frow", "after-list-windows", "caller", "ignored,row", "row\n"},
+    }};
+    /** @brief Keep each command's retained-target assertion independent of other declarations. */
+    const auto verify = [](const auto &sample) {
+        const auto &[command, hook_name, owner, flags, primary_output] = sample;
+        SCOPED_TRACE(command);
+        Server server;
+        const auto target = server.create_session("target", "/bin/cat");
+        const auto caller = server.create_session("caller", "/bin/cat");
+        ASSERT_TRUE(target && caller);
+        for (const auto session : {target->id, caller->id})
+            ASSERT_TRUE(
+                server.set_hook(SessionHooks{session}, std::string(hook_name),
+                                "display -p '#{hook}:#{session_name}:#{window_index}.#{pane_index}:"
+                                "#{hook_flag_F_0},#{hook_flag_F_1}'"));
+        const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+        const auto list = commands::CommandList::from_control_text(
+            catalog, std::string(command) +
+                         "; display -p 'tail:#{session_name}:#{window_index}.#{pane_index}'");
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(
+            queue.enqueue(*list,
+                          {std::nullopt, commands::CommandTarget{caller->id, caller->link,
+                                                                 caller->window, caller->pane}},
+                          commands::CommandSource::submitted));
+        const auto primary = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(primary && primary->outcome);
+        EXPECT_EQ(primary->outcome->output, primary_output);
+        for (const auto session : {target->id, caller->id})
+            ASSERT_TRUE(server.unset_hook(SessionHooks{session}, hook_name));
+        const auto later = server.create_window(owner == "target" ? target->id : caller->id, 4,
+                                                "later", "/bin/cat");
+        ASSERT_TRUE(later && server.select_window(later->id));
+        const auto hook = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(hook && hook->outcome);
+        EXPECT_EQ(hook->outcome->output, std::string(hook_name) + ":" + std::string(owner) +
+                                             ":0.0:" + std::string(flags) + "\n");
+        const auto tail = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(tail && tail->outcome);
+        EXPECT_EQ(tail->outcome->output, "tail:caller:0.0\n");
+        EXPECT_TRUE(queue.empty());
+    };
+    for (const auto &sample : cases)
+        verify(sample);
+}
+
+/** @brief Server-wide row enumeration still requires the command target used by stock hooks. */
+TEST(CommandAfterHooks, ReadListsRequireTargetEvenForAllRows) {
+    Server server;
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    for (const auto command : {"lsp -a -F row", "lsw -a -F row"}) {
+        SCOPED_TRACE(command);
+        const auto list = commands::CommandList::from_control_text(catalog, command);
+        ASSERT_TRUE(list);
+        commands::CommandQueue queue;
+        ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
+        const auto primary = queue.advance_one(server, &catalog);
+        ASSERT_TRUE(primary);
+        ASSERT_FALSE(primary->outcome);
+        EXPECT_EQ(primary->outcome.error().code, TmuxErrorCode::not_found);
+        EXPECT_TRUE(queue.empty());
+    }
+}
+
 /** @brief Untargeted hooks retain their client-derived target and parsed flags without replacing
  * queued caller defaults. */
 TEST(CommandAfterHooks, UntargetedCommandsRetainClientTarget) {

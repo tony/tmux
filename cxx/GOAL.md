@@ -377,15 +377,26 @@ caller defaults. Buffer storage and session listing share typed flag parsing,
 including repeated values. Independent review and all configured gates pass;
 the [untargeted-hook checkpoint](docs/progress.md#untargeted-command-after-hook-checkpoint)
 records the stock comparisons, retained-target tests, and incremental build evidence.
+Read commands now declare `after-display-message`, `after-list-panes`, and
+`after-list-windows`, retaining resolved targets independently of enumerated
+rows. Their common flag parser preserves repeated values. Independent review,
+real tmux 3.4/3.7 comparisons, and all configured gates pass; the
+[read-hook checkpoint](docs/progress.md#read-command-after-hook-checkpoint)
+records target retention, final-value rendering, and incremental build evidence.
 
 Continue H4 with remaining command hooks, preserving each stock command's
 general after-hook flag or conditional insertion. Supported commands still
-missing their declared hooks are `display-message`, `set-option`, `set-hook`,
-`list-panes`, and `list-windows`. Local session creation still submits normalized
-final options; original CLI flag occurrences need separate preservation before
-claiming exact hook-argument parity. Then prove automatic
+missing their declared hooks are `set-option` and `set-hook`.
+Local session creation still submits normalized final options; original CLI
+flag occurrences need separate preservation before claiming exact hook-argument
+parity. Then prove automatic
 suppression, server-queue suppression, and explicit firing through resumed key
 and hook continuations. H5 remains separate required work.
+Broader read-target parity remains open: partial missing display targets still
+discard resolved ancestor context. Compare live-session/missing-window and
+live-window/missing-pane cases with both stock releases before extending that
+behavior. Empty, relative, patterned, and ambiguous linked targets, unsupported
+display modes, and additional listing flags retain their wider compatibility work.
 Repeat timers, `Any`, mouse routing, note-only updates, and quiet failures retain their
 separate requirements; reject unsupported forms before effects. Note-only
 behavior differs between 3.4 and 3.7. Quiet unbinding can discard a group tail

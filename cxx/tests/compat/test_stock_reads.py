@@ -457,8 +457,6 @@ def test_stock_read_rejections_validate_empty_topology_before_effects(
             ) == [["::"]]
         for arguments in (
             ("list-windows", "-t", session.name, "-F"),
-            ("list-windows", "-t", session.name, "-F", "one", "-F", "two"),
-            ("list-panes", "-t", "read-reject:0", "-f", "1", "-f", "0"),
             ("list-panes", "-t", "read-reject:0", "-q"),
             ("display-message", "-p", "-t", "read-reject:0", "-F", "one", "two"),
             ("display-message", "-p", "-t", "read-reject:0", "-F", "#{==:one}"),

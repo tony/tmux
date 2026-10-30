@@ -15,13 +15,8 @@ constexpr std::string_view server_template =
 } // namespace
 
 Result<ListWindowsCommand::Request>
-ListWindowsCommand::read(std::span<const std::string> arguments) {
-    using Flag = commands::FormatCommandFlag;
-    return commands::read_format_command_options(arguments,
-                                                 commands::format_flag_mask(Flag::all) |
-                                                     commands::format_flag_mask(Flag::target) |
-                                                     commands::format_flag_mask(Flag::expression) |
-                                                     commands::format_flag_mask(Flag::filter));
+ListWindowsCommand::read(const commands::CommandArguments &arguments) {
+    return commands::read_format_command_options(arguments);
 }
 
 Result<commands::CommandOutcome>
@@ -44,18 +39,14 @@ ListWindowsCommand::execute(commands::CommandInvocation &invocation, Request req
     auto targets = commands::capture_format_targets(invocation);
     if (!targets)
         return std::unexpected(targets.error());
-    const commands::FormatSessionTarget *selected = nullptr;
-    if (!all || request.target) {
-        auto session = commands::resolve_format_session(
-            *targets,
-            request.target ? std::optional<std::string_view>{*request.target} : std::nullopt);
-        if (!session)
-            return std::unexpected(session.error());
-        selected = *session;
-    }
+    const auto selected = commands::resolve_format_target(
+        *targets, request.target ? std::optional<std::string_view>{*request.target} : std::nullopt);
+    if (!selected)
+        return std::unexpected(selected.error());
+    const auto hook_target = selected->command_target();
     std::string output;
     for (const auto &session : targets->sessions) {
-        if (!all && &session != selected)
+        if (!all && session.values.session.id != hook_target.session)
             continue;
         std::uint64_t ordinal = 0;
         for (const auto &link : session.links) {
@@ -78,6 +69,7 @@ ListWindowsCommand::execute(commands::CommandInvocation &invocation, Request req
             }
         }
     }
+    invocation.after_hook_targets = commands::AfterHookTargets{hook_target, hook_target};
     return commands::CommandOutcome{std::move(output), commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

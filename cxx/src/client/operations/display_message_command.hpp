@@ -13,6 +13,13 @@ struct DisplayMessageCommand {
                                                     ///< target options.
     static constexpr std::array<std::string_view, 1> aliases{
         "display"}; ///< Alternate tmux spelling.
+    static constexpr std::array flags{
+        commands::CommandFlag{'a', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'l', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'p', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'t', commands::CommandFlagArgument::required},
+        commands::CommandFlag{'F', commands::CommandFlagArgument::required}};
+    ///< Printing, discovery, literal text, and target/format values share stock flag parsing.
     /** @brief Printing support borrowed from shared format and target readers. */
     static constexpr std::array<std::string_view, 6> notes{
         commands::format_command_flags_support,
@@ -30,10 +37,11 @@ struct DisplayMessageCommand {
         .aliases = aliases,
         .operations = commands::format_target_operations,
         .output = commands::CommandOutput::printed,
-        .notes = notes};
-    /** @brief Require printing or discovery, rejecting unsupported status messages and conflicting
-     * format arguments. */
-    static Result<Request> read(std::span<const std::string> arguments);
+        .notes = notes,
+        .after_hook = HookDescription{"after-display-message", HookScope::session},
+        .arguments = commands::CommandArgumentSyntax{flags, 0, 1}};
+    /** @brief Require printing or discovery and reject competing format and message arguments. */
+    static Result<Request> read(const commands::CommandArguments &arguments);
     /** @brief Print compiled or literal text, or sorted available fields, with optional
      * stale-target context. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,

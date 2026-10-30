@@ -5045,3 +5045,58 @@ inputs. Evidence, including failed runs, is in
 Remaining command hooks, original CLI flag occurrences, resumed suppression,
 explicit firing, H5 binding diagnostics, and full tmux compatibility remain
 open. Raw research stays uncommitted. Nothing was pushed.
+
+## Read command after-hook checkpoint
+
+2026-10-30. `display-message`, `list-panes`, and `list-windows` declare their
+after-hooks beside their typed adapters. Hooks retain the resolved target
+independently of enumerated rows, filters, later selections, and caller
+defaults. Successful empty listings insert hooks; errors do not. Server-wide
+listing still requires a valid target. A missing display session leaves printed
+entity fields empty while its hook uses the queued/client fallback.
+
+All three readers use declared flag syntax and the shared parser. Repeated
+values remain available to hooks, while the final target, format, and filter
+select execution. This removes their duplicate argument-parsing loop.
+
+The native regressions first failed on undeclared hooks and targetless listing.
+Owned tmux 3.4/3.7 references passed before the candidate implementation.
+Comparisons cover retained targets, repeated flags, filtered empty output,
+missing display fallback, errors, and nested suppression. Native checks remove
+assignments and change selection after admission to verify retained bodies and
+targets. Independent review requested literal primary-output assertions; those
+now cover final formats and filters within the same fixtures. The reviewer
+approved the resulting change.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Final development rebuild | PASS | 2.53 |
+| Focused native checks | PASS: 42 tests | 0.41 |
+| Real stock hooks and read comparisons | PASS: 10 cases | 1.00 |
+| Native/language/type/format/generation mid loop | PASS | 12.87 |
+| Development CTest | PASS: 570 entries | 15.39 |
+| Analysis and installed C++ consumers | PASS | 30.73 |
+| Documentation inventory and controlled negatives | PASS | 170.78 |
+| Sanitizer build, CTest, and fault probes | PASS: 570 entries | 68.56 |
+| Protocol, terminal, and format fuzzing | PASS | 1.53 |
+| Installed Python and Node consumers | PASS | 68.37 |
+| Independent source build and installed C++ consumer | PASS | 129.74 |
+| GCC/C++26 configure, build, and tests | PASS: 570 entries each | 74.94 |
+| Development no-op build | PASS | 0.09 |
+| GCC no-op build | PASS | 0.08 |
+| C++26 no-op build | PASS | 0.09 |
+
+Timings include command startup. Expensive gates ran sequentially under unchanged
+budgets; analysis and compiler-matrix builds were incremental. Matrix records
+distinguish owned child-process CPU from elapsed time. Both bindings remained
+enabled. Of 987 recorded inputs, 986 remain unchanged; the final attribution
+clarification limits the missing-target comparison to absent sessions. That
+document and the final goal/progress edits are outside Doxygen inputs. Evidence in
+`_build/recovery-20261030/read-hooks-*` retains the initial failures and the
+earlier documentation run interrupted to strengthen the reviewed assertions.
+
+Remaining command hooks, original CLI flag occurrences, resumed suppression,
+explicit firing, H5, and broader target parity remain open. In particular,
+partial missing display targets still discard resolved ancestor context;
+live-session/missing-window and live-window/missing-pane comparisons remain
+required. Raw research stays uncommitted. Nothing was pushed.

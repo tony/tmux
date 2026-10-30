@@ -374,6 +374,11 @@ The untargeted `bind-key`, `list-keys`, `unbind-key`, `set-buffer`, and
 initial target from client selection before considering queued defaults.
 The independent C++ adapter reuses `AttachedClientSelection`; owned 3.4/3.7
 references distinguish recent-session, attached-client, and queued targets.
+Read hooks also follow the target declarations in `cmd-display-message.c`,
+`cmd-list-panes.c`, and `cmd-list-windows.c` at those revisions. Enumeration
+scope does not bypass target resolution. Display's missing session target
+falls back to the queue/client context for its hook while its printed entity
+context stays empty. Owned references verify both distinctions and repeated flags.
 Window-selection hooks additionally follow `cmd-select-window.c` at those
 revisions: assignment lookup uses the target session, while a direct selection
 no-op preserves the caller's context. Real-binary comparisons cover rename,

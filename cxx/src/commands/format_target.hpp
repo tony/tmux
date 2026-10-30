@@ -57,6 +57,9 @@ struct FormatTargets {
 struct FormatWindowTarget {
     TmuxFormatContext context; ///< Owned membership, shared window, and active-pane observations.
     std::vector<PaneSnapshot> panes; ///< Logical pane order including hidden panes.
+    /** @brief Copy the complete session, membership, window, and pane identities captured for this
+     * target. */
+    CommandTarget command_target() const;
 };
 /** @brief Capture topology, valid command defaults, attachment, and recent-session fallback. */
 Result<FormatTargets> capture_format_targets(CommandInvocation &invocation);

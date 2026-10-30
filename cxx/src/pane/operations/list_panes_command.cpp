@@ -44,14 +44,9 @@ Result<void> append_window_panes(const commands::FormatTargets &targets,
 }
 } // namespace
 
-Result<ListPanesCommand::Request> ListPanesCommand::read(std::span<const std::string> arguments) {
-    using Flag = commands::FormatCommandFlag;
-    return commands::read_format_command_options(arguments,
-                                                 commands::format_flag_mask(Flag::all) |
-                                                     commands::format_flag_mask(Flag::session) |
-                                                     commands::format_flag_mask(Flag::target) |
-                                                     commands::format_flag_mask(Flag::expression) |
-                                                     commands::format_flag_mask(Flag::filter));
+Result<ListPanesCommand::Request>
+ListPanesCommand::read(const commands::CommandArguments &arguments) {
+    return commands::read_format_command_options(arguments);
 }
 
 Result<commands::CommandOutcome> ListPanesCommand::execute(commands::CommandInvocation &invocation,
@@ -78,15 +73,11 @@ Result<commands::CommandOutcome> ListPanesCommand::execute(commands::CommandInvo
     auto targets = commands::capture_format_targets(invocation);
     if (!targets)
         return std::unexpected(targets.error());
-    std::optional<commands::FormatWindowTarget> selected;
-    if (!all || request.target) {
-        auto target = commands::resolve_format_target(
-            *targets,
-            request.target ? std::optional<std::string_view>{*request.target} : std::nullopt);
-        if (!target)
-            return std::unexpected(target.error());
-        selected.emplace(std::move(*target));
-    }
+    auto selected = commands::resolve_format_target(
+        *targets, request.target ? std::optional<std::string_view>{*request.target} : std::nullopt);
+    if (!selected)
+        return std::unexpected(selected.error());
+    const auto hook_target = selected->command_target();
     std::string output;
     if (!all && !session_scope) {
         if (auto appended =
@@ -110,6 +101,7 @@ Result<commands::CommandOutcome> ListPanesCommand::execute(commands::CommandInvo
             }
         }
     }
+    invocation.after_hook_targets = commands::AfterHookTargets{hook_target, hook_target};
     return commands::CommandOutcome{std::move(output), commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

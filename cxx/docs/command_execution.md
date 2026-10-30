@@ -460,6 +460,15 @@ without a session remains valid with no hook target. The common flag parser
 retains repeated values for hook facts while `-b`, `-T`, and `-F` select their
 last supplied value.
 
+`display-message`, `list-panes`, and `list-windows` retain their resolved
+target for hook lookup and execution. Row traversal and filtering never replace
+that target, and successful empty filtered listings still insert the hook.
+Server-wide listing retains normal target resolution, including missing-target
+errors. Display's optional missing target leaves its printed entity context
+empty; hook selection instead falls back through the live queued target,
+invoking attachment, and recent session. Without any live target it inserts
+no hook. All three preserve caller defaults and retain shared-parser flag facts.
+
 `select-window`, `next-window`, and `previous-window` declare the same
 `after-select-window` hook. The selected session owns assignment lookup.
 A direct selection that changes nothing still fires the hook but preserves

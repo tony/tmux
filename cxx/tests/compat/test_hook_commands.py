@@ -16,6 +16,124 @@ from tests.compat.test_stock_command_queues import attached_control
 from tests.conftest import OwnedServer, run_stock_command, stock_fixture_environment
 
 
+# Real command queues distinguish hook targets from enumerated rows and caller defaults.
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_read_command_hooks_match_stock(server: str, fixture: str) -> None:
+    """Match read-hook targets, missing display fallback, repeated flags, and suppression."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    candidate = [binary, "-N", "-f", "/dev/null", "-S", server]
+
+    def run(endpoint: list[str], *arguments: str) -> bytes:
+        """Execute one bounded group against an owned reference or candidate endpoint."""
+        return run_stock_command(endpoint, *arguments, environment=environment)
+
+    cases = (
+        (
+            ["display", "-p", "-tignored", "-thooks:0.0", "-Fignored", "-Frow"],
+            "after-display-message",
+            "hooks:0.0 t=ignored,hooks:0.0 F=ignored,row f=,",
+            [b"row"],
+        ),
+        (
+            ["display", "-p", "-tmissing", "empty:#{session_name}"],
+            "after-display-message",
+            "caller:1.0 t=missing, F=, f=,",
+            [b"empty:"],
+        ),
+        (
+            ["display", "-pl", "-thooks:0.0", "#{literal}"],
+            "after-display-message",
+            "hooks:0.0 t=hooks:0.0, F=, f=,",
+            [b"#{literal}"],
+        ),
+        (
+            ["display", "-a", "-thooks:0.0"],
+            "after-display-message",
+            "hooks:0.0 t=hooks:0.0, F=, f=,",
+            None,
+        ),
+        (
+            ["lsp", "-as", "-tignored", "-thooks:0", "-Fignored", "-Frow", "-f1", "-f0"],
+            "after-list-panes",
+            "hooks:0.0 t=ignored,hooks:0 F=ignored,row f=1,0",
+            [],
+        ),
+        (["lsp", "-Frow"], "after-list-panes", "caller:1.0 t=, F=row, f=,", [b"row"]),
+        (
+            ["lsw", "-a", "-tignored", "-thooks", "-Fignored", "-Frow", "-f1", "-f0"],
+            "after-list-windows",
+            "hooks:0.0 t=ignored,hooks F=ignored,row f=1,0",
+            [],
+        ),
+        (
+            ["lsw", "-thooks", "-Frow"],
+            "after-list-windows",
+            "hooks:0.0 t=hooks, F=row, f=,",
+            [b"row"],
+        ),
+        (["lsw", "-Frow"], "after-list-windows", "caller:1.0 t=, F=row, f=,", [b"row", b"row"]),
+    )
+    with (
+        tmux_cxx.ServerConnection(server) as connection,
+        hook_reference(server, binary) as reference,
+    ):
+        connection.create_session("hooks", "/bin/cat")
+        for endpoint in (reference, candidate):
+            run(endpoint, "new-session", "-d", "-scaller", "/bin/cat")
+            run(endpoint, "new-window", "-d", "-tcaller:1", "/bin/cat")
+            prefix = ["select-window", "-tcaller:0", ";", "select-window", "-tcaller:1", ";"]
+            tail = [";", "display", "-p", "tail:#{session_name}:#{window_index}.#{pane_index}"]
+            for arguments, hook, expected, expected_rows in cases:
+                for owner in ("hooks", "caller"):
+                    run(
+                        endpoint,
+                        "set-hook",
+                        f"-t{owner}",
+                        hook,
+                        "display -p 'hook:#{hook}:#{session_name}:#{window_index}.#{pane_index} "
+                        "t=#{hook_flag_t_0},#{hook_flag_t_1} F=#{hook_flag_F_0},#{hook_flag_F_1} "
+                        "f=#{hook_flag_f_0},#{hook_flag_f_1}'",
+                    )
+                output = run(
+                    endpoint,
+                    *prefix,
+                    *arguments,
+                    ";",
+                    "set-hook",
+                    "-u",
+                    "-thooks",
+                    hook,
+                    ";",
+                    "set-hook",
+                    "-u",
+                    "-tcaller",
+                    hook,
+                    *tail,
+                ).splitlines()
+                assert [line for line in output if line.startswith(b"hook:")] == [
+                    f"hook:{hook}:{expected}".encode()
+                ]
+                assert output[-1] == b"tail:caller:1.0"
+                if expected_rows is not None:
+                    assert output[:-2] == expected_rows
+            for hook in ("after-display-message", "after-list-panes", "after-list-windows"):
+                run(endpoint, "set-hook", "-g", hook, "display -p unexpected")
+            for arguments in (
+                ["lsp", "-a", "-tmissing", "-Frow"],
+                ["lsw", "-a", "-tmissing", "-Frow"],
+                ["display", "-p", "-Frow", "message"],
+            ):
+                failed = subprocess.run(
+                    [*endpoint, *prefix, *arguments, *tail],
+                    env=environment,
+                    capture_output=True,
+                    timeout=0.9,
+                )
+                assert failed.returncode == 1 and failed.stdout == b""
+
+
 # Real command queues establish untargeted hook ownership and nested suppression.
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

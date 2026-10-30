@@ -36,14 +36,9 @@ Result<std::string> expand_display_time(std::string_view expression) {
 } // namespace
 
 Result<DisplayMessageCommand::Request>
-DisplayMessageCommand::read(std::span<const std::string> arguments) {
+DisplayMessageCommand::read(const commands::CommandArguments &arguments) {
     using Flag = commands::FormatCommandFlag;
-    auto request = commands::read_format_command_options(
-        arguments,
-        commands::format_flag_mask(Flag::all) | commands::format_flag_mask(Flag::target) |
-            commands::format_flag_mask(Flag::expression) | commands::format_flag_mask(Flag::print) |
-            commands::format_flag_mask(Flag::literal),
-        true);
+    auto request = commands::read_format_command_options(arguments);
     if (request && !request->has(Flag::print) && !request->has(Flag::all)) {
         return std::unexpected(
             TmuxError{TmuxErrorCode::invalid_argument,
@@ -74,10 +69,15 @@ DisplayMessageCommand::execute(commands::CommandInvocation &invocation, Request 
     auto target = commands::resolve_format_target(
         *targets, request.target ? std::optional<std::string_view>{*request.target} : std::nullopt);
     commands::TmuxFormatContext context;
+    std::optional<commands::CommandTarget> hook_target;
     if (target) {
+        hook_target = target->command_target();
         context = std::move(target->context);
     } else if (target.error().code != TmuxErrorCode::not_found) {
         return std::unexpected(target.error());
+    } else if (const auto fallback = commands::resolve_default_command_target(invocation.server,
+                                                                              invocation.context)) {
+        hook_target = *fallback;
     }
     context.hook = invocation.context.hook;
     std::string output;
@@ -101,6 +101,8 @@ DisplayMessageCommand::execute(commands::CommandInvocation &invocation, Request 
             return std::unexpected(appended.error());
         }
     }
+    if (hook_target)
+        invocation.after_hook_targets = commands::AfterHookTargets{*hook_target, *hook_target};
     return commands::CommandOutcome{std::move(output), commands::ClientContinuation::unchanged};
 }
 } // namespace tmux_cxx

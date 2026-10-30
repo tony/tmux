@@ -11,6 +11,12 @@ struct ListWindowsCommand {
     using Request =
         commands::FormatCommandOptions; ///< Validated flags retained until live observation.
     static constexpr std::array<std::string_view, 1> aliases{"lsw"}; ///< Alternate tmux spelling.
+    static constexpr std::array flags{
+        commands::CommandFlag{'a', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'t', commands::CommandFlagArgument::required},
+        commands::CommandFlag{'F', commands::CommandFlagArgument::required},
+        commands::CommandFlag{'f', commands::CommandFlagArgument::required}};
+    ///< Scope, target, output, and filtering share stock flag parsing.
     /** @brief Formatting and targeting guarantees for membership enumeration. */
     static constexpr std::array<std::string_view, 6> notes{
         commands::format_command_flags_support, commands::format_target_support,
@@ -23,10 +29,11 @@ struct ListWindowsCommand {
         .aliases = aliases,
         .operations = commands::format_target_operations,
         .output = commands::CommandOutput::printed,
-        .notes = notes};
-    /** @brief Accept server scope, exact targeting, custom output, and filtering before observing
-     * state. */
-    static Result<Request> read(std::span<const std::string> arguments);
+        .notes = notes,
+        .after_hook = HookDescription{"after-list-windows", HookScope::session},
+        .arguments = commands::CommandArgumentSyntax{flags, 0, 0}};
+    /** @brief Retain the final target, format, and filter after shared flag parsing. */
+    static Result<Request> read(const commands::CommandArguments &arguments);
     /** @brief Enumerate indexed memberships and expand one compiled format against each captured
      * row. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,

@@ -76,6 +76,11 @@ Result<FormatWindowTarget> resolve_window_identity(const FormatTargets &targets,
 }
 } // namespace
 
+CommandTarget FormatWindowTarget::command_target() const {
+    return {context.session->session.id, context.window_link->link.id, context.window->window.id,
+            context.pane->pane.id};
+}
+
 Result<FormatTargets> capture_format_targets(CommandInvocation &invocation) {
     auto sessions = ListSessions::execute(invocation.server, {});
     if (!sessions) {

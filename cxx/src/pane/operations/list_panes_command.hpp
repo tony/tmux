@@ -12,6 +12,13 @@ struct ListPanesCommand {
     using Request =
         commands::FormatCommandOptions; ///< Validated scope, target, format, and filter.
     static constexpr std::array<std::string_view, 1> aliases{"lsp"}; ///< Alternate tmux spelling.
+    static constexpr std::array flags{
+        commands::CommandFlag{'a', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'s', commands::CommandFlagArgument::none},
+        commands::CommandFlag{'t', commands::CommandFlagArgument::required},
+        commands::CommandFlag{'F', commands::CommandFlagArgument::required},
+        commands::CommandFlag{'f', commands::CommandFlagArgument::required}};
+    ///< Scope, target, output, and filtering share stock flag parsing.
     /** @brief Formatting and targeting guarantees for pane enumeration. */
     static constexpr std::array<std::string_view, 6> notes{
         commands::format_command_flags_support, commands::format_target_support,
@@ -24,10 +31,11 @@ struct ListPanesCommand {
         .aliases = aliases,
         .operations = commands::format_target_operations,
         .output = commands::CommandOutput::printed,
-        .notes = notes};
-    /** @brief Accept window, session, or server scope with exact targets, output expressions, and
-     * filters. */
-    static Result<Request> read(std::span<const std::string> arguments);
+        .notes = notes,
+        .after_hook = HookDescription{"after-list-panes", HookScope::session},
+        .arguments = commands::CommandArgumentSyntax{flags, 0, 0}};
+    /** @brief Retain the final target, format, and filter after shared flag parsing. */
+    static Result<Request> read(const commands::CommandArguments &arguments);
     /** @brief Enumerate logical pane order for each membership, preserving pane indices before
      * filtering. */
     static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,

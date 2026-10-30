@@ -385,6 +385,17 @@ shared window's distinct indices. `list-panes` (`lsp`) preserves logical
 pane order through layout changes and zoom. Reads preserve server metadata
 and selection.
 
+`display-message`, `list-panes`, and `list-windows` run their `after-*` hooks
+once after a successful read, including a filtered listing with no rows.
+Each hook retains the resolved command target independently of row iteration
+and later selection changes. Caller defaults remain unchanged. Even `-a`
+listings require a valid target. A missing display target produces empty entity
+fields and uses the caller's default or attachment/recent-session fallback for
+its hook.
+
+These readers share declared flag parsing. Repeated target, format, and filter
+values remain available to hooks; the last value controls the read.
+
 Commands in one group retain an independent default target. Changed selection,
 splitting, navigation, selected window creation, and attachment pass their
 resulting target to later reads. Already selected panes/windows and detached
