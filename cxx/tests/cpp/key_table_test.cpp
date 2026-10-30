@@ -770,6 +770,13 @@ TEST(ClientKeyInput, CopyTableKeepsArrowsAndEscapeDeadline) {
 /** @brief Program EOF releases blocked passthrough while preserving later prefix controls and their
  * suffix. */
 TEST(ClientKeyInput, ProgramEofReleasesPassthroughBeforePrefix) {
+    Server server;
+    const auto session = server.create_session("eof-prefix", "/bin/cat");
+    ASSERT_TRUE(session);
+    const auto client = test::attached_control_client(server, session->id);
+    ASSERT_TRUE(client);
+
+    // Spawn first so the child cannot briefly retain this fixture's PTY slave.
     int master = -1;
     int slave = -1;
     ASSERT_EQ(::openpty(&master, &slave, nullptr, nullptr, nullptr), 0);
@@ -783,11 +790,6 @@ TEST(ClientKeyInput, ProgramEofReleasesPassthroughBeforePrefix) {
     ASSERT_EQ(::tcsetattr(slave_owner.get(), TCSANOW, &mode), 0);
     ASSERT_TRUE(pane.admit_program_input(std::string(262144, 'a')));
 
-    Server server;
-    const auto session = server.create_session("eof-prefix", "/bin/cat");
-    ASSERT_TRUE(session);
-    const auto client = test::attached_control_client(server, session->id);
-    ASSERT_TRUE(client);
     KeyBindingRegistry registry;
     ASSERT_TRUE(registry.add<RootFallbackBinding>());
     const auto key_tables =
