@@ -262,7 +262,7 @@ of the pane selected at execution; reuse preserves caller context and shared
 selection. Real tmux 3.4/3.7 comparisons, independent review, and all configured
 gates pass. The [copy-target checkpoint](docs/progress.md#copy-command-target-checkpoint)
 records this prerequisite. Default conversion also needs `detach-client` and
-bounded continuation ownership for prefix/paste backpressure. `send-prefix`
+bounded continuation ownership for prefix backpressure. `send-prefix`
 must use the target session's configured prefix and honor active copy-mode
 key routing before program input.
 
@@ -301,8 +301,17 @@ retain concrete identities. The
 [paste-target checkpoint](docs/progress.md#paste-command-target-checkpoint)
 records verification, corrected hook support notes, and parallel development
 tests. A sanitizer hook-suite timeout remains an unresolved timing concern.
-Finish bounded paste continuations, target-session `send-prefix` routing, and
-`detach-client` before completing the default command definitions.
+Stock paste now retains its original pane and converted bytes through
+backpressure, with cancellation and destination failure handled by the existing
+command continuation. Native paste still returns immediate backpressure. The
+[paste continuation checkpoint](docs/progress.md#paste-continuation-checkpoint)
+records native, real-client, binding, sanitizer, and package evidence.
+
+Before adding further tests, resolve the five-minute analysis rebuild overrun:
+303 of 318 required rebuild steps finished before the limit, and the remaining
+checks completed only in a separate cached continuation. Then finish
+target-session `send-prefix` routing and `detach-client` before completing the
+default command definitions. The complete H4/H5 requirements remain open.
 
 Continue implementation and verification in this order:
 

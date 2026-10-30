@@ -4405,3 +4405,44 @@ Bounded paste and prefix continuations, `detach-client`, canonical default
 definitions, mutable key tables, wider after-hooks, and public hook diagnostics
 remain unfinished. The complete application goal remains active. Raw research
 notes remain uncommitted; nothing was pushed.
+
+## Paste continuation checkpoint
+
+2026-10-29: `1212d9b58` makes stock `paste-buffer` retain its chosen pane and
+converted bytes through input backpressure. The move-only `PanePaste` shares
+selection and admission with native paste methods, which retain immediate
+backpressure errors. Existing command continuations own the wait; each queue
+can retain one bounded 256-KiB paste. Cancellation discards unadmitted bytes,
+and missing or closed destinations fail their group without retargeting.
+
+The initial regression demonstrated rejection before the change. Native tests
+now compare complete payloads through output cursors and cover cancellation,
+buffer replacement/deletion, changed selection, failed destinations, unrelated
+groups, and wrong-server ownership. Unmodified tmux 3.4 and 3.7 clients pass a
+FIFO-driven wait and full-payload digest check while another client progresses.
+Independent review found no production defect; the documentation distinguishes
+the early control guard from admission and eventual PTY delivery.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Native/language/type/format/generation mid loop | PASS | 12.07 |
+| Development CTest | PASS: 514 entries | 13.75 |
+| Analysis rebuild | FAIL: five-minute budget exceeded | 300.27 |
+| Remaining analysis and installed consumers | PASS: cached continuation | 58.11 |
+| Documentation inventory and controlled failures | PASS | 160.56 |
+| Sanitizer build, CTest, and fault probes | PASS: 514 entries | 161.63 |
+| Protocol, terminal, and format fuzzing | PASS | 1.64 |
+| Installed Python and Node consumers | PASS | 69.35 |
+| Independent source build and installed C++ consumer | PASS | 123.75 |
+| GCC and C++26 configure/build/test | PASS: 514 entries each | 244.65 |
+
+Analysis completed 303 of 318 required rebuild steps before its unchanged
+deadline. The preserved failure is separate from the 15-step continuation;
+all 440 sources are now current, but rebuild timing remains unresolved.
+No diagnostics, deadlines, or tests were weakened. The earlier sanitizer timing
+concern also remains recorded; this run passes without diagnostic-only options.
+
+Fix analysis rebuild timing before adding more tests. Prefix continuations,
+`detach-client`, canonical default definitions, mutable key tables, wider
+after-hooks, and public hook diagnostics remain unfinished. The full application
+goal remains active. Raw research notes remain uncommitted; nothing was pushed.
