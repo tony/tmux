@@ -410,6 +410,7 @@ add_library(tmux_cxx_server STATIC
   src/paste_buffer/register_commands.cpp
   src/paste_buffer/register_key_bindings.cpp
   src/paste_buffer/paste_buffer_store.cpp
+  src/paste_buffer/pane_paste.cpp
   src/paste_buffer/operations/set_paste_buffer.cpp
   src/paste_buffer/operations/read_paste_buffer.cpp
   src/paste_buffer/operations/delete_paste_buffer.cpp

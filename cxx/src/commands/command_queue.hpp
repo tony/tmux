@@ -10,7 +10,7 @@ namespace tmux_cxx::commands {
 inline constexpr std::size_t command_queue_item_limit = 256;
 ///< Maximum queued commands, callbacks, events, and ordered errors, including a suspended head.
 inline constexpr std::size_t command_queue_byte_limit = 256U * 1024U;
-///< Maximum retained command, callback, diagnostic, and captured-event payload bytes.
+///< Maximum admitted command, callback, diagnostic, and captured-event payload bytes.
 
 using CommandCallback = std::move_only_function<Result<CommandReply>(CommandInvocation &)>;
 ///< Move-owned queue work with ordinary insertion and suspension, without a stock command identity.

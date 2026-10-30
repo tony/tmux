@@ -1,13 +1,17 @@
 """Prove owned stock-client queues suspend independently and preserve command groups."""
 
 import fcntl
+import hashlib
 import os
+import shlex
 import socket
 import struct
 import subprocess
+import sys
 import termios
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
+from pathlib import Path
 
 import pytest
 import tmux_cxx
@@ -135,6 +139,83 @@ def test_waiting_stock_queue_allows_sibling_progress(server: str, fixture: str) 
             assert resumed.count(b"queue-resumed\n") == 1
             assert b"%error " not in resumed
             assert observer.sessions()[0].name == "after"
+
+
+@pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])
+def test_waiting_stock_paste_resumes_original_buffer(
+    server: str, fixture: str, tmp_path: Path
+) -> None:
+    """PTY readiness resumes captured bytes while another client changes the buffer store."""
+    binary = os.environ[fixture]
+    environment = stock_fixture_environment(binary)
+    endpoint = [binary, "-N", "-f", "/dev/null", "-S", server]
+    release = tmp_path / "read-input"
+    os.mkfifo(release)
+    digest_input = (
+        "import hashlib, sys; "
+        "assert len(sys.stdin.buffer.read(262144)) == 262144; "
+        "print(hashlib.sha256(sys.stdin.buffer.read(262144)).hexdigest(), flush=True); "
+        "sys.stdin.buffer.read(1)"
+    )
+    with (
+        os.fdopen(os.open(release, os.O_RDWR | os.O_NONBLOCK), "wb", buffering=0) as gate,
+        tmux_cxx.ServerConnection(server) as observer,
+    ):
+        session = observer.create_session(
+            "waiting-paste",
+            "stty raw -echo; printf paste-ready; "
+            f"read release < {shlex.quote(str(release))}; "
+            f"exec {shlex.quote(sys.executable)} -c {shlex.quote(digest_input)}",
+        )
+        observer.wait_pane_output(session.pane, b"paste-ready", 500)
+        observer.set_paste_buffer("prefill", b"x" * 262144)
+        observer.paste_buffer_into_pane("prefill", session.pane)
+        selected = b"p" * (262144 - len(b"captured-paste")) + b"captured-paste"
+        original = observer.add_paste_buffer(selected)
+        assert original is not None
+        with subprocess.Popen(
+            [
+                *endpoint,
+                "-C",
+                "paste-buffer",
+                "-t",
+                f"%{session.pane}",
+                ";",
+                "display-message",
+                "-p",
+                "paste-admitted",
+            ],
+            env=environment,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        ) as client:
+            assert client.stdout is not None
+            try:
+                early = read_control_until(client.stdout.fileno(), b"%end ")
+                assert b"%error " not in early and b"paste-admitted" not in early
+                assert client.poll() is None
+                observer.delete_paste_buffer(original.name)
+                observer.add_paste_buffer(b"replacement-paste")
+                assert (
+                    run_stock_command(
+                        endpoint, "display-message", "-p", "sibling-ready", environment=environment
+                    )
+                    == b"sibling-ready\n"
+                )
+                gate.write(b"release\n")
+                output = read_control_until(client.stdout.fileno(), b"paste-admitted\n%end ")
+                remaining, error = client.communicate(timeout=0.85)
+                output += remaining
+                assert client.returncode == 0, error
+                assert output.count(b"paste-admitted\n") == 1 and b"%error " not in output
+                observer.wait_pane_output(
+                    session.pane, hashlib.sha256(selected).hexdigest().encode(), 500
+                )
+            finally:
+                if client.poll() is None:
+                    client.kill()
+                    client.communicate(timeout=0.15)
 
 
 @pytest.mark.parametrize("fixture", ["TMUX_CXX_STOCK_CLIENT", "TMUX_CXX_MODERN_STOCK_CLIENT"])

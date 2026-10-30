@@ -9,6 +9,8 @@ namespace tmux_cxx {
  */
 class PaneProgramInput {
   public:
+    static constexpr std::size_t byte_limit = 256U * 1024U;
+    ///< Maximum undelivered bytes, including terminal replies and admitted pastes.
     /** @brief Admit all bytes or return backpressure before effects; a prior PTY failure closes
      * admission. */
     Result<void> admit(std::string_view bytes);

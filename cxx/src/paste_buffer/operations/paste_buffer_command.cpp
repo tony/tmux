@@ -1,5 +1,7 @@
 #include "paste_buffer_command.hpp"
 
+#include "paste_buffer/pane_paste.hpp"
+
 #include <optional>
 #include <utility>
 
@@ -42,18 +44,31 @@ PasteBufferCommand::read(std::span<const std::string> arguments) {
     return Request{std::move(name), target};
 }
 
-Result<commands::CommandOutcome>
-PasteBufferCommand::execute(commands::CommandInvocation &invocation, Request request) {
+Result<commands::CommandReply> PasteBufferCommand::execute(commands::CommandInvocation &invocation,
+                                                           Request request) {
     const auto target = resolve_pane_target(invocation, request.target);
     if (!target)
         return std::unexpected(target.error());
-    const auto pasted =
-        request.name ? PasteBufferIntoPane::execute(invocation.server,
-                                                    {std::move(*request.name), target->pane.id})
-                     : PasteTopBuffer::execute(invocation.server, {target->pane.id});
-    if (!pasted) {
-        return std::unexpected(pasted.error());
+    auto paste = PanePaste::prepare(invocation.server, target->pane.id, request.name);
+    if (!paste) {
+        return std::unexpected(paste.error());
     }
-    return commands::CommandOutcome{"", commands::ClientContinuation::unchanged};
+    const auto admitted = paste->admit(invocation.server);
+    if (admitted)
+        return commands::CommandReply{commands::CommandOutcome{}};
+    if (admitted.error().code != TmuxErrorCode::backpressure)
+        return std::unexpected(admitted.error());
+    /** @brief Retry only admission of the original paste; permanent destination failures retire the
+     * wait. */
+    auto resume = [paste = std::move(*paste)](commands::CommandInvocation &current) mutable
+        -> Result<std::optional<commands::CommandOutcome>> {
+        const auto result = paste.admit(current.server);
+        if (result)
+            return commands::CommandOutcome{};
+        if (result.error().code == TmuxErrorCode::backpressure)
+            return std::nullopt;
+        return std::unexpected(result.error());
+    };
+    return commands::CommandReply{commands::PendingCommand{std::nullopt, std::move(resume)}};
 }
 } // namespace tmux_cxx

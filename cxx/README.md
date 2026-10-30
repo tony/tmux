@@ -585,7 +585,11 @@ zero, and oversized offsets are rejected before effects.
 
 `paste-buffer [-b name] [-t target-pane]` preserves the caller's target context
 and shared pane selection. Omitting the buffer name selects the newest automatic
-buffer. A full pane input queue rejects the entire paste with backpressure.
+buffer. If pane input is full, the stock command retains the selected bytes and
+pane until capacity returns. Later buffer replacement or selection changes do
+not redirect it. Cancellation discards unadmitted bytes; pane removal or input
+closure fails the waiting group. Native paste methods return backpressure
+immediately. Successful admission can precede PTY delivery.
 
 `resize_pane_to(pane, columns=30, rows=12)` in Python and
 `resizePaneTo(pane, 30, 12)` in Node request pane dimensions in cells and

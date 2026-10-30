@@ -8,7 +8,7 @@
 
 namespace tmux_cxx {
 std::size_t PaneProgramInput::remaining_capacity() const {
-    return 262144 - (queued_bytes_.size() - sent_offset_);
+    return byte_limit - (queued_bytes_.size() - sent_offset_);
 }
 bool PaneProgramInput::delivery_pending() const {
     return !admission_closed_ && sent_offset_ < queued_bytes_.size();

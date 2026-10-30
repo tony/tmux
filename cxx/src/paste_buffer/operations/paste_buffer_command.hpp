@@ -30,9 +30,13 @@ struct PasteBufferCommand {
         ListWindowLinks::description.id,     ListPanes::description.id};
     ///< Native paste operations and execution-time target observations.
     /** @brief Store selection and input conversion shared with pane paste operations. */
-    static constexpr std::array<std::string_view, 5> notes{
-        paste_buffer_name_support, paste_buffer_input_support, paste_buffer_default_support,
+    static constexpr std::array<std::string_view, 6> notes{
+        paste_buffer_name_support,
+        paste_buffer_input_support,
+        paste_buffer_default_support,
         pane_target_support,
+        "paste-buffer retains its selected pane and bytes through input backpressure; "
+        "cancellation discards unadmitted bytes and closed or removed panes fail the wait",
         "paste-buffer accepts an optional buffer name; delete-after, custom separators, raw "
         "paste, and bracketed paste are unsupported"};
     /** @brief Borrowed spellings and the required paste-buffer operation identity. */
@@ -44,9 +48,10 @@ struct PasteBufferCommand {
         .notes = notes};
     /** @brief Parse optional buffer and pane selections without resolving live state. */
     static Result<Request> read(std::span<const std::string> arguments);
-    /** @brief Resolve the destination and admit stored bytes without changing the command target.
+    /** @brief Capture the destination and bytes once, suspending admission through temporary pane
+     * input backpressure.
      */
-    static Result<commands::CommandOutcome> execute(commands::CommandInvocation &invocation,
-                                                    Request request);
+    static Result<commands::CommandReply> execute(commands::CommandInvocation &invocation,
+                                                  Request request);
 };
 } // namespace tmux_cxx

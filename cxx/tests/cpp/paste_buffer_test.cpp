@@ -1,9 +1,13 @@
+#include "commands/command_queue.hpp"
+#include "pane/pane_output_reader.hpp"
 #include "paste_buffer/operations/paste_buffer_command.hpp"
 #include "paste_buffer/operations/set_buffer_command.hpp"
+#include "paste_buffer/pane_paste.hpp"
 #include "paste_buffer/paste_buffer.hpp"
 #include "paste_buffer/paste_buffer_native_codec.hpp"
 #include "paste_buffer/paste_buffer_store.hpp"
 #include "server/api_catalogs.hpp"
+#include "support/pane_output.hpp"
 
 #include <tmux_cxx/server/server.hpp>
 
@@ -15,6 +19,40 @@
 #include <stdexcept>
 
 namespace tmux_cxx {
+namespace {
+/** @brief Collect an exact owned pane-output span while servicing input and output readiness. */
+Result<std::string> read_paste_output(Server &server, PaneOutputCursor cursor,
+                                      std::size_t byte_count) {
+    const auto descriptors = server.pane_pty_descriptors();
+    const auto descriptor =
+        std::ranges::find(descriptors, cursor.pane, &std::pair<PaneId, int>::first);
+    if (descriptor == descriptors.end())
+        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "missing test pane"});
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    std::string bytes;
+    while (std::chrono::steady_clock::now() < deadline) {
+        server.advance_pane_pty_io(cursor.pane);
+        auto chunk = PaneOutputReader::read(server, cursor);
+        if (!chunk)
+            return std::unexpected(chunk.error());
+        bytes += chunk->bytes;
+        cursor = std::move(chunk->next);
+        if (bytes.size() >= byte_count)
+            return bytes;
+        const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(
+                                   deadline - std::chrono::steady_clock::now())
+                                   .count();
+        const auto events =
+            static_cast<short>(POLLIN | (server.pane_pty_write_pending(cursor.pane) ? POLLOUT : 0));
+        pollfd readiness{descriptor->second, events, 0};
+        if (::poll(&readiness, 1, static_cast<int>(std::max<std::int64_t>(0, remaining))) <= 0 ||
+            (readiness.revents & (POLLERR | POLLNVAL)) != 0)
+            break;
+    }
+    return std::unexpected(TmuxError{TmuxErrorCode::timeout, "paste output did not arrive"});
+}
+} // namespace
+
 /** @brief Named paste buffers preserve arbitrary bytes and require explicit deletion. */
 TEST(ServerPasteBuffers, NamedStoragePreservesBytesAndDeletion) {
     Server server;
@@ -238,6 +276,196 @@ TEST(PasteBufferCommands, TargetsPreserveQueuedMembership) {
     const auto stale = named->prepare().execute(invocation);
     ASSERT_FALSE(stale);
     EXPECT_EQ(stale.error().code, TmuxErrorCode::not_found);
+}
+
+/** @brief A full-size waiting paste survives buffer replacement and selection changes while another
+ * command queue progresses. */
+TEST(PasteBufferCommands, BackpressureRetainsSelectedBytesAndPane) {
+    Server server;
+    const auto session =
+        server.create_session("waiting-paste", "stty raw -echo; printf paste-ready; exec /bin/cat");
+    ASSERT_TRUE(session);
+    ASSERT_TRUE(test::await_pane_output(server, session->pane, "paste-ready"));
+    const auto initial_output = PaneOutputReader::tail(server, session->pane);
+    ASSERT_TRUE(initial_output);
+    const auto split =
+        server.split_pane(session->pane, PaneSplitOrientation::left_right, "/bin/cat");
+    ASSERT_TRUE(split);
+    ASSERT_TRUE(server.select_pane(session->pane));
+    const std::string_view drained = "prefill-drained";
+    std::string prefill(paste_buffer_byte_limit, 'x');
+    prefill.replace(prefill.size() - drained.size(), drained.size(), drained);
+    ASSERT_TRUE(server.set_paste_buffer("prefill", prefill));
+    ASSERT_TRUE(server.paste_buffer_into_pane("prefill", session->pane));
+
+    const std::string_view selected = "selected-paste";
+    std::string bytes(paste_buffer_byte_limit, 'p');
+    bytes.replace(bytes.size() - selected.size(), selected.size(), selected);
+    ASSERT_TRUE(server.set_paste_buffer("selected", bytes));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "paste-buffer -b selected; set-buffer -b completed yes");
+    ASSERT_TRUE(list);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(
+        queue.enqueue(*list,
+                      {std::nullopt, commands::CommandTarget{session->id, session->link,
+                                                             session->window, session->pane}},
+                      commands::CommandSource::submitted));
+    const auto fired = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(fired && fired->outcome);
+    EXPECT_TRUE(queue.waiting());
+    EXPECT_FALSE(queue.advance_one(server, &catalog));
+    EXPECT_FALSE(server.read_paste_buffer("completed"));
+
+    const auto independent = commands::CommandList::from_control_text(
+        catalog, "set-buffer -b selected replacement-paste; select-pane -t %" +
+                     std::to_string(split->id.value) + "; delete-buffer -b selected");
+    ASSERT_TRUE(independent);
+    commands::CommandQueue other;
+    ASSERT_TRUE(other.enqueue(*independent, {}, commands::CommandSource::submitted));
+    for (unsigned step = 0; step < 3; ++step) {
+        const auto event = other.advance_one(server, &catalog);
+        ASSERT_TRUE(event && event->outcome);
+    }
+    EXPECT_TRUE(other.empty());
+    EXPECT_EQ(read_paste_output(server, *initial_output, prefill.size()), prefill);
+    const auto paste_output = PaneOutputReader::tail(server, session->pane);
+    ASSERT_TRUE(paste_output);
+    const auto resumed = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(resumed && resumed->outcome);
+    EXPECT_EQ(resumed->kind, commands::CommandQueueEventKind::resumed);
+    const auto completed = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(completed && completed->outcome);
+    EXPECT_TRUE(queue.empty());
+    EXPECT_EQ(server.read_paste_buffer("completed"), "yes");
+    EXPECT_EQ(read_paste_output(server, *paste_output, bytes.size()), bytes);
+    EXPECT_FALSE(server.read_pane_text(split->id)->input_pending);
+    EXPECT_EQ(server.window(session->window)->pane, split->id);
+}
+
+/** @brief Cancelling a waiting queue discards its selected paste and suffix without affecting
+ * admitted input. */
+TEST(PasteBufferCommands, CancellationDiscardsUnadmittedBytes) {
+    Server server;
+    const auto session = server.create_session("cancelled-paste",
+                                               "stty raw -echo; printf paste-ready; exec /bin/cat");
+    ASSERT_TRUE(session);
+    ASSERT_TRUE(test::await_pane_output(server, session->pane, "paste-ready"));
+    const auto initial_output = PaneOutputReader::tail(server, session->pane);
+    ASSERT_TRUE(initial_output);
+    const std::string_view drained = "prefill-drained";
+    std::string prefill(paste_buffer_byte_limit, 'x');
+    prefill.replace(prefill.size() - drained.size(), drained.size(), drained);
+    ASSERT_TRUE(server.set_paste_buffer("prefill", prefill));
+    ASSERT_TRUE(server.paste_buffer_into_pane("prefill", session->pane));
+    ASSERT_TRUE(server.add_paste_buffer("cancelled-bytes"));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "paste-buffer; set-buffer -b skipped yes");
+    ASSERT_TRUE(list);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
+    const auto fired = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(fired && fired->outcome);
+    ASSERT_TRUE(queue.waiting());
+    queue.clear();
+    EXPECT_EQ(read_paste_output(server, *initial_output, prefill.size()), prefill);
+    EXPECT_FALSE(queue.advance_one(server, &catalog));
+    EXPECT_TRUE(queue.empty());
+    EXPECT_FALSE(server.read_paste_buffer("skipped"));
+    EXPECT_FALSE(server.read_pane_text(session->pane)->input_pending);
+}
+
+/** @brief Removing a waiting paste's pane fails only its command group and never selects another
+ * pane. */
+TEST(PasteBufferCommands, RemovedTargetFailsWaitingGroup) {
+    Server server;
+    const auto session = server.create_session("removed-paste", "/bin/cat");
+    const auto other = server.create_session("other-paste", "/bin/cat");
+    ASSERT_TRUE(session && other);
+    ASSERT_TRUE(server.set_paste_buffer("full", std::string(paste_buffer_byte_limit, 'x')));
+    ASSERT_TRUE(server.paste_buffer_into_pane("full", session->pane));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "paste-buffer -b full -t %" + std::to_string(session->pane.value) +
+                     "; set-buffer -b skipped yes");
+    const auto following =
+        commands::CommandList::from_control_text(catalog, "set-buffer -b later yes");
+    ASSERT_TRUE(list && following);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
+    ASSERT_TRUE(queue.enqueue(*following, {}, commands::CommandSource::submitted));
+    const auto fired = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(fired && fired->outcome);
+    ASSERT_TRUE(queue.waiting());
+    ASSERT_TRUE(server.kill_session(session->id));
+    const auto resumed = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(resumed);
+    ASSERT_FALSE(resumed->outcome);
+    EXPECT_EQ(resumed->outcome.error().code, TmuxErrorCode::not_found);
+    EXPECT_FALSE(server.read_paste_buffer("skipped"));
+    const auto completed = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(completed && completed->outcome);
+    EXPECT_TRUE(queue.empty());
+    EXPECT_EQ(server.read_paste_buffer("later"), "yes");
+    EXPECT_FALSE(server.read_pane_text(other->pane)->input_pending);
+}
+
+/** @brief Input closure retires a waiting paste without admitting bytes or running its group
+ * suffix. */
+TEST(PasteBufferCommands, ClosedInputFailsWaitingGroup) {
+    Server server;
+    const auto session = server.create_session("closing-paste", "/bin/true");
+    ASSERT_TRUE(session);
+    ASSERT_TRUE(server.set_paste_buffer("full", std::string(paste_buffer_byte_limit, 'x')));
+    ASSERT_TRUE(server.paste_buffer_into_pane("full", session->pane));
+    const auto &catalog = ServerApiCatalogs::borrow(server).stock_commands;
+    const auto list = commands::CommandList::from_control_text(
+        catalog, "paste-buffer -b full; set-buffer -b skipped yes");
+    ASSERT_TRUE(list);
+    commands::CommandQueue queue;
+    ASSERT_TRUE(queue.enqueue(*list, {}, commands::CommandSource::submitted));
+    const auto fired = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(fired && fired->outcome);
+    ASSERT_TRUE(queue.waiting());
+    const auto descriptors = server.pane_program_readiness_descriptors();
+    ASSERT_EQ(descriptors.size(), 1U);
+    pollfd exited{descriptors.front(), POLLIN, 0};
+    ASSERT_EQ(::poll(&exited, 1, 500), 1);
+    server.advance_pane_pty_io(session->pane);
+    const auto resumed = queue.advance_one(server, &catalog);
+    ASSERT_TRUE(resumed);
+    ASSERT_FALSE(resumed->outcome);
+    EXPECT_EQ(resumed->outcome.error().code, TmuxErrorCode::closed);
+    EXPECT_TRUE(queue.empty());
+    EXPECT_FALSE(server.read_paste_buffer("skipped"));
+}
+
+/** @brief Moving a captured paste leaves one owner that rejects another server and admits its bytes
+ * at most once. */
+TEST(PanePaste, OwnershipPreventsWrongServerAndRepeatedAdmission) {
+    Server server;
+    Server other;
+    const auto session = server.create_session("owner", "/bin/cat");
+    const auto unrelated = other.create_session("unrelated", "/bin/cat");
+    ASSERT_TRUE(session && unrelated);
+    ASSERT_EQ(session->pane, unrelated->pane);
+    ASSERT_TRUE(server.set_paste_buffer("selected", "selected-bytes"));
+    auto prepared = PanePaste::prepare(server, session->pane, "selected");
+    ASSERT_TRUE(prepared);
+    auto paste = std::move(*prepared);
+    const auto transferred = prepared->admit(server);
+    ASSERT_FALSE(transferred);
+    EXPECT_EQ(transferred.error().code, TmuxErrorCode::invalid_argument);
+    const auto wrong_server = paste.admit(other);
+    ASSERT_FALSE(wrong_server);
+    EXPECT_EQ(wrong_server.error().code, TmuxErrorCode::wrong_server);
+    EXPECT_FALSE(other.read_pane_text(unrelated->pane)->input_pending);
+    ASSERT_TRUE(paste.admit(server));
+    const auto repeated = paste.admit(server);
+    ASSERT_FALSE(repeated);
+    EXPECT_EQ(repeated.error().code, TmuxErrorCode::invalid_argument);
 }
 
 /** @brief Paste metadata codecs reject impossible flags, byte counts, revisions, and names. */

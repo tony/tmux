@@ -77,10 +77,22 @@ selection; `send-keys -X` checks mode state and applies its prepared action to
 the same resolved pane.
 
 Paste requests retain buffer selection separately from the unresolved pane.
-Execution resolves the pane once and invokes the shared named or automatic
-paste operation with its concrete identity. Pasting preserves the caller's
-default and shared selection. Input admission remains atomic; backpressure
-rejects the whole paste before delivering bytes.
+Execution resolves the pane once. The shared `PanePaste` value captures its
+server identity, concrete pane, and converted buffer bytes. Pasting preserves
+the caller's default and shared selection. Native paste methods return
+backpressure immediately; the stock command retains the value and retries
+admission after readiness. Buffer replacement, deletion, and later selection
+changes cannot alter a waiting paste. Pane removal or closed input fails its
+group; cancellation discards unadmitted bytes. Admission is atomic and can
+precede PTY delivery. As with `wait-for`, the initial control guard can precede
+continuation completion; the remaining commands in its group run only after
+admission.
+
+Only the queue head can suspend. A waiting paste therefore retains at most
+256 KiB beyond the queue's separately bounded admitted command payload and
+fixed ownership metadata. A compile-time check keeps this paste bound within
+the pane input capacity. Other continuation resources, including source-file
+acquisition and diagnostics, retain their own component limits.
 
 These pane adapters retain `PaneTarget` values: exact identities or signed
 `PaneOffset` values. `:.+[N]` and `:.-[N]` use the resolved window's active pane,

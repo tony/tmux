@@ -1,20 +1,13 @@
 #include <tmux_cxx/paste_buffer/operations/paste_top_buffer.hpp>
+#include <tmux_cxx/server/server.hpp>
 
-#include "pane/pane.hpp"
+#include "paste_buffer/pane_paste.hpp"
 #include "protocol/native/framing.hpp"
-#include "server/state.hpp"
 
 namespace tmux_cxx {
 Result<void> Server::paste_top_buffer(PaneId pane_id) {
-    const auto pane = state_->panes.find(pane_id);
-    if (pane == state_->panes.end()) {
-        return std::unexpected(TmuxError{TmuxErrorCode::not_found, "pane no longer exists"});
-    }
-    if (pane->second->pty.get() < 0 || !pane->second->program_input.accepting_input()) {
-        return std::unexpected(TmuxError{TmuxErrorCode::closed, "pane program input is closed"});
-    }
-    const auto *buffer = state_->paste_buffer_store.top();
-    return buffer == nullptr ? Result<void>{} : paste_buffer_into_pane(buffer->name, pane_id);
+    auto paste = PanePaste::prepare(*this, pane_id, std::nullopt);
+    return paste ? paste->admit(*this) : Result<void>{std::unexpected(paste.error())};
 }
 
 PasteTopBuffer::Request PasteTopBuffer::read(protocol::native::NativePayloadReader &reader) {
