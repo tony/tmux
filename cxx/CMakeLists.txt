@@ -691,6 +691,8 @@ if(BUILD_TESTING)
     tests/cpp/pane_program_test.cpp tests/cpp/pane_pty_io_test.cpp tests/cpp/client_test.cpp
     tests/cpp/client_prompt_test.cpp
     tests/cpp/prompt_client_selection_test.cpp
+    tests/cpp/command_prompt_test.cpp tests/cpp/window_key_commands_test.cpp
+    tests/cpp/client_command_output_test.cpp
     tests/cpp/client_key_queue_test.cpp
     tests/cpp/prompt_edit_test.cpp
     tests/cpp/paste_buffer_test.cpp)
