@@ -4548,3 +4548,56 @@ final product checks used unchanged implementation inputs. Resume
 remaining after-hooks, client-sensitive mode dispatch, H4/H5, and full tmux
 compatibility remain unfinished. Raw research remains uncommitted. Nothing
 was pushed.
+
+## Stock detach command checkpoint
+
+2026-10-30. Stock `detach-client [-a] [-s target-session]` and its `detach`
+alias use an entity-owned command declaration and the typed
+`RequestClientDetach` action. Selection prefers the invoking attachment, then
+live session and client activity. Session targeting takes precedence over
+`-a`; every form requires an attached default client.
+
+Pending departure retains caller targets and the original session name through
+repeated requests, ready continuations, and later attachment commands. New
+keyboard and control input stops. Bounded command passes settle ready work
+before terminal restoration and the existing departure handshake; unresolved
+waits are cancelled. Native detachment reports restoration errors directly.
+Sustained commands from other clients can postpone departure. `-t`, `-P`, `-E`,
+and read-only attachments remain unsupported.
+
+Native and real tmux 3.4/3.7 tests cover selection, cross-client wait chains,
+queued targets, input rejection, session persistence, and terminal restoration.
+Independent review has no remaining findings. A separate fixture correction
+waits for actual PTY EOF: child exit followed by one read can exhaust the
+64 KiB I/O budget before closure. Paste and send-prefix assertions retain
+their closed-error and group-cancellation checks with the existing deadline.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Native/language/type/format/generation mid loop | PASS | 14.89 |
+| Development CTest | PASS: 532 entries | 12.21 |
+| Complete analysis coverage and installed consumers | PASS | 6.33 |
+| Documentation inventory and controlled failures | PASS | 162.04 |
+| Sanitizer build, CTest, and fault probes | PASS: 532 entries | 50.16 |
+| Protocol, terminal, and format fuzzing | PASS | 1.54 |
+| Installed Python and Node consumers | PASS | 65.36 |
+| Independent source build and installed C++ consumer | PASS | 121.37 |
+| GCC and C++26 configure/build/test | PASS: 532 entries each | 271.29 |
+| No-op development build | PASS | 0.08 |
+
+GCC exposed an out-of-order designated initializer before the final matrix;
+the declaration now follows member order. One development hook-reference run
+timed out while recorded CPU pressure rose from 30% to 51%. Its diagnostic
+passed 22 cases in 1.75 seconds, with a 0.20-second slowest case; the complete
+suite then passed within unchanged bounds. This does not qualify timing under
+sustained host contention. A 100-iteration closure diagnostic exceeded its
+10-second cap after 58 completed iterations; the bounded ten-iteration
+confirmation passed. Failed attempts remain recorded separately.
+
+Final checks used identical implementation inputs. Analysis covers 452
+translation units and three precompiled-header sources; cold analysis timing
+was not remeasured. Evidence and input hashes are retained under
+`_build/recovery-20261029/detach-verified-*`, with earlier failures under
+`detach-*` and `closure-*`. Continue with canonical default command definitions
+and mutable key tables. Remaining after-hooks, H4/H5, and full tmux compatibility
+remain unfinished. Raw research remains uncommitted. Nothing was pushed.

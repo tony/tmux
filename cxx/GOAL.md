@@ -263,7 +263,7 @@ gates pass. The [copy-target checkpoint](docs/progress.md#copy-command-target-ch
 records this prerequisite. `send-prefix` now uses the target session's configured
 prefix and registered copy-mode keys before program input. Its bounded
 continuation retains the original byte, pane, and server identity. Default
-conversion still needs `detach-client`.
+command definitions remain unfinished.
 
 `resize-pane`, `next-layout`, `previous-layout`, and `select-layout` now
 accept omitted targets through shared live default lookup. Resize adjustments
@@ -312,9 +312,17 @@ client-command tests by responsibility. Cases, assertions, analyzer settings,
 and production behavior are unchanged. The
 [send-prefix checkpoint](docs/progress.md#send-prefix-command-checkpoint)
 records target-session routing, retained input, bounded compatibility discovery,
-independent review, and passing product gates. Continue with `detach-client`
-before completing the default command definitions. `after-send-prefix` and the
-complete H4/H5 requirements remain open.
+independent review, and passing product gates.
+
+Stock `detach-client` now registers a typed client action that retains caller
+targets through ready command tails and completes through native detachment.
+Real tmux 3.4/3.7 comparisons, independent review, both compiler presets, and
+all configured product gates pass. The
+[stock-detach checkpoint](docs/progress.md#stock-detach-command-checkpoint)
+records the PTY closure fixture correction and retained verification failures.
+Sustained command traffic can postpone departure; that documented scheduling
+limit remains open. Continue with canonical default command definitions.
+`after-send-prefix` and the complete H4/H5 requirements remain unfinished.
 
 Continue implementation and verification in this order:
 
