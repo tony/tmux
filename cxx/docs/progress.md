@@ -4496,3 +4496,55 @@ The final checks used identical tracked inputs. Evidence is retained under
 `prompt-test-boundary-20261029/`. Independent review found no remaining issue.
 Resume `send-prefix` and `detach-client`; H4, H5, and the complete application
 remain unfinished. Raw research remains uncommitted. Nothing was pushed.
+
+## Send-prefix command checkpoint
+
+2026-10-29. Stock `send-prefix` selects the target session's primary or secondary
+prefix at execution. Omitted and relative targets preserve queued membership;
+explicit pane identities use activity among containing sessions. Active copy
+modes invoke their registered key table. Program-input pressure retains one
+byte, its pane, and server identity without repeating target or mode lookup.
+Cancellation, deletion, closed input, and wrong-server resumption preserve
+their distinct outcomes. Clientless mode commands use an existing insertion
+owner; stale clients reject before child admission.
+
+A separate protocol fix groups complete command syntax lines within native
+note bounds, sharing the existing key-description grouping. The full-catalog
+test exposed the report-entry overflow before this fix. Round trips preserve
+every canonical syntax, command spelling, and support note across both
+profiles and all three connection modes. Codec bounds remain unchanged.
+
+Native tests cover mode routing, session activity, disabled prefixes, syntax
+rejection, backpressure, cancellation, and destination failure. Owned tmux 3.4
+and 3.7 comparisons verify shared-session selection, queued membership, and
+the primary/secondary bytes delivered through PTYs. Cursor-based test output
+collection is shared with paste continuations. Independent review identified
+a missing stale-client insertion assertion; the corrected test exercises an
+active queue owner and proves no child admission. Final review has no findings.
+
+| Check | Result | Whole-command seconds |
+|---|---|---:|
+| Native/language/type/format/generation mid loop | PASS | 13.25 |
+| Development CTest | PASS: 523 entries | 12.05 |
+| Complete analysis coverage and installed consumers | PASS | 187.54 |
+| Documentation with uncached compiler inventory and failure probes | PASS | 184.88 |
+| Sanitizer build, CTest, and fault probes | PASS: 523 entries | 206.69 |
+| Protocol, terminal, and format fuzzing | PASS | 1.89 |
+| Installed Python and Node consumers | PASS | 129.87 |
+| Independent source build and installed C++ consumer | PASS | 192.36 |
+| GCC and C++26 configure/build/test | PASS: 523 entries each | 275.62 |
+| No-op development build | PASS | 0.12 |
+
+The concurrent documentation attempt exceeded 300 seconds during its failure
+probes. The final run rebuilt the compiler inventory without competing builds
+and passed under the unchanged limit. Retain serial scheduling for that gate.
+Analysis audited 449 translation units and three precompiled-header sources;
+cold analysis timing was not remeasured for this increment.
+
+Evidence is retained under `_build/recovery-20261029/send-prefix-*`, including
+failed attempts and hashes of validated source, test, and build inputs. All
+final product checks used unchanged implementation inputs. Resume
+`detach-client`, canonical default bindings, and mutable key tables. The
+remaining after-hooks, client-sensitive mode dispatch, H4/H5, and full tmux
+compatibility remain unfinished. Raw research remains uncommitted. Nothing
+was pushed.

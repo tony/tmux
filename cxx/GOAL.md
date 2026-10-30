@@ -253,18 +253,17 @@ pane, and otherwise uses attachment then session activity. Native requests
 still require pane identities; command arguments remain unchanged. Real tmux
 3.4/3.7 comparisons, independent review, and all configured gates pass. The
 [pane-target checkpoint](docs/progress.md#omitted-pane-target-checkpoint)
-records this prerequisite. Omitted targets in the remaining default commands
-and `send-prefix` still precede the complete default-command conversion.
+records this prerequisite; canonical default-command conversion remains open.
 
 `copy-mode` and `send-keys -X` now accept omitted targets through the same pane
 resolver. `CopyModeAction` retains a validated factory and count independently
 of the pane selected at execution; reuse preserves caller context and shared
 selection. Real tmux 3.4/3.7 comparisons, independent review, and all configured
 gates pass. The [copy-target checkpoint](docs/progress.md#copy-command-target-checkpoint)
-records this prerequisite. Default conversion also needs `detach-client` and
-bounded continuation ownership for prefix backpressure. `send-prefix`
-must use the target session's configured prefix and honor active copy-mode
-key routing before program input.
+records this prerequisite. `send-prefix` now uses the target session's configured
+prefix and registered copy-mode keys before program input. Its bounded
+continuation retains the original byte, pane, and server identity. Default
+conversion still needs `detach-client`.
 
 `resize-pane`, `next-layout`, `previous-layout`, and `select-layout` now
 accept omitted targets through shared live default lookup. Resize adjustments
@@ -310,9 +309,12 @@ records native, real-client, binding, sanitizer, and package evidence.
 The [command test boundary checkpoint](docs/progress.md#command-test-boundary-checkpoint)
 records complete cold analysis within five minutes after separating target and
 client-command tests by responsibility. Cases, assertions, analyzer settings,
-and production behavior are unchanged. Continue with target-session
-`send-prefix` routing and `detach-client` before completing the default command
-definitions. The complete H4/H5 requirements remain open.
+and production behavior are unchanged. The
+[send-prefix checkpoint](docs/progress.md#send-prefix-command-checkpoint)
+records target-session routing, retained input, bounded compatibility discovery,
+independent review, and passing product gates. Continue with `detach-client`
+before completing the default command definitions. `after-send-prefix` and the
+complete H4/H5 requirements remain open.
 
 Continue implementation and verification in this order:
 
@@ -321,6 +323,8 @@ Continue implementation and verification in this order:
 2. Mutable table ownership: atomic replacement/removal, retained definitions,
    same-name recreation, root removal, bounded snapshots, and stale client IDs.
    Prove startup binding replacement precedes already-admitted key lookup.
+   Resolve fallback target clients for client-sensitive mode bindings and declare
+   release-specific read-only-client behavior before exposing those commands.
 3. Stock adapters and generated Python/Node interfaces: prove prefix, root,
    both copy-mode tables, custom-table selection, self-rebinding, and waiting
    definitions through the shared C++ server and installed products.
