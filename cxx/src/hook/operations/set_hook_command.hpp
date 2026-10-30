@@ -47,11 +47,11 @@ struct SetHookCommand {
                                            ReadWindowZoom::description.id,
                                            ReadPaneStatus::description.id};
     ///< Assignment, inspection, and target prerequisites validated before command publication.
-    static constexpr std::array<std::string_view, 6> notes{
-        "set-hook supports registered entity events, after-rename-session, and "
-        "after-select-window; "
-        "-R inserts existing members without changing assignments; other command after-hooks "
-        "and user hook assignments are unsupported",
+    static constexpr std::array<std::string_view, 7> notes{
+        "set-hook assigns registered entity events and command after-hooks; unregistered "
+        "assignments are rejected; -R inserts existing members without changing assignments",
+        "hook bodies use registered command groups and may suspend on source-file acquisition; "
+        "clientless wait-for waits and locks are rejected; asynchronous jobs remain unsupported",
         "hook targets support exact session names/$ids, session:window[.pane] indices, @window, "
         "%pane, and the queued current target; declaration scope controls irrelevant -w/-p flags",
         "hook indices are 0..2147483647; each owner retains at most 128 names, 256 members, "

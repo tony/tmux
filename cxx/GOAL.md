@@ -292,9 +292,8 @@ workers passes in 269.28 seconds under the 300-second budget. The
 [sanitizer checkpoint](docs/progress.md#sanitizer-build-checkpoint)
 records 508 passing CTest entries, deliberate fault probes, and earlier failed
 runs. Application code is unchanged. Resume the H4 prerequisites below;
-dependable cold-analysis headroom remains unproven. Reconcile stale central and
-command-owned hook-limit prose with registered behavior before extending
-compatibility claims.
+dependable cold-analysis headroom remains unproven. Registered commands describe
+hook support without duplicating the supported hook-name list.
 
 Continue implementation and verification in this order:
 

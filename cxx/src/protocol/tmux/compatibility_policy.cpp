@@ -47,14 +47,6 @@ StockConnectionCompatibility TmuxCompatibilityPolicy::assess(const TmuxProtocolP
         "named layouts follow tmux 3.7 geometry; tmux 3.4 residual allocation to the final "
         "pane in even layouts and secondary main-layout strips is not reproduced; "
         "cycling uses all seven modern presets instead of the five-preset 3.4 order");
-    report.limitations.push_back(
-        "hooks support registered entity events, after-rename-session, after-select-window, "
-        "literal command bodies, "
-        "and asynchronous source-file acquisition; clientless wait-for waits and locks, other "
-        "command after-hooks, "
-        "explicit firing and asynchronous jobs remain unsupported");
-    report.limitations.push_back(
-        "show-hooks retains entered argument order instead of normalizing command flags");
     if (mode == ConnectionMode::command) {
         report.tier = SupportTier::general;
         report.support = CapabilitySupport::limited;
