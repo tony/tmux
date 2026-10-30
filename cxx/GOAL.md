@@ -391,11 +391,14 @@ tmux 3.4/3.7 comparisons, and all configured gates pass. The
 records retained targets, self-replacement, ordering, and the reference-test
 partition that preserves coverage within existing deadlines.
 
-Continue H4 with original CLI arguments and resumed hook execution, preserving
-each command's general after-hook flag or conditional insertion as support grows.
-Local session creation still submits normalized final options; original CLI
-flag occurrences need separate preservation before claiming exact hook-argument
-parity. Then prove automatic
+Local session creation now preserves original CLI flag occurrences and omitted
+commands after shared validation. Real C++ and tmux 3.4/3.7 detached creation,
+C++ terminal startup, independent review, and all configured gates pass; the
+[CLI creation checkpoint](docs/progress.md#cli-creation-argument-checkpoint)
+records the argument regressions and full verification scope.
+
+Continue H4 with resumed hook execution, preserving each command's general
+after-hook flag or conditional insertion as support grows. Prove automatic
 suppression, server-queue suppression, and explicit firing through resumed key
 and hook continuations. H5 remains separate required work.
 Broader read-target parity remains open: partial missing display targets still

@@ -234,7 +234,8 @@ against the created session or window and its initial pane.
 Detached creation preserves caller defaults and attachment. Successful
 attachment or window selection updates caller defaults. Grouped flags and
 repeated values retain the same hook formats, and local `new-session` uses the
-same flag grammar.
+same flag grammar. The CLI preserves every flag occurrence and an omitted
+command, so hooks observe the supplied arguments while the server applies defaults.
 
 `bind-key`, `list-keys`, `unbind-key`, `set-buffer`, and `list-sessions` run
 their corresponding `after-*` hooks after successful commands, including

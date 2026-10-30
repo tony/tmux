@@ -5163,3 +5163,45 @@ in `_build/recovery-20261030/assignment-hooks-*`.
 Original CLI flag occurrences, resumed hook suppression and explicit firing,
 H5 binding diagnostics, wider target/option support, and full tmux compatibility
 remain open. Raw research stays uncommitted. Nothing was pushed.
+
+## CLI creation argument checkpoint
+
+Local `new-session`, its `new` alias, and bare startup preserve the supplied
+arguments after shared validation. The CLI request owns those arguments and
+the detached choice; the server supplies omitted defaults. Repeated flags keep
+their hook values, and an omitted command does not invent `hook_argument_0`.
+Both process roles still validate wire capacity before connection or startup.
+
+Owned comparisons exercise detached creation against the C++ server and tmux
+3.4/3.7. C++ PTY tests cover attached and bare creation, shell input, detachment,
+terminal restoration, and persistent sessions. The repeated-name regressions
+failed before the change. A separate omission probe compares the retained
+pre-change GCC client with the corrected client: only the earlier client
+reports `/bin/sh` as a supplied argument. Independent review found no
+correctness issues; attached creation against stock servers remains outside
+this new regression coverage.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Development build | PASS | 1.88 |
+| Focused native CLI and real-client checks | PASS | 1.30 |
+| Native/language/type/format/generation mid loop | PASS | 13.97 |
+| Development CTest | PASS: 572 entries | 16.36 |
+| Analysis and installed C++ consumers | PASS | 6.53 |
+| Documentation inventory and controlled negatives | PASS | 188.40 |
+| Sanitizer build, CTest, and fault probes | PASS: 572 entries | 61.70 |
+| Protocol, terminal, and format fuzzing | PASS | 1.55 |
+| Installed Python and Node consumers | PASS | 81.69 |
+| Independent source build and installed C++ consumer | PASS | 135.87 |
+| GCC/C++26 configure, build, and tests | PASS: 572 entries each | 63.13 |
+| Development/GCC/C++26 no-op builds | PASS | 0.09 / 0.08 / 0.09 |
+
+Timings include each command's startup. Expensive checks ran sequentially;
+compiler builds were incremental, and the complete combined matrix retained
+its 300-second budget. Normal development uses C++23 without precompiled
+headers, with both bindings enabled. All 1,055 recorded inputs remain unchanged;
+final goal/progress edits are outside those inputs. Evidence and negative
+controls remain in `_build/recovery-20261030/cli-hook-arguments-*`.
+
+Resumed hook suppression and explicit firing, H5 binding diagnostics, wider
+target/option support, and full tmux compatibility remain open.

@@ -118,6 +118,51 @@ def client_marker(master: int, client: subprocess.Popen[bytes], marker: bytes) -
         raise AssertionError(f"{failure}; client stderr: {client.stderr.read()!r}") from None
 
 
+@pytest.mark.parametrize("target", ["cxx", "3.4", "3.7"])
+def test_cpp_new_session_preserves_hook_arguments(
+    tmp_path_factory: pytest.TempPathFactory, target: str
+) -> None:
+    """Preserve repeated creation flags and omitted commands across both stock wire profiles."""
+    socket = tmp_path_factory.mktemp("cli-new") / "socket"
+    with terminal_server(socket, target) as (endpoint, profile, _):
+        environment = stock_fixture_environment(endpoint[0])
+        run_stock_command(
+            endpoint, "new-session", "-d", "-sseed", "/bin/cat", environment=environment
+        )
+        run_stock_command(
+            endpoint,
+            "set-hook",
+            "-g",
+            "after-new-session",
+            "display-message -p 'hook:#{session_name}:#{hook_flag_d}:"
+            "#{hook_flag_s_0},#{hook_flag_s_1}:#{hook_argument_0}'",
+            environment=environment,
+        )
+        candidate = [os.environ["TMUX_CXX_DAEMON"], "--socket", endpoint[-1], "-N"]
+        if profile is not None:
+            candidate.extend(["--profile", profile])
+        for client, client_environment in (
+            (endpoint, environment),
+            (candidate, fixture_environment()),
+        ):
+            for name, arguments, expected in (
+                (
+                    "repeated",
+                    ("new", "-ddsignored", "-srepeated", "--", "/bin/cat"),
+                    b"hook:repeated:1:ignored,repeated:/bin/cat\n",
+                ),
+                (
+                    "omitted",
+                    ("new-session", "-d", "-somitted"),
+                    b"hook:omitted:1:omitted,:\n",
+                ),
+            ):
+                assert run_stock_command(client, *arguments, environment=client_environment) == (
+                    expected
+                )
+                run_stock_command(endpoint, "kill-session", "-t", name, environment=environment)
+
+
 def test_termination_before_ready_waits_for_terminal_release(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> None:

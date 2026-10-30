@@ -231,6 +231,9 @@ and execution use the created target, while detached creation preserves caller
 defaults. Native tests and real references cover detached and attached creation,
 window selection, repeated flags, initial failures, and nested suppression.
 Native tests also preserve the created target through later selection changes.
+Local CLI argument preservation references `client.c` command packing and
+`cmd-queue.c` hook formats at those revisions. Real C++ and stock servers verify
+repeated flags and omitted commands; PTY tests cover attached and bare creation.
 
 Relative pane offsets reference `cmd_find_get_pane_with_window` in `cmd-find.c`
 and `window_pane_next_by_number`/`window_pane_previous_by_number` in `window.c`

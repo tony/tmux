@@ -197,6 +197,42 @@ def test_bare_startup_and_new_keep_numeric_sessions_on_one_server(
     assert (workspace.root / "stock-unused/socket").read_bytes() == b"stock namespace sentinel"
 
 
+def test_attached_creation_retains_original_hook_arguments(
+    startup_workspace: StartupWorkspace,
+) -> None:
+    """Keep repeated names and omitted operands visible to hooks through real terminal startup."""
+    workspace = startup_workspace
+    seeded = workspace.run("new-session", "-d", "-sseed", "/bin/cat")
+    assert seeded.returncode == 0, seeded.stderr
+    with tmux_cxx.ServerConnection(str(workspace.endpoint)) as observer:
+        seed_window = observer.sessions()[0].window
+        observer.set_hook(
+            tmux_cxx.GlobalSessionHooks(),
+            "after-new-session",
+            "rename-window -t seed:0 '#{hook_flag_d}|#{hook_flag_s_0}|#{hook_flag_s_1}|"
+            "#{hook_argument_0}'; wait-for -S cli-created",
+        )
+        for arguments, expected in (
+            (("new", "-signored", "-sattached", "/bin/sh"), "|ignored|attached|/bin/sh"),
+            ((), "|||"),
+        ):
+            before = {session.id for session in observer.sessions()}
+            with startup_terminal(workspace, *arguments) as (master, client):
+                observer.wait_for_signal("cli-created", 500)
+                created = [session for session in observer.sessions() if session.id not in before]
+                assert len(created) == 1
+                session = created[0]
+                assert observer.window(seed_window).name == expected
+                assert [client.session for client in observer.clients() if client.identified] == [
+                    session.id
+                ]
+                os.write(master, b"stty -echo; printf '%s-%s\\n' CLI READY\n")
+                client_marker(master, client, b"CLI-READY")
+                os.write(master, b"\x02d")
+                assert client.wait(timeout=0.75) == 0
+            assert session.id in {current.id for current in observer.sessions()}
+
+
 def test_last_shell_exit_retires_launched_daemon_after_final_connection(
     startup_workspace: StartupWorkspace,
 ) -> None:

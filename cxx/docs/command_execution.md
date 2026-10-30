@@ -532,7 +532,10 @@ attachment or window selection updates caller defaults; detached creation
 preserves them. Later selection changes do not replace the retained hook target.
 Initial errors select no hook. Shared flag parsing retains grouped flags,
 repeated names and targets, and the literal shell command for hook formats.
-Local session creation uses the same declarations and validation.
+Local session creation uses the same declarations and validation, then sends
+the original arguments through the selected stock wire profile. Repeated flags
+retain every value, and an omitted command leaves `hook_argument_0` absent.
+The server supplies its creation defaults without adding synthetic hook arguments.
 
 Default prefix-`n`, prefix-`p`, and digit bindings admit these registered commands
 through `ClientCommandQueue`. Navigation supplies no target flag; digits supply
