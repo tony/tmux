@@ -831,12 +831,17 @@ if(BUILD_TESTING)
     add_test(NAME python-stock-hooks COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-hooks" -m "not slow"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_hook_commands.py")
-    add_test(NAME python-stock-hook-reference COMMAND "${Python_EXECUTABLE}" -m pytest -q
-      --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-href" -m "slow"
-      "${CMAKE_SOURCE_DIR}/tests/compat/test_hook_commands.py")
-    set_tests_properties(python-stock-hook-reference PROPERTIES
-      ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
-      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    # Partition real hook comparisons by stock release within each five-second deadline.
+    function(tmux_cxx_add_hook_reference_test name selection)
+      add_test(NAME "python-hook-reference-${name}" COMMAND "${Python_EXECUTABLE}" -m pytest -q
+        --basetemp "${CMAKE_BINARY_DIR}/test_tmp/ph-${name}" -m slow -k "${selection}"
+        "${CMAKE_SOURCE_DIR}/tests/compat/test_hook_commands.py")
+      set_tests_properties("python-hook-reference-${name}" PROPERTIES
+        ENVIRONMENT "${test_environment}" TIMEOUT 5 LABELS "outer"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    endfunction()
+    tmux_cxx_add_hook_reference_test(legacy "not TMUX_CXX_MODERN_STOCK_CLIENT")
+    tmux_cxx_add_hook_reference_test(modern "TMUX_CXX_MODERN_STOCK_CLIENT")
     add_test(NAME python-stock-source-files COMMAND "${Python_EXECUTABLE}" -m pytest -q
       --basetemp "${CMAKE_BINARY_DIR}/test_tmp/py-source"
       "${CMAKE_SOURCE_DIR}/tests/compat/test_stock_source_files.py")
