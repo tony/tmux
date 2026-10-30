@@ -24,6 +24,19 @@ void append_unique(StockConnectionCompatibility &report, std::string_view note) 
         report.limitations.emplace_back(note);
 }
 
+/** @brief Group complete catalog lines within a native note's byte bound without truncating
+ * discovery. */
+void append_catalog_line(StockConnectionCompatibility &report, std::string &note,
+                         std::string_view line) {
+    if (!note.empty() && note.size() + 1 + line.size() > native::compatibility_note_byte_limit) {
+        append_unique(report, note);
+        note.clear();
+    }
+    if (!note.empty())
+        note.push_back('\n');
+    note += line;
+}
+
 /** @brief Render every unsigned key component without locale or signed conversion. */
 std::string hexadecimal(std::uint32_t value) {
     std::array<char, 8> digits{};
@@ -101,11 +114,15 @@ assess_accepted_client_compatibility(const TmuxProtocolProfile &profile, Connect
     report.commands = commands.spellings();
     append_unique(report, commands::command_list_support);
     append_unique(report, commands::command_text_support);
+    std::string command_notes;
     for (const auto &description : commands.descriptions()) {
-        append_unique(report, "supported syntax: " + std::string(description.syntax));
+        append_catalog_line(report, command_notes,
+                            "supported syntax: " + std::string(description.syntax));
         for (const auto note : description.notes)
             append_unique(report, note);
     }
+    if (!command_notes.empty())
+        append_unique(report, command_notes);
     if (mode == ConnectionMode::interactive) {
         append_unique(report, client_view_support);
         append_unique(report, window_size_support);
@@ -119,14 +136,7 @@ assess_accepted_client_compatibility(const TmuxProtocolProfile &profile, Connect
                 const auto binding = "key " + std::string(description.table) + " " +
                                      key_name(description.key) + ": " +
                                      std::string(description.command);
-                if (!key_notes.empty() &&
-                    key_notes.size() + 1 + binding.size() > native::compatibility_note_byte_limit) {
-                    append_unique(report, key_notes);
-                    key_notes.clear();
-                }
-                if (!key_notes.empty())
-                    key_notes.push_back('\n');
-                key_notes += binding;
+                append_catalog_line(report, key_notes, binding);
                 for (const auto note : description.notes)
                     append_unique(report, note);
             });

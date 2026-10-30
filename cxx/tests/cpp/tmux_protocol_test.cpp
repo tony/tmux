@@ -94,6 +94,7 @@ TEST(TmuxProtocol, AcceptedFullCatalogFitsNativeReport) {
             SCOPED_TRACE(static_cast<int>(mode));
             const auto report = assess_accepted_client_compatibility(
                 profile, mode, catalogs->stock_commands, catalogs->key_tables);
+            SCOPED_TRACE(report.limitations.size());
             native::NativePayloadWriter writer;
             ASSERT_NO_THROW(writer.stock_compatibility(report));
             EXPECT_LE(writer.bytes.size(), native::max_payload);
@@ -102,6 +103,13 @@ TEST(TmuxProtocol, AcceptedFullCatalogFitsNativeReport) {
             EXPECT_TRUE(reader.finished());
             EXPECT_EQ(decoded.commands, report.commands);
             EXPECT_EQ(decoded.limitations, report.limitations);
+            std::string notes;
+            for (const auto &note : decoded.limitations)
+                notes += note + '\n';
+            for (const auto &command : catalogs->stock_commands.descriptions())
+                EXPECT_NE(notes.find("supported syntax: " + std::string(command.syntax) + '\n'),
+                          std::string::npos)
+                    << command.name;
         }
     }
 }
