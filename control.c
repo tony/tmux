@@ -664,6 +664,13 @@ control_write_output(struct client *c, struct window_pane *wp)
 
 ignore:
 	log_debug("%s: %s: ignoring pane %%%u", __func__, c->name, wp->id);
+
+	/*
+	 * Blocks still queued describe data before the offsets we are about to
+	 * skip, so drop them first or control_append_data would later find
+	 * less data than a block claims.
+	 */
+	control_discard_pane(c, cp);
 	window_pane_update_used_data(wp, &cp->offset, SIZE_MAX);
 	window_pane_update_used_data(wp, &cp->queued, SIZE_MAX);
 }
