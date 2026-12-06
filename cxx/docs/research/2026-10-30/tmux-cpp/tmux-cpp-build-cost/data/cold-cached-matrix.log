@@ -1,0 +1,22 @@
+$ .venv/bin/python docs/research/2026-10-30/tmux-cpp/tmux-cpp-build-cost/data/measure_cached_matrix.py
+exit: 0
+started: 2026-10-30T12:52:35Z
+wall_seconds: 273.334
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.14.6
+
+--- stdout ---
+Starting gcc-configure
+Completed gcc-configure: wall 2.986s; 0 compiler commands, CPU 0.000s; launcher CPU 0.000s
+Starting gcc-build
+Completed gcc-build: wall 140.390s; 482 compiler commands, CPU 533.469s; launcher CPU 10.085s
+Starting gcc-test
+Completed gcc-test: wall 28.687s; 0 compiler commands, CPU 0.000s; launcher CPU 0.000s
+Starting cxx26-configure
+Completed cxx26-configure: wall 4.442s; 0 compiler commands, CPU 0.000s; launcher CPU 0.000s
+Starting cxx26-build
+Completed cxx26-build: wall 70.664s; 482 compiler commands, CPU 263.368s; launcher CPU 9.920s
+Starting cxx26-test
+Completed cxx26-test: wall 25.999s; 0 compiler commands, CPU 0.000s; launcher CPU 0.000s
+Complete diagnostic elapsed 273.283s; benchmark only, normal 300-second gate unchanged.
+
+--- stderr ---

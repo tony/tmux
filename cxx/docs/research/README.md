@@ -89,3 +89,23 @@ The median syntax-only compile took 0.167 seconds for the baseline and
 1.324 seconds with the header in this study. Whole-project build cost and
 runtime throughput remain unmeasured.
 [Compiler observations](2026-10-29/tmux-cpp/stdexec/data/probes-corrected.log)
+
+## Where the build and analyzer spent time
+
+| Experiment | Observation | Scope |
+| --- | --- | --- |
+| Reduce the state header’s client and pane dependencies | Median compiler CPU fell from 2.229 to 1.727 seconds. Analyzer CPU fell from 2.919 to 2.710 seconds, with overlapping ranges. | Three paired measurements of one window-selection operation. [Medians and ranges](2026-10-16/tmux-cpp/server-state-header-dependencies/data/comparison.json) |
+| Split terminal state and history tests | Combined median CPU was 37.21 seconds before and 36.86 after. All 23 tests and 20 distinct diagnostics were preserved. | One subsequent cold analysis finished in 292.63 seconds against a 300-second budget. The margin was 7.37 seconds. [Paired measurements](2026-10-16/tmux-cpp/analysis-phase-costs/data/terminal-test-boundary.log) · [Cold run](2026-10-16/tmux-cpp/analysis-phase-costs/data/terminal-boundary-checkpoint.log) |
+| Change how GoogleTest prints a protocol enum | Analyzer steps for one test fell from 225,000 to 42,235. All four profiles retained the same 73 diagnostics. | Eleven of fourteen test bodies still reached the exploration limit. Whole-gate impact was unmeasured. [Printer experiment](2026-10-30/tmux-cpp/tmux-cpp-build-cost/data/enum-printer-analysis-audit.log) |
+
+The October 30 Ninja log recorded 3,397.537 occupied worker-seconds in
+352.122 seconds with ten workers. Holding command durations fixed, even
+perfect scheduling requires at least 339.754 seconds. Occupied time
+includes waits, so the log alone cannot attribute the delay to CPU
+contention.
+[Analyzer and scheduling measurements](2026-10-30/tmux-cpp/tmux-cpp-build-cost/data/analysis-path-and-scheduling-audit.log)
+
+A separate cold GCC and C++26 benchmark with private precompiled headers
+completed both builds and test suites in 273.283 seconds. The study has
+one complete timing for that configuration.
+[Cold compiler matrix](2026-10-30/tmux-cpp/tmux-cpp-build-cost/data/cold-cached-matrix.log)

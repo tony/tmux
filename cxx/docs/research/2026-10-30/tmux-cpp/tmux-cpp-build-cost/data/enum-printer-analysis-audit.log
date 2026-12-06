@@ -1,0 +1,26 @@
+$ .venv/bin/python docs/research/2026-10-30/tmux-cpp/tmux-cpp-build-cost/data/audit_printer_cost.py
+exit: 0
+started: 2026-10-30T21:37:50Z
+wall_seconds: 0.258
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.14.6
+
+--- stdout ---
+Archived 50 artifacts; verified 4 original input hashes.
+Enum printer diagnostic probes, analysis steps:
+gtest-paths-three: 220206 steps.
+gtest-paths-named: 215800 steps.
+gtest-paths-named-inline: 31789 steps.
+gtest-paths-named-complete: 31789 steps.
+gtest-paths-named-reference: 31774 steps.
+gtest-paths-raw-inline: 217062 steps.
+Configured protocol analysis, owned CPU seconds:
+protocol-entry-stats: 42.098589 CPU; 42.123066 elapsed; malformed traffic 225000 steps.
+protocol-status-printer: 40.357905 CPU; 40.375731 elapsed; malformed traffic 42235 steps.
+protocol-printer-control-2: 43.365011 CPU; 43.381436 elapsed; malformed traffic 225000 steps.
+protocol-status-printer-2: 39.692230 CPU; 39.702044 elapsed; malformed traffic 42235 steps.
+All four real-file profiles retain the same 73 diagnostics.
+Named printing reduces limited test bodies from 12 to 11 out of 14.
+Two deliberately failing assertions preserve enum names and unknown numeric value 255.
+No production change, complete-gate timing, or original-contention attribution follows.
+
+--- stderr ---

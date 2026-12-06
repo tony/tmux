@@ -1,0 +1,24 @@
+$ .venv/bin/python docs/research/2026-10-30/tmux-cpp/tmux-cpp-build-cost/data/audit_analysis_cost.py
+exit: 0
+started: 2026-10-30T21:18:14Z
+wall_seconds: 0.212
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.14.6
+
+--- stdout ---
+Archived 32 artifacts; verified 4 original input hashes.
+Configured clang-tidy profiles, in seconds:
+protocol-baseline: elapsed 42.469601; owned CPU 42.451813; optional-access CPU 14.725231.
+protocol-paths: elapsed 44.919348; owned CPU 44.909475; optional-access CPU 14.812798.
+protocol-entry-stats: elapsed 42.123066; owned CPU 42.098589; optional-access CPU 14.716844.
+Analyzer path exploration CPU: 26.0037 seconds.
+Protocol analysis: 12 of 14 test bodies reached 225000 steps.
+GoogleTest diagnostic reproducer, analysis steps:
+GTestPaths_OneEnumComparison_Test::TestBody(): 9350 steps.
+GTestPaths_TwoConditions_Test::TestBody(): 3891 steps.
+GTestPaths_TwoEnumComparisons_Test::TestBody(): 68152 steps.
+GTestPaths_ThreeEnumComparisons_Test::TestBody(): 220206 steps.
+Ninja occupied slot-seconds: 3397.537; elapsed 352.122 seconds.
+Ninja fixed-duration scheduling floor: 339.7537 seconds.
+LLVM assertion mode: OFF.
+
+--- stderr ---

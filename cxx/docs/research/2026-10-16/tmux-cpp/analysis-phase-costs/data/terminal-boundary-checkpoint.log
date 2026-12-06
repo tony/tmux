@@ -1,0 +1,15 @@
+$ .venv/bin/python _build/recovery-20261029/archive_terminal_boundary.py
+exit: 0
+started: 2026-10-29T13:58:28Z
+wall_seconds: 0.071
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.14.6
+
+--- stdout ---
+All eleven passing build, behavior, and product receipts preserve unchanged inputs matching the archived test split.
+Cold analysis passes in 292.631912 seconds after removing all 436 authored objects and three header-cache outputs.
+All 439 required outputs complete; the full diagnostic union preserves all 869 distinct findings.
+Development, GCC, and C++26 each pass all 475 CTest entries; the alternate compiler checks are incremental.
+Independent review confirms unchanged test bodies, briefs, discovery, helper behavior, and analyzer coverage.
+This complete cold pass leaves 7.37 seconds of margin and does not prove dependable timing or a causal whole-gate speedup. Alternate compiler checks are incremental. The earlier cold analysis and cold compiler-matrix failures remain failures.
+
+--- stderr ---

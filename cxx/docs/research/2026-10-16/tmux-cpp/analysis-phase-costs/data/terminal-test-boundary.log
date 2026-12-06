@@ -1,0 +1,16 @@
+$ .venv/bin/python _build/analysis-investigation/terminal-test-boundary-20261029/archive.py
+exit: 0
+started: 2026-10-29T13:44:41Z
+wall_seconds: 0.036
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.14.6
+
+--- stdout ---
+The isolated terminal edge takes 38.208172 seconds; recorded path-analysis callbacks sum to 35.041300 seconds.
+The restored optional-check profiler preserves source and object bytes for both unchanged test files.
+All 23 existing terminal test bodies, names, and assertions remain; 13 state cases and 10 history cases occupy separate files.
+Three alternating comparisons use median combined compiler/analyzer CPU of 37.209715 seconds before and 36.864796 seconds after the split.
+All three comparisons preserve the same 20 distinct diagnostics.
+All 23 cases pass before and after; two deliberate assertion defects fail in their corresponding suites.
+Per-file measurements preserve existing checks and cases. They do not establish a whole-gate speedup. Optional-check callback times and analyzer path times are elapsed durations, not CPU attribution. The profiling adapter remains isolated from production.
+
+--- stderr ---
