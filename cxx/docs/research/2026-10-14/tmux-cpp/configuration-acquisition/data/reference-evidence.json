@@ -1,0 +1,516 @@
+{
+  "measurement": "historical owned reference execution; importing does not rerun compatibility tests",
+  "original_data_sha256": "e6e3f2a9dbb080a7db76d292625a03339e7c2e6819eb7e8036e24c63299a7fe9",
+  "original_log_sha256": "cdfc47317105da51079d6fbdfcbd2a1d1e4d197e5651958b3406aedf8055dc30",
+  "original_command": [
+    ".venv/bin/python",
+    "_build/configuration-acquisition/probe.py"
+  ],
+  "original_wall_seconds": 1.052,
+  "redactions": {
+    "field": "wire[].identified_cwd",
+    "count": 10,
+    "replacement": "<fixture-cwd>"
+  },
+  "fixtures": {
+    "3.4": {
+      "version": "tmux 3.4",
+      "source_revision": "9ae69c3795ab5ef6b4d760f6398cd9281151f632",
+      "binary_sha256": "034b15c64035f783d43862f2775eb4828f61571ca62c8199796000b97d556ecd",
+      "locked_provenance": {
+        "binary_matches_lock": true,
+        "binary_matches_extracted_package": true,
+        "package": {
+          "sha256": "2913e17aa61879d1f905aab6f374f153f1ece63aefba1b996e387325d1d5338d",
+          "matches_lock": true
+        },
+        "runtime_manifest_matches_lock": true,
+        "libraries": {
+          "tinfo": {
+            "package_matches_lock": true,
+            "library_sha256": "e6089d7bb95eee5b545f3770dd69095b0bca47d26701cad145af429561d16306",
+            "library_matches_package_payload": true
+          },
+          "utempter": {
+            "package_matches_lock": true,
+            "library_sha256": "ee1185b2506922223bc55b1530a391ce1bdde755c204808dcf609f1465c89004",
+            "library_matches_package_payload": true
+          }
+        }
+      }
+    },
+    "3.7": {
+      "version": "tmux 3.7",
+      "source_revision": "81f88f8517c9fc5371b56cf117530c6b477c96ac",
+      "binary_sha256": "bd410eab2362506cff00d3aba2891d3147b887ce94ef8aef520322edb9085d1f",
+      "locked_provenance": {
+        "revision": "81f88f8517c9fc5371b56cf117530c6b477c96ac",
+        "producer_matches_lock_and_tools": true,
+        "binary_matches_producer": true,
+        "binary_matches_source_build": true,
+        "source_archive": {
+          "sha256": "68e6ab145f4c9aebc39aafef5de7ec5067b9fbf4fa033341ccf656040c0fdb9c",
+          "matches_lock": true
+        }
+      }
+    }
+  },
+  "record": {
+    "wire": [
+      {
+        "scenario": "file",
+        "version": "tmux-3.4",
+        "messages": [
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.021198705995630007,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.021207855999819003,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.021213911997620016,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.021226559998467565,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.021229847996437456,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.021233221996226348,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.021237004999420606,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.021239950001472607,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.02124296099646017,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.02124809499946423,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.021249489996989723,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.021253692997561302,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 1028,
+            "seconds": 0.021255633000691887,
+            "data_bytes": 1024
+          },
+          {
+            "message": 302,
+            "payload_bytes": 8,
+            "seconds": 0.02125814399914816,
+            "error": 0
+          }
+        ],
+        "identified_cwd": "<fixture-cwd>",
+        "read_error": 0,
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "data_bytes": 50176,
+        "data_sha256": "457bb1046c0d6c7056dcd0191e1e78647211256173e8525a130f40f138e35f44",
+        "expected_error": 0,
+        "passed": true,
+        "seconds": 0.022315841997624375
+      },
+      {
+        "scenario": "missing",
+        "version": "tmux-3.4",
+        "messages": [
+          {
+            "message": 302,
+            "payload_bytes": 8,
+            "seconds": 0.011991938998107798,
+            "error": 2
+          }
+        ],
+        "identified_cwd": "<fixture-cwd>",
+        "read_error": 2,
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "data_bytes": 0,
+        "data_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "expected_error": 2,
+        "passed": true,
+        "seconds": 0.012744154999381863
+      },
+      {
+        "scenario": "stdin",
+        "version": "tmux-3.4",
+        "messages": [
+          {
+            "message": 301,
+            "payload_bytes": 26,
+            "seconds": 0.00800752599752741,
+            "data_bytes": 22
+          },
+          {
+            "message": 302,
+            "payload_bytes": 8,
+            "seconds": 0.00801116199727403,
+            "error": 0
+          }
+        ],
+        "identified_cwd": "<fixture-cwd>",
+        "read_error": 0,
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "data_bytes": 22,
+        "data_sha256": "544769ef68373c5c6c2a55b31c2bdcac9eeaec2226420028a33c0e286a826e68",
+        "expected_error": 0,
+        "passed": true,
+        "seconds": 0.010687110996514093
+      },
+      {
+        "scenario": "cancel",
+        "version": "tmux-3.4",
+        "messages": [
+          {
+            "message": 302,
+            "payload_bytes": 8,
+            "seconds": 0.012133782001910731,
+            "error": 0
+          }
+        ],
+        "identified_cwd": "<fixture-cwd>",
+        "read_error": 0,
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "data_bytes": 0,
+        "data_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "expected_error": 0,
+        "passed": true,
+        "seconds": 0.0128101259979303
+      },
+      {
+        "scenario": "directory",
+        "version": "tmux-3.4",
+        "messages": [
+          {
+            "message": 302,
+            "payload_bytes": 8,
+            "seconds": 0.012726458997349255,
+            "error": 0
+          }
+        ],
+        "identified_cwd": "<fixture-cwd>",
+        "read_error": 0,
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "data_bytes": 0,
+        "data_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "expected_error": 0,
+        "passed": true,
+        "seconds": 0.013808966999931727
+      },
+      {
+        "scenario": "file",
+        "version": "tmux-3.7",
+        "messages": [
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011364703001163434,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011501940003654454,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011511949000123423,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011516716003825422,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011622648999036755,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011629032000200823,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.01163373499730369,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011753742001019418,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011784173002524767,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011803211004007608,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011807813003542833,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 4100,
+            "seconds": 0.011964315999648534,
+            "data_bytes": 4096
+          },
+          {
+            "message": 301,
+            "payload_bytes": 1028,
+            "seconds": 0.0119708130005165,
+            "data_bytes": 1024
+          },
+          {
+            "message": 302,
+            "payload_bytes": 8,
+            "seconds": 0.011975291999988258,
+            "error": 0
+          }
+        ],
+        "identified_cwd": "<fixture-cwd>",
+        "read_error": 0,
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "data_bytes": 50176,
+        "data_sha256": "457bb1046c0d6c7056dcd0191e1e78647211256173e8525a130f40f138e35f44",
+        "expected_error": 0,
+        "passed": true,
+        "seconds": 0.012743922998197377
+      },
+      {
+        "scenario": "missing",
+        "version": "tmux-3.7",
+        "messages": [
+          {
+            "message": 302,
+            "payload_bytes": 8,
+            "seconds": 0.007446312993124593,
+            "error": 2
+          }
+        ],
+        "identified_cwd": "<fixture-cwd>",
+        "read_error": 2,
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "data_bytes": 0,
+        "data_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "expected_error": 2,
+        "passed": true,
+        "seconds": 0.008206652993976604
+      },
+      {
+        "scenario": "stdin",
+        "version": "tmux-3.7",
+        "messages": [
+          {
+            "message": 301,
+            "payload_bytes": 26,
+            "seconds": 0.004896705002465751,
+            "data_bytes": 22
+          },
+          {
+            "message": 302,
+            "payload_bytes": 8,
+            "seconds": 0.00490154300496215,
+            "error": 0
+          }
+        ],
+        "identified_cwd": "<fixture-cwd>",
+        "read_error": 0,
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "data_bytes": 22,
+        "data_sha256": "544769ef68373c5c6c2a55b31c2bdcac9eeaec2226420028a33c0e286a826e68",
+        "expected_error": 0,
+        "passed": true,
+        "seconds": 0.005368115002056584
+      },
+      {
+        "scenario": "cancel",
+        "version": "tmux-3.7",
+        "messages": [
+          {
+            "message": 302,
+            "payload_bytes": 8,
+            "seconds": 0.012385623005684465,
+            "error": 0
+          }
+        ],
+        "identified_cwd": "<fixture-cwd>",
+        "read_error": 0,
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "data_bytes": 0,
+        "data_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "expected_error": 0,
+        "passed": true,
+        "seconds": 0.013156061002518982
+      },
+      {
+        "scenario": "directory",
+        "version": "tmux-3.7",
+        "messages": [
+          {
+            "message": 302,
+            "payload_bytes": 8,
+            "seconds": 0.008609309996245429,
+            "error": 5
+          }
+        ],
+        "identified_cwd": "<fixture-cwd>",
+        "read_error": 5,
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "data_bytes": 0,
+        "data_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "expected_error": 5,
+        "passed": true,
+        "seconds": 0.009203196997987106
+      }
+    ],
+    "servers": [
+      {
+        "version": "tmux-3.4",
+        "events": [
+          {
+            "scenario": "ordinary-file",
+            "exit": 0,
+            "stdout": "",
+            "stderr": "",
+            "option_value": "disk",
+            "seconds": 0.019514682004228234
+          },
+          {
+            "scenario": "ordinary-stdin",
+            "exit": 0,
+            "stdout": "",
+            "stderr": "",
+            "option_value": "stdin",
+            "seconds": 0.012916333995235618
+          },
+          {
+            "scenario": "control-stdin",
+            "exit": 1,
+            "stdout": "%begin 1792029040 284 0\n%end 1792029040 284 0\n-: Bad file descriptor\n%exit\n",
+            "stderr": "",
+            "option_value": "stdin",
+            "seconds": 0.03204456299863523
+          }
+        ],
+        "passed": true,
+        "seconds": 0.10505826999724377
+      },
+      {
+        "version": "tmux-3.7",
+        "events": [
+          {
+            "scenario": "ordinary-file",
+            "exit": 0,
+            "stdout": "",
+            "stderr": "",
+            "option_value": "disk",
+            "seconds": 0.020802787999855354
+          },
+          {
+            "scenario": "ordinary-stdin",
+            "exit": 0,
+            "stdout": "",
+            "stderr": "",
+            "option_value": "stdin",
+            "seconds": 0.011118923001049552
+          },
+          {
+            "scenario": "control-stdin",
+            "exit": 1,
+            "stdout": "%begin 1792029040 299 0\n%end 1792029040 299 0\nBad file descriptor: -\n%exit\n",
+            "stderr": "",
+            "option_value": "stdin",
+            "seconds": 0.010789064996060915
+          }
+        ],
+        "passed": true,
+        "seconds": 0.08090953700593673
+      }
+    ],
+    "passed": true,
+    "seconds": 0.33552567700098734
+  }
+}

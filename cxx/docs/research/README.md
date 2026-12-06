@@ -1,0 +1,16 @@
+# tmux compatibility and toolchain research
+
+## Reading configuration files
+
+The same `source-file` request can finish differently on stock tmux 3.4 and
+3.7. Both clients returned all 50,176 bytes of a regular file and reported
+`ENOENT` for a missing path. Reading a directory ended with zero bytes and a
+successful completion on 3.4. Version 3.7 returned `EIO`. A reader that
+needs to match the older client must allow empty success in that case.
+
+Both releases read a file and standard input for an ordinary command client.
+Both rejected `source-file -` for a control client. The October 2026 record
+includes the binary fingerprints, ten wire cases, and six command cases.
+[Recorded observations](2026-10-14/tmux-cpp/configuration-acquisition/data/reference-evidence.json)
+· [3.4 file reader](https://github.com/tmux/tmux/blob/9ae69c3795ab5ef6b4d760f6398cd9281151f632/file.c)
+· [3.7 file reader](https://github.com/tmux/tmux/blob/81f88f8517c9fc5371b56cf117530c6b477c96ac/file.c)
