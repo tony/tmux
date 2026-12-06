@@ -48,3 +48,16 @@ the hook while its first member was suspended. On resumption the original
 second member still ran.
 [Explicit-firing probe](2026-10-16/tmux-cpp/configuration-hooks/data/explicit_firing.py)
 · [Results by scenario](2026-10-16/tmux-cpp/configuration-hooks/data/explicit-firing.json)
+
+## Releasing the startup lock
+
+Linux v6.18 calls `fsnotify_close(file)` before `locks_remove_file(file)`
+during final file release. A starter woken by the close notification can
+therefore attempt to acquire a lock that the kernel still holds. In the
+C++ study, explicitly releasing the lock before closing the descriptor
+passed the release-ordering regression and all 25 pairs of simultaneous
+starts on isolated sockets. Forced owner death and the cause of the
+original timeout remain open.
+[Kernel release sequence](https://github.com/torvalds/linux/blob/v6.18/fs/file_table.c)
+· [Measurement harness](2026-10-16/tmux-cpp/server-startup-lock-release/data/measure_startup.py)
+· [Results and input hashes](2026-10-16/tmux-cpp/server-startup-lock-release/data/startup-result.json)

@@ -1,0 +1,16 @@
+{
+  "release_regression": "pass",
+  "simultaneous_pairs": 25,
+  "failed_pairs": 0,
+  "seconds": 0.9385346599992772,
+  "sha256": {
+    "src/connection/server_socket_lock.cpp": "3101108fba44daff54ba49c1f6eacd62948b425a7dfa17023e6d791d423d41c4",
+    "src/connection/server_socket_lock.hpp": "7aba651c5196d73c41643ed595b6ad2d542cb8dacd2230f26733ecbdc20607b0",
+    "src/client/server_startup.cpp": "ed220d64ea741c18459b49d860d6bcfa25f369ff3f90c7f8e557069629076e9f",
+    "src/server/daemon.cpp": "eec16e97f3490ac6946c660ca15ff9f2e053f481de9538500f97cc744979906f",
+    "tests/cpp/server_startup_test.cpp": "2e07445a041512a6da177b822acd389e0541b5d405e9b834f0cd43f2b0432a52",
+    "tests/compat/test_cpp_server_startup.py": "04d1dbb3d00619e3a84ec724cdef1f864171c42fbb458b69849143115302477c",
+    "_build/dev/tmux-cxx": "98a8337dcb23b2f991236d6cc71d9530aefb975b10bce2e1194c8ba1a4378ca6",
+    "_build/dev/server_test": "74ed370d62303ef12de20b6bbaaf8e24e34cc26f0da40f96f2fbf05e45c6987a"
+  }
+}
