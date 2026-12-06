@@ -73,3 +73,19 @@ diagnostic text. Both rejected the probes for reflection, contracts, and
 preset. The project baseline remains C++23.
 [Feature probe](2026-10-16/tmux-cpp/cxx26-adoption/data/probe_toolchain.py)
 · [Results by compiler and mode](2026-10-16/tmux-cpp/cxx26-adoption/data/installed-feature-probes.log)
+
+## Trying stdexec at the native request boundary
+
+The pinned stdexec revision supported `async_scope::spawn` and
+`on_empty`. Both C++23 compilers ran a queued-cancellation example where a
+stop request arrived before the queued effect executed. The scope drained
+and the effect never ran. This covers cancellation before execution.
+Socket readiness, Python and Node delivery, and cancellation after a
+request has sent bytes still need an integrated trial.
+[Pinned scope implementation](https://github.com/NVIDIA/stdexec/blob/019500cfb93638b9dbf796e6df061a5548342427/include/exec/async_scope.hpp)
+· [Queued-stop source and results](2026-10-29/tmux-cpp/stdexec/data/queued-stop.json)
+
+The median syntax-only compile took 0.167 seconds for the baseline and
+1.324 seconds with the header in this study. Whole-project build cost and
+runtime throughput remain unmeasured.
+[Compiler observations](2026-10-29/tmux-cpp/stdexec/data/probes-corrected.log)

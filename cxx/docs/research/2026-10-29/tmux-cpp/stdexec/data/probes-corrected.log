@@ -1,0 +1,16 @@
+$ python3 _build/stdexec-assessment-20261029/measure.py
+exit: 0
+started: 2026-10-29T12:36:33Z
+wall_seconds: 10.233
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.14.6
+
+--- stdout ---
+clang: C++23 compile and execution PASS in 2.112955 and 0.001550 seconds.
+gcc: C++23 compile and execution PASS in 2.035747 and 0.001381 seconds.
+The pinned user-guide scope.get_token()/scope.join() example fails to compile; scope.spawn()/scope.on_empty() passes.
+plain: syntax-only median 0.167482 seconds; range 0.162794..0.171392.
+include: syntax-only median 1.324327 seconds; range 1.313093..1.548823.
+The probe preserves lazy values, classified TmuxError context, stopped completion, std::stop_token, and scope retirement without GPU support.
+Header-only parsing samples do not measure whole-project build cost, runtime throughput, readiness integration, or Python/Node delivery.
+
+--- stderr ---

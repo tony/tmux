@@ -1,0 +1,69 @@
+{
+  "rows": [
+    {
+      "compiler": "clang",
+      "kind": "compile",
+      "command": [
+        "_build/tools/llvm/bin/clang++",
+        "-std=c++23",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-pthread",
+        "-isystem",
+        "_build/stdexec-assessment-20261029/source/include",
+        "_build/stdexec-assessment-20261029/queued_stop.cpp",
+        "-o",
+        "_build/stdexec-assessment-20261029/clang-stop"
+      ],
+      "seconds": 1.5118121760024223,
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "compiler": "clang",
+      "kind": "execute",
+      "command": [
+        "_build/stdexec-assessment-20261029/clang-stop"
+      ],
+      "seconds": 0.0015285259869415313,
+      "exit": 0,
+      "stdout": "PASS cancellation after queued admission suppresses the effect and drains the owning scope\n",
+      "stderr": ""
+    },
+    {
+      "compiler": "gcc",
+      "kind": "compile",
+      "command": [
+        "_build/tools/gcc/usr/bin/g++-15",
+        "-std=c++23",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-pthread",
+        "-isystem",
+        "_build/stdexec-assessment-20261029/source/include",
+        "_build/stdexec-assessment-20261029/queued_stop.cpp",
+        "-o",
+        "_build/stdexec-assessment-20261029/gcc-stop"
+      ],
+      "seconds": 1.8530384830082767,
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "compiler": "gcc",
+      "kind": "execute",
+      "command": [
+        "_build/stdexec-assessment-20261029/gcc-stop"
+      ],
+      "seconds": 0.0014360889908857644,
+      "exit": 0,
+      "stdout": "PASS cancellation after queued admission suppresses the effect and drains the owning scope\n",
+      "stderr": ""
+    }
+  ],
+  "source": "#include <stdexec/execution.hpp>\n#include <exec/async_scope.hpp>\n\n#include <cassert>\n#include <cstdio>\n\n/** @brief Cancel queued work after admission and drain its scope without threads or sleeps. */\nint main() {\n    stdexec::run_loop loop;\n    exec::async_scope scope;\n    int effects = 0;\n    scope.spawn(stdexec::schedule(loop.get_scheduler()) | stdexec::then(\n        /** @brief Record whether cancelled queued work reached its effect. */\n        [&effects]() noexcept { ++effects; }));\n    assert(effects == 0);\n    scope.request_stop();\n    loop.finish();\n    loop.run();\n    assert(stdexec::sync_wait(scope.on_empty()));\n    assert(effects == 0);\n    std::puts(\"PASS cancellation after queued admission suppresses the effect and drains the owning scope\");\n}\n"
+}
