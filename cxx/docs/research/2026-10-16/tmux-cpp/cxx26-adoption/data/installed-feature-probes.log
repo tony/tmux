@@ -1,0 +1,56 @@
+$ python3 cxx/docs/research/2026-10-16/tmux-cpp/cxx26-adoption/data/probe_toolchain.py
+exit: 0
+started: 2026-10-16T21:07:40Z
+wall_seconds: 9.565
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.14.6
+
+--- stdout ---
+clang26 static_assert_message: PASS
+clang26 delete_reason: PASS
+clang26 pack_indexing: PASS
+clang26 charconv_boolean: PASS
+clang26 structured_binding_condition: PASS
+clang26 span_at: PASS
+clang26 variant_member_visit: PASS
+clang26 saturation_original_names: PASS
+clang26 saturation_current_names: UNAVAILABLE
+clang26 views_concat: PASS
+clang26 constexpr_stable_sort: PASS
+clang26 constexpr_structured_binding: PASS
+clang26 function_ref: UNAVAILABLE
+clang26 inplace_vector: UNAVAILABLE
+clang26 optional_reference: UNAVAILABLE
+clang26 execution_just: UNAVAILABLE
+clang26 reflection: UNAVAILABLE
+clang26 contracts: UNAVAILABLE
+clang26 static_assert_message_negative: PASS
+clang26 delete_reason_negative: PASS
+clang23 static_assert_message: UNAVAILABLE
+clang23 delete_reason: UNAVAILABLE
+clang23 pack_indexing: UNAVAILABLE
+clang23 charconv_boolean: UNAVAILABLE
+clang23 span_at: UNAVAILABLE
+clang23 variant_member_visit: UNAVAILABLE
+gcc26 static_assert_message: PASS
+gcc26 delete_reason: PASS
+gcc26 pack_indexing: PASS
+gcc26 charconv_boolean: PASS
+gcc26 structured_binding_condition: PASS
+gcc26 span_at: PASS
+gcc26 variant_member_visit: PASS
+gcc26 saturation_original_names: PASS
+gcc26 saturation_current_names: UNAVAILABLE
+gcc26 views_concat: PASS
+gcc26 constexpr_stable_sort: PASS
+gcc26 constexpr_structured_binding: UNAVAILABLE
+gcc26 function_ref: UNAVAILABLE
+gcc26 inplace_vector: UNAVAILABLE
+gcc26 optional_reference: UNAVAILABLE
+gcc26 execution_just: UNAVAILABLE
+gcc26 reflection: UNAVAILABLE
+gcc26 contracts: UNAVAILABLE
+gcc26 static_assert_message_negative: PASS
+gcc26 delete_reason_negative: PASS
+UNAVAILABLE records a rejected feature, not a project test failure.
+
+--- stderr ---

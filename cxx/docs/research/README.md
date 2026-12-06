@@ -61,3 +61,15 @@ original timeout remain open.
 [Kernel release sequence](https://github.com/torvalds/linux/blob/v6.18/fs/file_table.c)
 · [Measurement harness](2026-10-16/tmux-cpp/server-startup-lock-release/data/measure_startup.py)
 · [Results and input hashes](2026-10-16/tmux-cpp/server-startup-lock-release/data/startup-result.json)
+
+## C++26 features in the October toolchain
+
+Clang 23.1.3 and GCC 15.2.0 both used GCC 15 standard-library headers.
+In C++26 mode, both accepted generated `static_assert` messages,
+deleted-function explanations, and boolean tests of `from_chars` results.
+The negative cases checked that the compilers emitted the intended
+diagnostic text. Both rejected the probes for reflection, contracts, and
+`std::execution::just`. These results identify candidates for the optional
+preset. The project baseline remains C++23.
+[Feature probe](2026-10-16/tmux-cpp/cxx26-adoption/data/probe_toolchain.py)
+· [Results by compiler and mode](2026-10-16/tmux-cpp/cxx26-adoption/data/installed-feature-probes.log)
