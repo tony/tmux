@@ -1,0 +1,28 @@
+$ .venv/bin/python _build/hook-runtime/window-after-hooks/probe.py docs/research/2026-10-16/tmux-cpp/configuration-hooks/data/window-selection-reference.json
+exit: 0
+started: 2026-10-16T10:17:48Z
+wall_seconds: 0.201
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.15.0
+
+--- stdout ---
+{"release": "3.4", "version": "tmux 3.4", "binary_sha256": "034b15c64035f783d43862f2775eb4828f61571ca62c8199796000b97d556ecd"}
+{"release": "3.7", "version": "tmux 3.7", "binary_sha256": "bd410eab2362506cff00d3aba2891d3147b887ce94ef8aef520322edb9085d1f"}
+probe_sha256 47acd599188e15ec30bae4e1112b17f681c876e98b9bce2e64955ebe77f9d748
+{
+  "3.4": {
+    "unchanged": "target-hook:caller:1\ntail:caller:1\n",
+    "changed": "target-hook:target:1\ntail:target:1\n",
+    "next": "target-hook:target:1\ntail:target:1\n",
+    "previous": "target-hook:target:1\ntail:target:1\n",
+    "failed_selection": "no hook output"
+  },
+  "3.7": {
+    "unchanged": "target-hook:caller:1\ntail:caller:1\n",
+    "changed": "target-hook:target:1\ntail:target:1\n",
+    "next": "target-hook:target:1\ntail:target:1\n",
+    "previous": "target-hook:target:1\ntail:target:1\n",
+    "failed_selection": "no hook output"
+  }
+}
+
+--- stderr ---

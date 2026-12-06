@@ -30,3 +30,21 @@ lacked the hook.
 [Probe](2026-10-15/tmux-cpp/configuration-hooks/data/probe_hooks.py)
 · [Observations for both releases](2026-10-15/tmux-cpp/configuration-hooks/data/hook-reference-validated.log)
 · [3.7 event delivery](https://github.com/tmux/tmux/blob/81f88f8517c9fc5371b56cf117530c6b477c96ac/notify.c)
+
+## Which session is current inside a hook?
+
+When the caller selected another session’s already-active window, tmux ran
+the target session’s `after-select-window` hook. Both the hook and the next
+command saw the caller’s session as current. Selecting a different window
+in the target session made that session current for both commands. The
+observed outputs agree on 3.4 and 3.7.
+[Window-selection results](2026-10-16/tmux-cpp/configuration-hooks/data/window-selection-reference.log)
+· [3.4 selection code](https://github.com/tmux/tmux/blob/9ae69c3795ab5ef6b4d760f6398cd9281151f632/cmd-select-window.c)
+· [3.7 selection code](https://github.com/tmux/tmux/blob/81f88f8517c9fc5371b56cf117530c6b477c96ac/cmd-select-window.c)
+
+Explicit firing with `set-hook -R` produced matching status and output in
+17 scenarios per release. In the waiting case, a second client replaced
+the hook while its first member was suspended. On resumption the original
+second member still ran.
+[Explicit-firing probe](2026-10-16/tmux-cpp/configuration-hooks/data/explicit_firing.py)
+· [Results by scenario](2026-10-16/tmux-cpp/configuration-hooks/data/explicit-firing.json)

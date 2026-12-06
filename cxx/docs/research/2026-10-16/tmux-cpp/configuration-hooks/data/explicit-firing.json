@@ -1,0 +1,176 @@
+{
+  "3.4": {
+    "local": {
+      "exit": 0,
+      "stdout": "local:session-renamed|||||hooks|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "global_flag": {
+      "exit": 0,
+      "stdout": "local:session-renamed|||||hooks|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "scope_flags": {
+      "exit": 0,
+      "stdout": "local:session-renamed|||||hooks|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "missing_session": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "missing_window": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "missing_pane": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "indexed_name": {
+      "exit": 0,
+      "stdout": "tail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "unknown_name": {
+      "exit": 0,
+      "stdout": "tail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "empty_name": {
+      "exit": 0,
+      "stdout": "tail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "expanded_name": {
+      "exit": 0,
+      "stdout": "local:session-renamed|||||hooks|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "missing_target_expansion": {
+      "exit": 0,
+      "stdout": "tail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "missing_from_current": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "pane_target": {
+      "exit": 0,
+      "stdout": "pane:pane-mode-changed|||||hooks|0|1\n",
+      "stderr": ""
+    },
+    "shared_@": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|7|0\n",
+      "stderr": ""
+    },
+    "shared_%": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|7|1\n",
+      "stderr": ""
+    },
+    "nested": {
+      "exit": 0,
+      "stdout": "local:session-renamed|||||hooks|0|0\nouter:after-rename-session:-t hooks hooks\n",
+      "stderr": ""
+    },
+    "wait_replacement": {
+      "exit": 0,
+      "stdout": "before:session-renamed|||||hooks|0|0\nafter:session-renamed|||||hooks|0|0\nmember-seven\ntail:\n",
+      "stderr": ""
+    }
+  },
+  "3.7": {
+    "local": {
+      "exit": 0,
+      "stdout": "local:session-renamed|||||hooks|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "global_flag": {
+      "exit": 0,
+      "stdout": "local:session-renamed|||||hooks|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "scope_flags": {
+      "exit": 0,
+      "stdout": "local:session-renamed|||||hooks|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "missing_session": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "missing_window": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "missing_pane": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "indexed_name": {
+      "exit": 0,
+      "stdout": "tail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "unknown_name": {
+      "exit": 0,
+      "stdout": "tail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "empty_name": {
+      "exit": 0,
+      "stdout": "tail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "expanded_name": {
+      "exit": 0,
+      "stdout": "local:session-renamed|||||hooks|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "missing_target_expansion": {
+      "exit": 0,
+      "stdout": "tail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "missing_from_current": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|0|0\ntail:|||||recent|0|0\n",
+      "stderr": ""
+    },
+    "pane_target": {
+      "exit": 0,
+      "stdout": "pane:pane-mode-changed|||||hooks|0|1\n",
+      "stderr": ""
+    },
+    "shared_@": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|7|0\n",
+      "stderr": ""
+    },
+    "shared_%": {
+      "exit": 0,
+      "stdout": "global:session-renamed|||||recent|7|1\n",
+      "stderr": ""
+    },
+    "nested": {
+      "exit": 0,
+      "stdout": "local:session-renamed|||||hooks|0|0\nouter:after-rename-session:-t hooks hooks\n",
+      "stderr": ""
+    },
+    "wait_replacement": {
+      "exit": 0,
+      "stdout": "before:session-renamed|||||hooks|0|0\nafter:session-renamed|||||hooks|0|0\nmember-seven\ntail:\n",
+      "stderr": ""
+    }
+  }
+}
