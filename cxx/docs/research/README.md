@@ -14,3 +14,19 @@ includes the binary fingerprints, ten wire cases, and six command cases.
 [Recorded observations](2026-10-14/tmux-cpp/configuration-acquisition/data/reference-evidence.json)
 · [3.4 file reader](https://github.com/tmux/tmux/blob/9ae69c3795ab5ef6b4d760f6398cd9281151f632/file.c)
 · [3.7 file reader](https://github.com/tmux/tmux/blob/81f88f8517c9fc5371b56cf117530c6b477c96ac/file.c)
+
+## Hook inheritance and selection timing
+
+On tmux 3.4 and 3.7, a local hook array replaces the entire inherited array.
+An empty local assignment hides the global members. Removing the local
+assignment exposes them again. A waiting command kept the after-hook
+definition it had already selected. A queued event saw the replacement
+definition at delivery.
+
+The probe ran 13 cases per release on isolated servers. One version
+difference matters for callers handling errors. A failed command execution
+fired `command-error` on 3.7. A parse failure did not fire it, and 3.4
+lacked the hook.
+[Probe](2026-10-15/tmux-cpp/configuration-hooks/data/probe_hooks.py)
+· [Observations for both releases](2026-10-15/tmux-cpp/configuration-hooks/data/hook-reference-validated.log)
+· [3.7 event delivery](https://github.com/tmux/tmux/blob/81f88f8517c9fc5371b56cf117530c6b477c96ac/notify.c)

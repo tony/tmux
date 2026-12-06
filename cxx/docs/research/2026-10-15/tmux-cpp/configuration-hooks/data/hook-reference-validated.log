@@ -1,0 +1,36 @@
+$ .venv/bin/python docs/research/2026-10-15/tmux-cpp/configuration-hooks/data/probe_hooks.py
+exit: 0
+started: 2026-10-15T23:45:35Z
+wall_seconds: 0.69
+platform: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43; Python 3.15.0
+
+--- stdout ---
+{"release": "3.4", "case": "arrays", "observations": {"inherited": "global-2\nglobal-5\ncaller\n", "local": "local-0\nreplaced-2\nlocal-5\ncaller\n", "empty": "caller\n", "revealed": "global-2\nglobal-5\ncaller\n"}}
+{"release": "3.4", "case": "failed_assignments", "observations": {"indexed_failure": "original\ncaller\n", "replacement_failure": "caller\n", "first_append_failure": "caller\n"}}
+{"release": "3.4", "case": "empty_member", "observations": {"empty_index_retained": "session-renamed[0] \nsession-renamed[1] display-message -p appended\n", "hole_reused": "filled\nappended\ncaller\n"}}
+{"release": "3.4", "case": "waiting_selection", "observations": {"waiting_after_hook": "original\ncaller\n", "independent_assignment_completed": true}}
+{"release": "3.4", "case": "event_selection", "observations": {"event_delivery_assignment": ["replacement"]}}
+{"release": "3.4", "case": "command_hook_events", "observations": {"client_queue_hook_effects": ["event"]}}
+{"release": "3.4", "case": "event_hook_suppression", "observations": {"server_queue_hook_effects": ["explicit"]}}
+{"release": "3.4", "case": "hook_failure", "observations": {"remaining_effects": ["caller", "first", "second"], "exit": 1, "stderr": "can't find session: absent\n"}}
+{"release": "3.4", "case": "dead_target", "observations": {"captured_name_and_live_target": "base|survivor\n"}}
+{"release": "3.4", "case": "linked_scopes", "observations": {"pane": "pane\ncaller\n", "window": "shared-window\ncaller\n", "inherited": "global-window\ncaller\n"}}
+{"release": "3.4", "case": "declared_scopes", "observations": {"session-renamed": {"flags": "-w", "original": "local-session\ncaller\n", "linked": "global-session\ncaller\n", "other": "global-session\ncaller\n"}, "window-renamed": {"flags": "-p", "original": "local-window\ncaller\n", "linked": "local-window\ncaller\n", "other": "global-window\ncaller\n"}, "pane-mode-changed": {"flags": "-gp", "original": "local-pane\ncaller\n", "linked": "local-pane\ncaller\n", "other": "global-pane-default\ncaller\n"}}}
+{"release": "3.4", "case": "member_context", "observations": {"shared_member_context": [{"first_member_fails": false, "member_then_caller": "second\nfirst\n"}, {"first_member_fails": true, "member_then_caller": "second\nfirst\n"}]}}
+{"release": "3.4", "case": "command_error", "observations": {"supported": false, "runtime_failure": [], "parse_failure": []}}
+{"release": "3.7", "case": "arrays", "observations": {"inherited": "global-2\nglobal-5\ncaller\n", "local": "local-0\nreplaced-2\nlocal-5\ncaller\n", "empty": "caller\n", "revealed": "global-2\nglobal-5\ncaller\n"}}
+{"release": "3.7", "case": "failed_assignments", "observations": {"indexed_failure": "original\ncaller\n", "replacement_failure": "caller\n", "first_append_failure": "caller\n"}}
+{"release": "3.7", "case": "empty_member", "observations": {"empty_index_retained": "session-renamed[0] \nsession-renamed[1] display-message -p appended\n", "hole_reused": "filled\nappended\ncaller\n"}}
+{"release": "3.7", "case": "waiting_selection", "observations": {"waiting_after_hook": "original\ncaller\n", "independent_assignment_completed": true}}
+{"release": "3.7", "case": "event_selection", "observations": {"event_delivery_assignment": ["replacement"]}}
+{"release": "3.7", "case": "command_hook_events", "observations": {"client_queue_hook_effects": ["event"]}}
+{"release": "3.7", "case": "event_hook_suppression", "observations": {"server_queue_hook_effects": ["explicit"]}}
+{"release": "3.7", "case": "hook_failure", "observations": {"remaining_effects": ["caller", "first", "second"], "exit": 1, "stderr": "can't find session: absent\n"}}
+{"release": "3.7", "case": "dead_target", "observations": {"captured_name_and_live_target": "base|survivor\n"}}
+{"release": "3.7", "case": "linked_scopes", "observations": {"pane": "pane\ncaller\n", "window": "shared-window\ncaller\n", "inherited": "global-window\ncaller\n"}}
+{"release": "3.7", "case": "declared_scopes", "observations": {"session-renamed": {"flags": "-w", "original": "local-session\ncaller\n", "linked": "global-session\ncaller\n", "other": "global-session\ncaller\n"}, "window-renamed": {"flags": "-p", "original": "local-window\ncaller\n", "linked": "local-window\ncaller\n", "other": "global-window\ncaller\n"}, "pane-mode-changed": {"flags": "-gp", "original": "local-pane\ncaller\n", "linked": "local-pane\ncaller\n", "other": "global-pane-default\ncaller\n"}}}
+{"release": "3.7", "case": "member_context", "observations": {"shared_member_context": [{"first_member_fails": false, "member_then_caller": "second\nfirst\n"}, {"first_member_fails": true, "member_then_caller": "second\nfirst\n"}]}}
+{"release": "3.7", "case": "command_error", "observations": {"supported": true, "runtime_failure": ["error-hook"], "parse_failure": []}}
+PASS: 26 hook reference cases; owned servers exited; no sleeps or retries
+
+--- stderr ---
